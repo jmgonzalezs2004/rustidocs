@@ -1,5 +1,5 @@
 [package]
-name = "GrupoX-25C1"
+name = "rustidocs"
 version = "0.1.0"
 edition = "2024"
 

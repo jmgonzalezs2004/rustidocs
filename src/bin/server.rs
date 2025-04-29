@@ -1,3 +1,5 @@
+use rustidocs::network::tcp_server::run_basic_server;
+
 fn main() {
-    println!("Soy server!");
+    run_basic_server();
 }

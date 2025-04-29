@@ -1,3 +1,5 @@
+use rustidocs::network::tcp_client::run_basic_client;
+
 fn main() {
-    println!("Soy cliente!");
+    run_basic_client();
 }
