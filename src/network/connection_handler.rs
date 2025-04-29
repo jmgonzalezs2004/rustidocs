@@ -28,9 +28,10 @@ impl ConnectionHandler {
 
                     match RespParser::parse(&message) {
                         Some(instruction) => {
-                            let response = CommandExecutor::execute(&instruction);
+                            let mut executor = CommandExecutor::new();
+                            let response = executor.execute_instruction(instruction);
                             let response_bytes = response.as_bytes();
-                            self.stream.write_all(response_bytes).expect("Error enviando respuesta");
+                            self.stream.write_all(&response_bytes).expect("Error enviando respuesta");
                             self.stream.flush().expect("Error flusheando respuesta");
                         }
                         None => {
