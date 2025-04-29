@@ -1,5 +1,6 @@
-use rustidocs::network::tcp_server::run_basic_server;
+use rustidocs::network::TcpServer;
 
 fn main() {
-    run_basic_server();
+    let server = TcpServer::new("127.0.0.1:6379".to_string());
+    server.start();
 }

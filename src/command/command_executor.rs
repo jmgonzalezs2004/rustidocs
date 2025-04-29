@@ -1,3 +1,20 @@
+use crate::command::instruction::Instruction;
+
+pub struct CommandExecutor;
+
+impl CommandExecutor {
+    //CommandExecutor provisorio
+    pub fn execute(instruction: &Instruction) -> String {
+        match instruction.instruction_type.as_str() {
+            "PING" => "+PONG\r\n".to_string(),
+            "ECHO" => format!("+{}\r\n", instruction.arguments.join(" ")),
+            "SET" => "+OK\r\n".to_string(), // Más adelante podríamos guardar valores
+            _ => "-ERR Unknown command\r\n".to_string(),
+        }
+    }
+}
+
+/*
 use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 
@@ -1255,3 +1272,4 @@ mod tests {
         }
     }
 }
+*/
