@@ -7,6 +7,19 @@ pub enum RespMessage {
     BulkString(Option<Vec<u8>>), // Puede ser `None` para una cadena nula
     Array(Vec<RespMessage>),
 }
+    
+    /* TIPOS A IMPLEMENTAR: 
+    Array(Vec<RespValue>),
+    Integer(i64),
+    SimpleString(String),
+    SimpleError(String),
+    BulkString(Option<String>),
+    BulkError(Option<String>),
+    Boolean(bool),
+    Null(Option<()>),
+    Doubles(f64),
+    BigNumber(String),
+    */
 
 impl RespMessage {
     pub fn from_response(response: ResponseType) -> Self {
