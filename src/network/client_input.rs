@@ -21,4 +21,8 @@ impl ClientInput {
     pub fn new(sender: mpsc::Sender<Instruction>, conection: TcpStream) -> Self {
         Self { sender, conection }
     }
+
+    pub fn run(&mut self) {
+        ()
+    }
 }
