@@ -6,20 +6,19 @@ pub enum RespMessage {
     Integer(i64),
     BulkString(Option<Vec<u8>>), // Puede ser `None` para una cadena nula
     Array(Vec<RespMessage>),
-}
-    
-    /* TIPOS A IMPLEMENTAR: 
-    Array(Vec<RespValue>),
-    Integer(i64),
-    SimpleString(String),
     SimpleError(String),
-    BulkString(Option<String>),
-    BulkError(Option<String>),
     Boolean(bool),
-    Null(Option<()>),
-    Doubles(f64),
-    BigNumber(String),
-    */
+}
+
+/* TIPOS A IMPLEMENTAR:
+Array(Vec<RespValue>), ya estaria??
+
+BulkString(Option<String>),
+BulkError(Option<String>),
+Null(Option<()>),
+Doubles(f64),
+BigNumber(String),
+*/
 
 impl RespMessage {
     pub fn from_response(response: ResponseType) -> Self {
@@ -27,13 +26,15 @@ impl RespMessage {
             ResponseType::Str(s) => RespMessage::BulkString(Some(s.into_bytes())),
             ResponseType::Int(n) => RespMessage::Integer(n as i64),
             ResponseType::List(items) => {
-                let inner = items.into_iter()
+                let inner = items
+                    .into_iter()
                     .map(|item| RespMessage::BulkString(Some(item.into_bytes())))
                     .collect();
                 RespMessage::Array(inner)
             }
             ResponseType::Set(set_items) => {
-                let inner = set_items.into_iter()
+                let inner = set_items
+                    .into_iter()
                     .map(|item| RespMessage::BulkString(Some(item.into_bytes())))
                     .collect();
                 RespMessage::Array(inner)
@@ -50,13 +51,12 @@ impl RespMessage {
             RespMessage::SimpleString(s) => format!("+{}\r\n", s).into_bytes(),
             RespMessage::Error(e) => format!("-{}\r\n", e).into_bytes(),
             RespMessage::Integer(n) => format!(":{}\r\n", n).into_bytes(),
-            RespMessage::BulkString(Some(bs)) => {
-                format!("${}\r\n", bs.len()).into_bytes()
-                    .into_iter()
-                    .chain(bs.clone())
-                    .chain(b"\r\n".to_vec())
-                    .collect()
-            }
+            RespMessage::BulkString(Some(bs)) => format!("${}\r\n", bs.len())
+                .into_bytes()
+                .into_iter()
+                .chain(bs.clone())
+                .chain(b"\r\n".to_vec())
+                .collect(),
             RespMessage::BulkString(None) => b"$-1\r\n".to_vec(),
             RespMessage::Array(arr) => {
                 let mut out = format!("*{}\r\n", arr.len()).into_bytes();
@@ -64,6 +64,10 @@ impl RespMessage {
                     out.extend(item.as_bytes());
                 }
                 out
+            }
+            RespMessage::SimpleError(e) => format!("-{}\r\n", e).into_bytes(),
+            RespMessage::Boolean(b) => {
+                format!("{}{}\r\n", if *b { '+' } else { '-' }, "").into_bytes()
             }
         }
     }
