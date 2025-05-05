@@ -16,7 +16,7 @@ impl ClientOutput {
         loop {
             match self.responses.recv() {
                 Ok(response) => {
-                    self.client_socket.write(&response.as_bytes());
+                    self.client_socket.write(&response.as_bytes()); //Aca hace falta manejar el error
                 }
                 Err(e) => {
                     println!("Error en la respuesta: {}", e);
@@ -39,12 +39,11 @@ mod tests {
     #[test]
     fn test_client_output_envia_respuesta() {
     /*  
-    
         Para testear la conexion tcp uso un hilo,
         dejo los pasos para que no sean confusos 
         y es bastante explicativo del flujo del actor
 
-    */
+     */
     // Paso 1: crear el listener en puerto dinámico
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
