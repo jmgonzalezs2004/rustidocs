@@ -8,6 +8,7 @@ pub enum RespMessage {
     Array(Vec<RespMessage>),
     SimpleError(String),
     Boolean(bool),
+    BulkError(Option<Vec<u8>>), // Puede ser `None` para un error nulo
 }
 
 /* TIPOS A IMPLEMENTAR:
@@ -69,6 +70,13 @@ impl RespMessage {
             RespMessage::Boolean(b) => {
                 format!("{}{}\r\n", if *b { '+' } else { '-' }, "").into_bytes()
             }
+            RespMessage::BulkError(None) => b"!-1\r\n".to_vec(),
+            RespMessage::BulkError(Some(bs)) => format!("!-{}\r\n", bs.len())
+                .into_bytes()
+                .into_iter()
+                .chain(bs.clone())
+                .chain(b"\r\n".to_vec())
+                .collect(),
         }
     }
 }

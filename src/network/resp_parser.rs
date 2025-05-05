@@ -50,8 +50,7 @@ pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Option<RespMessage> {
         '_' => Some(RespMessage::Null(None)),
 
         // Double
-        ',' => Some(RespMessage::Doubles(content.parse::<f64>().ok()?)),
-
+        ',' => Some(RespMessage::Doubles(content.parse::<f64>().ok()?)),*/
         '!' => {
             let len: isize = content.parse().ok()?;
             if len == -1 {
@@ -63,7 +62,7 @@ pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Option<RespMessage> {
                 if value.len() != len as usize {
                     return None;
                 }
-                Some(RespMessage::BulkError(Some(value)))
+                Some(RespMessage::BulkError(Some(value.into())))
             }
         }
         // Bulk string
@@ -78,10 +77,10 @@ pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Option<RespMessage> {
                 if value.len() != len as usize {
                     return None;
                 }
-                Some(RespMessage::BulkString(Some(value)))
+                Some(RespMessage::BulkString(Some(value.into_bytes())))
             }
         }
-        */
+
         // Bulk error
         _ => None,
     }
@@ -193,14 +192,16 @@ mod tests {
             _ => panic!("Expected a simple error"),
         }
     }
-    /*  Falta integrar con Resp Message
+    // Falta integrar con Resp Message
     #[test]
     fn test_parse_bulk_string() {
         let input = b"$5\r\nHello\r\n";
         let mut reader = BufReader::new(&input[..]); // Envuelto en un BufReader
         let result = parse_resp_line(&mut reader);
         match result {
-            Some(RespMessage::BulkString(value)) => assert_eq!(value, Some("Hello".to_string())),
+            Some(RespMessage::BulkString(value)) => {
+                assert_eq!(value, Some("Hello".as_bytes().to_vec()))
+            }
             _ => panic!("Expected a simple string"),
         }
     }
@@ -212,12 +213,15 @@ mod tests {
         let result = parse_resp_line(&mut reader);
         match result {
             Some(RespMessage::BulkError(value)) => {
-                assert_eq!(value, Some("SYNTAX invalid syntax".to_string()))
+                assert_eq!(
+                    value,
+                    Some("SYNTAX invalid syntax".to_string().into_bytes())
+                )
             }
             _ => panic!("Expected a simple string"),
         }
     }
-    */
+
     #[test]
     fn test_boolean_with_true() {
         let input = b"#t\r\n";
