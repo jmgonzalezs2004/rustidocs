@@ -20,6 +20,7 @@ impl ClientOutput {
                 }
                 Err(e) => {
                     println!("Error en la respuesta: {}", e);
+                    break;
                 }
             }
         }
