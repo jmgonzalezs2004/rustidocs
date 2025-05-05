@@ -50,7 +50,7 @@ pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Option<RespMessage> {
         '_' => Some(RespMessage::Null(None)),
 
         // Double
-        //',' => Some(RespMessage::Doubles(content.parse::<f64>().ok()?)),
+        ',' => Some(RespMessage::Doubles(content.parse::<f64>().ok()?)),
         '!' => {
             let len: isize = content.parse().ok()?;
             if len == -1 {
@@ -280,6 +280,17 @@ mod tests {
         match result {
             Some(RespMessage::Null(None)) => (), // Test pasa si se devuelve Null(None)
             _ => panic!("Expected a null value"),
+        }
+    }
+
+    #[test]
+    fn test_double() {
+        let input = b",3.14\r\n";
+        let mut reader = BufReader::new(&input[..]);
+        let result = parse_resp_line(&mut reader);
+        match result {
+            Some(RespMessage::Doubles(value)) => assert_eq!(value, 3.14),
+            _ => panic!("Expected a double"),
         }
     }
 }
