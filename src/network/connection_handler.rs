@@ -1,4 +1,68 @@
+
+use std::net::{SocketAddr, TcpListener};
+use std::process::Output;
+use std::thread::{self, spawn,JoinHandle };
+use std::sync::mpsc::{self, channel};
+use crate::command::Instruction;
+use super::client_input::ClientInput;
+use super::client_output::ClientOutput;
+
+
+
+struct Handler{
+    connections: Vec<(JoinHandle<()>,JoinHandle<()>)>,//El primero es el que client input y el segundo el output
+    sender: mpsc::Sender<Instruction>,
+    address: SocketAddr,
+}
+
+impl Handler {
+    pub fn new( sender: mpsc::Sender<Instruction>, address: SocketAddr) -> Self {
+        Self {
+            sender,
+            connections: Vec::new(),
+            address,
+        }
+    }
+
+    pub fn init(&mut self){
+        self.recieve_conection();
+    }
+
+    fn recieve_conection(&mut self){
+        let listener = TcpListener::bind(self.address).unwrap();
+        loop{
+            let (client_stream, _socket_addr) = listener.accept().unwrap();
+
+            //Este channel se manda junta a la instruccion para que llegue el resultado al output
+            let (tx, rx) = mpsc::channel(); 
+
+            let client_stream_clone = client_stream.try_clone().unwrap();
+            let sender_clone = self.sender.clone();
+
+            let input  = thread::spawn(move || {
+                let mut client = ClientInput::new(sender_clone, client_stream_clone,tx);
+                client.run();
+            });
+
+            let client_stream_clone = client_stream.try_clone().unwrap();
+            
+            let output  = thread::spawn(move || {
+                let mut  client = ClientOutput::new(client_stream_clone,rx, );
+                client.run();
+            });
+
+            self.connections.push((input,output));
+
+        }
+    }
+
+    }
+
+
 //use std::io::{BufReader, BufRead, Write};
+
+
+/* 
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use crate::network::RespParser;
@@ -49,4 +113,4 @@ impl ConnectionHandler {
     }
 }
 
-
+*/

@@ -8,6 +8,5 @@ pub mod client_output;
 
 pub use tcp_server::TcpServer;
 pub use tcp_client::TcpClient;
-pub use connection_handler::ConnectionHandler;
 pub use resp_parser::RespParser;
 //pub use resp_message::RespMessage;
