@@ -40,17 +40,17 @@ pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Option<RespMessage> {
 
         // Boolean
         '#' => Some(RespMessage::Boolean(parse_boolean(content))),
-        /*
+
         // Big number
-        '(' => Some(RespMessage::BigNumber(
-            parse_big_numbers(line.as_bytes()).ok()?,
-        )),
+        // '(' => Some(RespMessage::BigNumber(
+        //   parse_big_numbers(line.as_bytes()).ok()?,
+        //)),
 
         // Null
         '_' => Some(RespMessage::Null(None)),
 
         // Double
-        ',' => Some(RespMessage::Doubles(content.parse::<f64>().ok()?)),*/
+        //',' => Some(RespMessage::Doubles(content.parse::<f64>().ok()?)),
         '!' => {
             let len: isize = content.parse().ok()?;
             if len == -1 {
@@ -244,34 +244,34 @@ mod tests {
         }
     }
     /*
-    #[test]
-    fn test_big_numbers() {
-        let input = b"(3492890328409238509324850943850943825024385\r\n";
-        let mut reader = BufReader::new(&input[..]);
-        let result = parse_resp_line(&mut reader);
-        match result {
-            Some(RespMessage::BigNumber(value)) => {
-                assert_eq!(
-                    value,
-                    "3492890328409238509324850943850943825024385".to_string()
-                )
+        #[test]
+        fn test_big_numbers() {
+            let input = b"(3492890328409238509324850943850943825024385\r\n";
+            let mut reader = BufReader::new(&input[..]);
+            let result = parse_resp_line(&mut reader);
+            match result {
+                Some(RespMessage::BigNumber(value)) => {
+                    assert_eq!(
+                        value,
+                        "3492890328409238509324850943850943825024385".to_string()
+                    )
+                }
+                _ => panic!("Expected a big number as a string"),
             }
-            _ => panic!("Expected a big number as a string"),
         }
-    }
 
-    #[test]
-    fn test_invalid_big_number_format() {
-        let input = b"(3492890328409238509324850943850943825024385.123\r\n"; // Número con punto decimal
-        let mut reader = BufReader::new(&input[..]);
-        let result = parse_resp_line(&mut reader);
-        assert!(
-            result.is_none(),
-            "Expected None for invalid big number format, but got: {:?}",
-            result
-        );
-    }
-
+        #[test]
+        fn test_invalid_big_number_format() {
+            let input = b"(3492890328409238509324850943850943825024385.123\r\n"; // Número con punto decimal
+            let mut reader = BufReader::new(&input[..]);
+            let result = parse_resp_line(&mut reader);
+            assert!(
+                result.is_none(),
+                "Expected None for invalid big number format, but got: {:?}",
+                result
+            );
+        }
+    */
     #[test]
     fn test_null() {
         let input = b"_\r\n";
@@ -282,5 +282,4 @@ mod tests {
             _ => panic!("Expected a null value"),
         }
     }
-    */
 }

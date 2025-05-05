@@ -9,13 +9,12 @@ pub enum RespMessage {
     SimpleError(String),
     Boolean(bool),
     BulkError(Option<Vec<u8>>), // Puede ser `None` para un error nulo
+    Null(Option<()>),           // Puede ser `None` para un valor nulo
 }
 
 /* TIPOS A IMPLEMENTAR:
 Array(Vec<RespValue>), ya estaria??
 
-BulkString(Option<String>),
-BulkError(Option<String>),
 Null(Option<()>),
 Doubles(f64),
 BigNumber(String),
@@ -77,6 +76,7 @@ impl RespMessage {
                 .chain(bs.clone())
                 .chain(b"\r\n".to_vec())
                 .collect(),
+            RespMessage::Null(Option) => b"_\r\n".to_vec(),
         }
     }
 }
