@@ -2,7 +2,7 @@ use std::net::TcpStream;
 use std::sync::mpsc::Receiver;
 use std::io::Write;
 use super::resp_message::*;
-struct ClientOutput {
+pub struct ClientOutput {
     client_socket: TcpStream,
     responses: Receiver<RespMessage>,
 }
