@@ -1,7 +1,7 @@
 use std::sync::mpsc::{Sender, Receiver, channel};
 use crate::network::resp_message::RespMessage;
 
-struct ClientId {
+pub struct ClientId {
     id: String,
     sender: Sender<RespMessage>,
 }
