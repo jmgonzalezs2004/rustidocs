@@ -31,7 +31,7 @@ impl Channel{
                     self.subscribers.remove(client_id.get_id());
                 }
                 PubSubInstruction::Publish(message) => {
-                    for client in &self.subscribers {
+                    for client in self.subscribers.values() {
                         client.send(message.clone());
                     }
                 }
