@@ -1,12 +1,12 @@
 use std::sync::mpsc::{Sender, Receiver, channel};
 use crate::network::resp_message::RespMessage;
 
-struct Id {
+struct ClientId {
     id: String,
     sender: Sender<RespMessage>,
 }
 
-impl Id {
+impl ClientId {
     pub fn new(id: String, sender: Sender<RespMessage>) -> Self {
         Self { id, sender }
     }
@@ -20,7 +20,7 @@ impl Id {
     }
 }
 
-impl PartialEq for Id {
+impl PartialEq for ClientId {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
     }
