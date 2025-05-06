@@ -13,16 +13,8 @@ impl ClientOutput {
     }
 
     pub fn run(&mut self) {
-        loop {
-            match self.responses.recv() {
-                Ok(response) => {
-                    self.client_socket.write(&response.as_bytes()); //Aca hace falta manejar el error
-                }
-                Err(e) => {
-                    println!("Error en la respuesta: {}", e);
-                    break;
-                }
-            }
+        for response in self.responses.iter(){
+            self.client_socket.write(&response.as_bytes()).unwrap(); //Aca hace falta manejar el error
         }
     } 
 }
