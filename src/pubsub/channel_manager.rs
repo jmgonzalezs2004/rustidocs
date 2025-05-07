@@ -1,4 +1,6 @@
+use crate::command::instruction;
 use crate::network::client_id::ClientId;
+use crate::network::resp_message::RespMessage;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::mpsc::Receiver;
@@ -22,19 +24,19 @@ impl ChannelManager {
     }
 
     pub fn run(&mut self) {
-        for (instruction,client) in self.receiver.iter() {
+        while let Ok((instruction, client)) = self.receiver.recv() {
             match instruction {
-                Command::Subscribe(channel) => {
-                    if !self.channels.contains_key(&channel) {
-                        self.create_channel(channel);
-                    }
-                    self.subscribe(channel, client);
+                Command::Subscribe(channel_id) => {
+                    let channel_sender = self.get_channel_sender(channel_id);
+                    self.subscribe(channel_sender, client);
                 }
-                Command::Unsubscribe(client_id) => {
-                    self.unsubscribe(channel_id, client_id);
+                Command::Unsubscribe(channel_id) => {
+                    let channel_sender = self.get_channel_sender(channel_id);
+                    self.unsubscribe(channel_sender, client);
                 }
-                Command::Publish(channel,message) => {
-                    self.publish(channel_id, message);
+                Command::Publish(channel_id,message) => {
+                    let channel_sender = self.get_channel_sender(channel_id);
+                    self.publish(channel_sender, message);
                 }
                 _ =>{
                     println!("No deberia haber recibido esto"); //Profundizar en el futuro
@@ -43,32 +45,37 @@ impl ChannelManager {
             }
     }
 
-    
-    fn unsubscribe(&mut self, channel_id: usize, client_id: ClientId) {
-        if let Some((_, tx)) = self.channels.get_mut(&channel_id) {
+    fn get_channel_sender(&mut self, channel_id: usize) -> Sender<PubSubInstruction> {
+        if let Some((_, sender)) = self.channels.get(&channel_id) {
+            sender.clone()
+        } else {
+            self.create_channel(channel_id)
+        }
+    }
+ 
+    fn unsubscribe(&self, channel_sender: Sender<PubSubInstruction>, client_id: ClientId) {
             let instruction = PubSubInstruction::Unsubscribe(client_id);
-            tx.send(instruction).unwrap();
+            channel_sender.send(instruction).unwrap();
         }
-    }
-    fn publish(&mut self, channel_id: usize, message: String) {
-        if let Some((_, tx)) = self.channels.get_mut(&channel_id) {
+    
+    fn publish(&self, channel_sender: Sender<PubSubInstruction>, message: RespMessage) {
             let instruction = PubSubInstruction::Publish(message);
-            tx.send(instruction).unwrap();
+            channel_sender.send(instruction).unwrap();
         }
-    }
-    fn subscribe(&mut self, channel_id: usize, client_id: ClientId) {
-        if let Some((_, tx)) = self.channels.get_mut(&channel_id) {
+    
+    fn subscribe(&self, channel_sender: Sender<PubSubInstruction>, client_id: ClientId) {
             let instruction = PubSubInstruction::Subscribe(client_id);
-            tx.send(instruction).unwrap();
-        }
+            channel_sender.send(instruction).unwrap();
     }
-    fn create_channel(&mut self, channel_id: usize) {
+
+    fn create_channel(&mut self, channel_id: usize) -> Sender<PubSubInstruction> {
         let (tx, rx) = channel();        
         let channel_join  = thread::spawn(move || {
-            let mut  channel= Channel::new(channel_id.clone(),rx, );
+            let mut  channel= Channel::new(channel_id,rx, );
             channel.run();
         });
-        self.channels.insert(channel_id,(channel_join,tx));
+        self.channels.insert(channel_id,(channel_join,tx.clone()));
+        tx
     }
 
 }
