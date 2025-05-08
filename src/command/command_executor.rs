@@ -41,6 +41,7 @@ impl Command {
             // STRING COMMANDS
             Command::Append(key, val) => str_concat(store, key, val),
             Command::Echo(val) => Ok(ResponseType::Str(format!("{}", val))),
+            Command::Del(keys) => bulk_delete(store, keys),
             Command::Get(key) => get(store, key),
             Command::Getdel(key) => retrieve_delete(store, key),
             Command::Set(key, value) => set(store, key.clone(), value.clone()),
@@ -67,9 +68,6 @@ impl Command {
                 move_data_to_other_set(store, source, destination, value)
             }
             Command::Spop(key, amount) => set_pop(store, key, amount),
-
-            // MISC
-            Command::Del(keys) => bulk_delete(store, keys),
         }
     }
 }

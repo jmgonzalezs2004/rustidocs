@@ -63,9 +63,15 @@ pub fn append(
     if wrong_type_error(store, &key, LIST_CODE) {
         return Err(ERR_WRONG_TYPE.to_string());
     }
-    let list = store.list_db.entry(key).or_insert(Vec::new());
-    list.extend(values);
-    Ok(ResponseType::Int(list.len() as i64))
+    if let Some(list) = store.list_db.get_mut(&key) {
+        list.extend(values);
+        return Ok(ResponseType::Int(list.len() as i64))
+    }
+    let original_len = values.len();
+    let mut new_list = Vec::new();
+    new_list.extend(values);
+    store.list_db.insert(key, new_list);
+    Ok(ResponseType::Int(original_len as i64))
 }
 
 pub fn sadd(

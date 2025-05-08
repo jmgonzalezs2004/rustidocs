@@ -15,6 +15,7 @@ impl ConnectionHandler {
 
     pub fn handle_connection(&mut self) {
         let mut buffer = [0; 512];
+        let mut executor = CommandExecutor::new(DataStore::new());
 
         loop {
             match self.stream.read(&mut buffer) {
@@ -28,7 +29,6 @@ impl ConnectionHandler {
 
                     match RespParser::parse(&message) {
                         Some(instruction) => {
-                            let mut executor = CommandExecutor::new(DataStore::new());
                             let response = executor.execute_instruction(instruction);
                             let response_bytes = response.as_bytes();
                             self.stream
