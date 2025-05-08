@@ -1,4 +1,4 @@
-use std::sync::mpsc::{Sender, Receiver, channel};
+use std::sync::mpsc::Sender;
 use crate::network::resp_message::RespMessage;
 
 pub struct ClientId {

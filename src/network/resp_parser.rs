@@ -1,10 +1,5 @@
-use crate::command::instruction::Instruction;
-
-use std::io::{BufRead, BufReader, Lines};
-use std::net::{TcpListener, TcpStream};
+use std::io::BufRead;
 use std::str::FromStr;
-use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
 
 use super::resp_message::RespMessage;
 pub struct RespParser;
@@ -93,7 +88,7 @@ fn parse_boolean(content: &str) -> bool {
         _ => panic!("Formato inválido: se esperaba 't' o 'f' después de '#'"),
     }
 }
-
+/*
 fn parse_big_numbers(array: &[u8]) -> Result<String, String> {
     if !array.ends_with(b"\r\n") {
         return Err("El número grande debe terminar con \\r\\n".to_string());
@@ -119,7 +114,7 @@ fn parse_big_numbers(array: &[u8]) -> Result<String, String> {
 
     Ok(number_str.to_string())
 }
-
+*/
 #[cfg(test)]
 mod tests {
     use std::result;

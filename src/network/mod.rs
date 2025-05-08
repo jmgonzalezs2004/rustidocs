@@ -9,4 +9,4 @@ pub mod client_id;
 pub use resp_parser::RespParser;
 pub use tcp_client::TcpClient;
 
-//pub use resp_message::RespMessage;
+pub use resp_message::RespMessage;

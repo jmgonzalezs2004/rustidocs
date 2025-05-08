@@ -39,7 +39,8 @@ impl RespMessage {
                     .map(|item| RespMessage::BulkString(Some(item.into_bytes())))
                     .collect();
                 RespMessage::Array(inner)
-            }
+            },
+            ResponseType::Null(_) => RespMessage::Null(None)
         }
     }
 
@@ -77,7 +78,7 @@ impl RespMessage {
                 .chain(bs.clone())
                 .chain(b"\r\n".to_vec())
                 .collect(),
-            RespMessage::Null(Option) => b"_\r\n".to_vec(),
+            RespMessage::Null(_option) => b"_\r\n".to_vec(),
             RespMessage::Doubles(d) => format!("!{}\r\n", d).into_bytes(),
         }
     }
