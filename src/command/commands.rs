@@ -65,7 +65,7 @@ pub fn append(
     }
     if let Some(list) = store.list_db.get_mut(&key) {
         list.extend(values);
-        return Ok(ResponseType::Int(list.len() as i64))
+        return Ok(ResponseType::Int(list.len() as i64));
     }
     let original_len = values.len();
     let mut new_list = Vec::new();

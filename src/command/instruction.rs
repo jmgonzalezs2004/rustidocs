@@ -23,7 +23,7 @@ impl Instruction {
                     self.arguments[0].clone(),
                     self.arguments[1].clone(),
                 ))
-            },
+            }
             "DEL" => {
                 if self.arguments.len() < 1 {
                     return Err("Wrong number of arguments for DEL command".to_string());
@@ -60,14 +60,14 @@ impl Instruction {
                     return Err("Wrong number of arguments for GETDEL command".to_string());
                 }
                 Ok(Command::Getdel(self.arguments[0].clone()))
-            },
-            
+            }
+
             "STRLEN" => {
                 if self.arguments.len() != 1 {
                     return Err("Wrong number of arguments for STRLEN command".to_string());
                 }
                 Ok(Command::Strlen(self.arguments[0].clone()))
-            },
+            }
             "GETRANGE" => {
                 if self.arguments.len() != 3 {
                     return Err("Wrong number of arguments for SUBSTR command".to_string());

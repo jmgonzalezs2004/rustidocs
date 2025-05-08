@@ -2,7 +2,7 @@ use rustidocs::network::tcp_client::TcpClient;
 use std::io::{self, Write};
 
 fn main() {
-    let client = TcpClient::new("127.0.0.1:12345".to_string());  // Puerto viejo 6379
+    let client = TcpClient::new("127.0.0.1:12345".to_string()); // Puerto viejo 6379
     if let Some(mut stream) = client.connect() {
         println!("Conectado al servidor.");
 
