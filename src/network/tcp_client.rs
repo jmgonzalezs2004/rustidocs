@@ -24,7 +24,9 @@ impl TcpClient {
     }
 
     pub fn send_message(stream: &mut TcpStream, message: &str) {
-        stream.write_all(message.as_bytes()).expect("Error escribiendo al servidor");
+        stream
+            .write_all(message.as_bytes())
+            .expect("Error escribiendo al servidor");
         stream.flush().expect("Error flusheando al servidor");
     }
 

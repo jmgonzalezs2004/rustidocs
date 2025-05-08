@@ -19,7 +19,10 @@ impl Instruction {
                 if self.arguments.len() != 2 {
                     return Err("Wrong number of arguments for SET".to_string());
                 }
-                Ok(Command::Set(self.arguments[0].clone(), self.arguments[1].clone()))
+                Ok(Command::Set(
+                    self.arguments[0].clone(),
+                    self.arguments[1].clone(),
+                ))
             }
             "GET" => {
                 if self.arguments.len() != 1 {
@@ -31,23 +34,35 @@ impl Instruction {
                 if self.arguments.len() != 2 {
                     return Err("Wrong number of arguments for RPUSH".to_string());
                 }
-                Ok(Command::Rpush(self.arguments[0].clone(), vec![self.arguments[1].clone()]))
+                Ok(Command::Rpush(
+                    self.arguments[0].clone(),
+                    vec![self.arguments[1].clone()],
+                ))
             }
             "LRANGE" => {
                 if self.arguments.len() != 3 {
                     return Err("Wrong number of arguments for LRANGE".to_string());
                 }
-                let start = self.arguments[1].parse::<i64>()
+                let start = self.arguments[1]
+                    .parse::<i64>()
                     .map_err(|_| "Invalid start index for LRANGE".to_string())?;
-                let end = self.arguments[2].parse::<i64>()
+                let end = self.arguments[2]
+                    .parse::<i64>()
                     .map_err(|_| "Invalid end index for LRANGE".to_string())?;
-                Ok(Command::Lrange(self.arguments[0].clone(), start.try_into().unwrap(), end.try_into().unwrap()))
+                Ok(Command::Lrange(
+                    self.arguments[0].clone(),
+                    start.try_into().unwrap(),
+                    end.try_into().unwrap(),
+                ))
             }
             "SADD" => {
                 if self.arguments.len() != 2 {
                     return Err("Wrong number of arguments for SADD".to_string());
                 }
-                Ok(Command::Sadd(self.arguments[0].clone(), vec![self.arguments[1].clone()]))
+                Ok(Command::Sadd(
+                    self.arguments[0].clone(),
+                    vec![self.arguments[1].clone()],
+                ))
             }
             "SMEMBERS" => {
                 if self.arguments.len() != 1 {

@@ -1,41 +1,80 @@
-use std::collections::{HashSet};
-use super::types::ResponseType;
-use crate::storage::DataStore;
+//! Funciones que proveen funcionalidad a los comandos
+//! (command_executor.rs, Command)
 
-pub fn set_item(store: &mut DataStore, key: String, value: String) -> Result<ResponseType, String> {
+// IMPORTS
+use super::types::ResponseType;
+use crate::command::types::Command;
+use crate::storage::DataStore;
+use std::collections::HashSet;
+
+// MENSAJES DE ERROR
+static ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
+static ERR_WRONG_NUM_ARGS: &str = "ERR wrong number of arguments for '_' command";
+
+// CÓDIGOS DE ERROR
+const STR_CODE: i64 = 0;
+const LIST_CODE: i64 = 1;
+const SET_CODE: i64 = 2;
+
+// CÓDIGO
+
+/// Revisa que la clave no sea del tipo deseado.
+///
+/// # Arguments
+///
+/// * `store` Store de hashmaps
+/// * `key` Clave a buscar
+/// * `code` Código de tipo de dato buscar
+///
+/// # Returns
+///
+/// Verdadero si el valor no es del tipo buscado. Caso contrario, Falso.
+fn wrong_type_error(store: &mut DataStore, key: &String, code: i64) -> bool {
+    match code {
+        STR_CODE => store.list_db.contains_key(key) || store.set_db.contains_key(key),
+        LIST_CODE => store.string_db.contains_key(key) || store.set_db.contains_key(key),
+        SET_CODE => store.string_db.contains_key(key) || store.list_db.contains_key(key),
+        _ => false,
+    }
+}
+
+pub fn set(store: &mut DataStore, key: String, value: String) -> Result<ResponseType, String> {
     store.list_db.remove(&key);
     store.set_db.remove(&key);
     store.string_db.insert(key, value);
     Ok(ResponseType::Str("OK".to_string()))
 }
 
-pub fn get_item(store: &mut DataStore, key: &String) -> Result<ResponseType, String> {
+pub fn get(store: &mut DataStore, key: &String) -> Result<ResponseType, String> {
+    if wrong_type_error(store, key, STR_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
+    }
     if let Some(value) = store.string_db.get(key) {
-        Ok(ResponseType::Str(value.clone()))
-    } else if store.list_db.contains_key(key) || store.set_db.contains_key(key) {
-        Err("WRONGTYPE".to_string())
-    } else {
-        Err("(nil)".to_string())
+        return Ok(ResponseType::Str(value.clone()));
     }
+    Err("(nil)".to_string())
 }
 
-pub fn append_item(store: &mut DataStore, key: String, values: Vec<String>) -> Result<ResponseType, String> {
-    if store.string_db.contains_key(&key) || store.set_db.contains_key(&key) {
-        return Err("WRONGTYPE".to_string());
-    }
-    let list = store.list_db.entry(key).or_insert(Vec::new());
-    list.extend(values);
-    Ok(ResponseType::Int(list.len() as i32))
-}
-
-
-pub fn sadd_item(
+pub fn append(
     store: &mut DataStore,
     key: String,
     values: Vec<String>,
 ) -> Result<ResponseType, String> {
-    if store.string_db.contains_key(&key) || store.list_db.contains_key(&key) {
-        return Err("WRONGTYPE".to_string());
+    if wrong_type_error(store, &key, LIST_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
+    }
+    let list = store.list_db.entry(key).or_insert(Vec::new());
+    list.extend(values);
+    Ok(ResponseType::Int(list.len() as i64))
+}
+
+pub fn sadd(
+    store: &mut DataStore,
+    key: String,
+    values: Vec<String>,
+) -> Result<ResponseType, String> {
+    if wrong_type_error(store, &key, SET_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
     }
     let set = store.set_db.entry(key).or_insert_with(HashSet::new);
     let mut added = 0;
@@ -47,10 +86,22 @@ pub fn sadd_item(
     Ok(ResponseType::Int(added))
 }
 
-pub fn get_slice(store: &mut DataStore, key: &String, start: i32, end: i32) -> Result<ResponseType, String> {
+pub fn get_slice(
+    store: &mut DataStore,
+    key: &String,
+    start: i64,
+    end: i64,
+) -> Result<ResponseType, String> {
+    if wrong_type_error(store, key, LIST_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
+    }
     if let Some(list) = store.list_db.get(key) {
-        let len = list.len() as i32;
-        let s = if start < 0 { (len + start).max(0) } else { start };
+        let len = list.len() as i64;
+        let s = if start < 0 {
+            (len + start).max(0)
+        } else {
+            start
+        };
         let e = if end < 0 || end >= len { len - 1 } else { end };
 
         if s > e {
@@ -58,12 +109,9 @@ pub fn get_slice(store: &mut DataStore, key: &String, start: i32, end: i32) -> R
         }
         let s_usize = s as usize;
         let e_usize = e as usize;
-        Ok(ResponseType::List(list[s_usize..=e_usize].to_vec()))
-    } else if store.string_db.contains_key(key) || store.set_db.contains_key(key) {
-        Err("WRONGTYPE".to_string())
-    } else {
-        Ok(ResponseType::List(vec![]))
+        return Ok(ResponseType::List(list[s_usize..=e_usize].to_vec()));
     }
+    Ok(ResponseType::List(vec![]))
 }
 
 pub fn move_vec_to_set(set: &mut HashSet<String>, vec: &Vec<String>) {
@@ -73,53 +121,230 @@ pub fn move_vec_to_set(set: &mut HashSet<String>, vec: &Vec<String>) {
 }
 
 pub fn get_set_items(store: &mut DataStore, key: &String) -> Result<ResponseType, String> {
-    if let Some(set) = store.set_db.get(key) {
-        Ok(ResponseType::Set(set.clone()))
-    } else if store.string_db.contains_key(key) || store.list_db.contains_key(key) {
-        Err("WRONGTYPE".to_string())
-    } else {
-        Ok(ResponseType::Set(HashSet::new()))
+    if wrong_type_error(store, key, SET_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
     }
+    if let Some(set) = store.set_db.get(key) {
+        return Ok(ResponseType::Set(set.clone()));
+    }
+    Ok(ResponseType::Set(HashSet::new()))
 }
 
 pub fn get_set_data(
     store: &mut DataStore,
     key: &String,
-    _val: Option<&String>,
-    cmd: &crate::command::types::Command,
+    val: &String,
 ) -> Result<ResponseType, String> {
-    if let Some(set) = store.set_db.get(key) {
-        match cmd {
-            crate::command::types::Command::Scard(_) => Ok(ResponseType::Int(set.len() as i32)),
-            crate::command::types::Command::Sismember(_, v) => {
-                if set.contains(v) {
-                    Ok(ResponseType::Int(1))
-                } else {
-                    Ok(ResponseType::Int(0))
-                }
-            },
-            _ => Err("WRONGTYPE".to_string()),
-        }
-    } else if store.string_db.contains_key(key) || store.list_db.contains_key(key) {
-        Err("WRONGTYPE".to_string())
-    } else {
-        Ok(ResponseType::Int(0))
+    if wrong_type_error(store, key, SET_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
     }
+    if let Some(set) = store.set_db.get(key) {
+        if set.contains(val) {
+            return Ok(ResponseType::Int(1));
+        }
+    }
+    Ok(ResponseType::Int(0))
 }
 
 pub fn move_data_to_other_set(
     store: &mut DataStore,
-    source: &String,
-    destination: &String,
+    src_key: &String,
+    dst_key: &String,
     value: &String,
 ) -> Result<ResponseType, String> {
-    if let Some(src_set) = store.set_db.get_mut(source) {
+    if wrong_type_error(store, src_key, SET_CODE) || wrong_type_error(store, dst_key, SET_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
+    }
+    if let Some(src_set) = store.set_db.get_mut(src_key) {
         if src_set.contains(value) {
             src_set.remove(value);
-            let dest_set = store.set_db.entry(destination.clone()).or_insert_with(HashSet::new);
+            let dest_set = store
+                .set_db
+                .entry(dst_key.clone())
+                .or_insert_with(HashSet::new);
             dest_set.insert(value.clone());
             return Ok(ResponseType::Int(1));
         }
     }
     Ok(ResponseType::Int(0))
+}
+
+pub fn left_push(
+    store: &mut DataStore,
+    key: &String,
+    vec: &Vec<String>,
+) -> Result<ResponseType, String> {
+    if wrong_type_error(store, key, LIST_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
+    }
+
+    if let Some(list) = store.list_db.get_mut(key) {
+        for item in vec.iter().rev() {
+            list.insert(0, item.clone());
+        }
+        return Ok(ResponseType::Int(list.len() as i64));
+    }
+
+    // Si la key no existe, la creo y después hago push
+    let mut new_list = Vec::new();
+    for item in vec.iter().rev() {
+        new_list.insert(0, item.clone());
+    }
+    store.list_db.insert(key.clone(), new_list);
+    Ok(ResponseType::Int(vec.len() as i64))
+}
+
+pub fn string_slice(
+    store: &mut DataStore,
+    key: &String,
+    start: &i64,
+    end: &i64,
+) -> Result<ResponseType, String> {
+    if wrong_type_error(store, key, STR_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
+    }
+    if let Some(value) = store.string_db.get(key) {
+        let len = value.len() as i64;
+        let floor = if *start < 0 { len + *start } else { *start };
+        let roof = if *end < 0 { len + *end } else { *end };
+
+        if floor < 0 || floor >= len || floor > roof {
+            return Ok(ResponseType::Str("".to_string()));
+        }
+
+        let floor = floor.max(0) as usize;
+
+        let aux = roof.min(len) as usize;
+        let roof = if aux == value.len() { aux } else { aux + 1 };
+
+        return Ok(ResponseType::Str(value[floor..roof].to_string()));
+    }
+    Ok(ResponseType::Str("".to_string()))
+}
+
+pub fn get_len(store: &mut DataStore, key: &String, op: &Command) -> Result<ResponseType, String> {
+    if let Command::Llen(_) = op {
+        if let Some(list) = store.list_db.get(key) {
+            return Ok(ResponseType::Int(list.len() as i64));
+        }
+    }
+    if let Command::Scard(_) = op {
+        if let Some(set) = store.set_db.get(key) {
+            return Ok(ResponseType::Int(set.len() as i64));
+        }
+    }
+    if let Command::Strlen(_) = op {
+        if let Some(s) = store.string_db.get(key) {
+            return Ok(ResponseType::Int(s.len() as i64));
+        }
+    }
+
+    if store.list_db.contains_key(key)
+        || store.set_db.contains_key(key)
+        || store.string_db.contains_key(key)
+    {
+        return Err(ERR_WRONG_TYPE.to_string());
+    }
+    Ok(ResponseType::Int(0))
+}
+
+pub fn str_concat(
+    store: &mut DataStore,
+    key: &String,
+    val: &String,
+) -> Result<ResponseType, String> {
+    if wrong_type_error(store, key, STR_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
+    }
+
+    if let Some(str) = store.string_db.get_mut(key) {
+        str.push_str(val);
+        return Ok(ResponseType::Int(str.len() as i64));
+    }
+
+    let new_str = val.to_string();
+    let res = new_str.len();
+    store.string_db.insert(key.clone(), new_str);
+    Ok(ResponseType::Int(res as i64))
+}
+
+pub fn retrieve_delete(store: &mut DataStore, key: &String) -> Result<ResponseType, String> {
+    if wrong_type_error(store, key, STR_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
+    }
+
+    if let Some(value) = store.string_db.remove(key) {
+        return Ok(ResponseType::Str(value));
+    }
+    Ok(ResponseType::Null(None))
+}
+
+pub fn bulk_delete(store: &mut DataStore, keys: &Vec<String>) -> Result<ResponseType, String> {
+    if keys.len() == 0 {
+        let err_msg = ERR_WRONG_NUM_ARGS.replace("_", "del");
+        return Err(err_msg);
+    };
+    let mut deleted_keys = 0;
+    for key in keys {
+        if let Some(_) = store.string_db.remove(key) {
+            deleted_keys += 1;
+        }
+        if let Some(_) = store.list_db.remove(key) {
+            deleted_keys += 1;
+        }
+        if let Some(_) = store.set_db.remove(key) {
+            deleted_keys += 1;
+        }
+    }
+    Ok(ResponseType::Int(deleted_keys))
+}
+
+pub fn list_pop(
+    store: &mut DataStore,
+    key: &String,
+    amount: &i64,
+    op: &Command,
+) -> Result<ResponseType, String> {
+    if wrong_type_error(store, key, LIST_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
+    }
+
+    let mut counter = 0;
+    let mut res = vec![];
+    if let Some(list) = store.list_db.get_mut(key) {
+        let original_len = list.len();
+        while counter < *amount && (counter as usize) < original_len {
+            let index_to_rmv = match op {
+                Command::Lpop(_, _) => 0,
+                Command::Rpop(_, _) => list.len() - 1,
+                _ => return Err(ERR_WRONG_TYPE.to_string()),
+            };
+
+            let aux = list.remove(index_to_rmv);
+            res.push(aux);
+            counter += 1
+        }
+        return Ok(ResponseType::List(res));
+    }
+    Ok(ResponseType::Null(None))
+}
+
+pub fn set_pop(store: &mut DataStore, key: &String, amount: &i64) -> Result<ResponseType, String> {
+    if wrong_type_error(store, key, SET_CODE) {
+        return Err(ERR_WRONG_TYPE.to_string());
+    }
+    let mut res = vec![];
+    if let Some(set) = store.set_db.get_mut(key) {
+        let mut counter: usize = 0;
+        let mut aux_vec: Vec<String> = set.iter().cloned().collect();
+        let set_size = set.len();
+        while counter < (*amount) as usize && counter < set_size {
+            let aux_val = aux_vec.remove(0);
+            res.push(aux_val.clone());
+            set.remove(&aux_val);
+            counter += 1;
+        }
+        return Ok(ResponseType::List(res));
+    }
+    Ok(ResponseType::Null(None))
 }

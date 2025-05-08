@@ -1,5 +1,5 @@
-use std::net::TcpListener;
 use crate::network::ConnectionHandler;
+use std::net::TcpListener;
 
 pub struct TcpServer {
     address: String,
@@ -29,4 +29,3 @@ impl TcpServer {
         }
     }
 }
-

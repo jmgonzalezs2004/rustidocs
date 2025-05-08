@@ -7,7 +7,6 @@ pub struct DataStore {
     pub set_db: HashMap<String, HashSet<String>>,
 }
 
-
 impl DataStore {
     pub fn new() -> Self {
         DataStore {

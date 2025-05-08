@@ -1,8 +1,8 @@
-//use std::io::{BufReader, BufRead, Write};
+use crate::command::CommandExecutor;
+use crate::network::RespParser;
+use crate::storage::DataStore;
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use crate::network::RespParser;
-use crate::command::CommandExecutor;
 
 pub struct ConnectionHandler {
     stream: TcpStream,
@@ -28,15 +28,19 @@ impl ConnectionHandler {
 
                     match RespParser::parse(&message) {
                         Some(instruction) => {
-                            let mut executor = CommandExecutor::new();
+                            let mut executor = CommandExecutor::new(DataStore::new());
                             let response = executor.execute_instruction(instruction);
                             let response_bytes = response.as_bytes();
-                            self.stream.write_all(&response_bytes).expect("Error enviando respuesta");
+                            self.stream
+                                .write_all(&response_bytes)
+                                .expect("Error enviando respuesta");
                             self.stream.flush().expect("Error flusheando respuesta");
                         }
                         None => {
                             let error_response = b"Error: mensaje vacio.\r\n";
-                            self.stream.write_all(error_response).expect("Error enviando error");
+                            self.stream
+                                .write_all(error_response)
+                                .expect("Error enviando error");
                         }
                     }
                 }
@@ -48,5 +52,3 @@ impl ConnectionHandler {
         }
     }
 }
-
-
