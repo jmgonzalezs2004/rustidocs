@@ -50,8 +50,8 @@ impl RespMessage {
                     .map(|item| RespMessage::BulkString(Some(item.into_bytes())))
                     .collect();
                 RespMessage::Array(inner)
-            },
-            ResponseType::Null(_) => RespMessage::Null(None)
+            }
+            ResponseType::Null(_) => RespMessage::Null(None),
         }
     }
 

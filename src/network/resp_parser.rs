@@ -116,8 +116,8 @@ fn parse_big_numbers(array: &[u8]) -> Result<String, String> {
 }
 */
 #[cfg(test)]
-mod tests {
-    use std::result;
+mod resp_parse_tests {
+    use std::io::BufReader;
 
     use super::*;
 

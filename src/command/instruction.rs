@@ -5,6 +5,17 @@ pub struct Instruction {
     pub arguments: Vec<String>,
 }
 
+fn wrong_arg_count(cmd: &str) -> String {
+    format!("Wrong number of arguments for {} command", cmd)
+}
+
+fn parse_int(s: &str, op_err: &str) -> Result<i64, String> {
+    s.parse::<i64>()
+        .map_err(|_| format!("Invalid {} command", op_err))?
+        .try_into()
+        .map_err(|_| "Integer out of range".to_string())
+}
+
 impl Instruction {
     pub fn new(instruction_type: String, arguments: Vec<String>) -> Self {
         Self {
@@ -17,7 +28,7 @@ impl Instruction {
         match self.instruction_type.to_uppercase().as_str() {
             "APPEND" => {
                 if self.arguments.len() != 2 {
-                    return Err("Wrong number of arguments for APPEND command".to_string());
+                    return Err(wrong_arg_count("APPEND"));
                 }
                 Ok(Command::Append(
                     self.arguments[0].clone(),
@@ -26,23 +37,19 @@ impl Instruction {
             }
             "DEL" => {
                 if self.arguments.len() < 1 {
-                    return Err("Wrong number of arguments for DEL command".to_string());
+                    return Err(wrong_arg_count("DEL"));
                 }
-                let mut aux = vec![];
-                for arg in self.arguments.iter() {
-                    aux.push(arg.clone());
-                }
-                Ok(Command::Del(aux))
+                Ok(Command::Del(self.arguments[1..].to_vec()))
             }
             "ECHO" => {
                 if self.arguments.len() != 1 {
-                    return Err("Wrong number of arguments for ECHO command".to_string());
+                    return Err(wrong_arg_count("ECHO"));
                 }
                 Ok(Command::Echo(self.arguments[0].clone()))
             }
             "SET" => {
                 if self.arguments.len() != 2 {
-                    return Err("Wrong number of arguments for SET command".to_string());
+                    return Err(wrong_arg_count("SET"));
                 }
                 Ok(Command::Set(
                     self.arguments[0].clone(),
@@ -51,143 +58,109 @@ impl Instruction {
             }
             "GET" => {
                 if self.arguments.len() != 1 {
-                    return Err("Wrong number of arguments for GET command".to_string());
+                    return Err(wrong_arg_count("GET"));
                 }
                 Ok(Command::Get(self.arguments[0].clone()))
             }
             "GETDEL" => {
                 if self.arguments.len() != 1 {
-                    return Err("Wrong number of arguments for GETDEL command".to_string());
+                    return Err(wrong_arg_count("GETDEL"));
                 }
                 Ok(Command::Getdel(self.arguments[0].clone()))
             }
 
             "STRLEN" => {
                 if self.arguments.len() != 1 {
-                    return Err("Wrong number of arguments for STRLEN command".to_string());
+                    return Err(wrong_arg_count("STRLEN"));
                 }
                 Ok(Command::Strlen(self.arguments[0].clone()))
             }
             "GETRANGE" => {
                 if self.arguments.len() != 3 {
-                    return Err("Wrong number of arguments for SUBSTR command".to_string());
+                    return Err(wrong_arg_count("GETRANGE"));
                 }
-                let start = self.arguments[1]
-                    .parse::<i64>()
-                    .map_err(|_| "Invalid start index for SUBSTR command".to_string())?;
-                let end = self.arguments[2]
-                    .parse::<i64>()
-                    .map_err(|_| "Invalid end index for SUBSTR command".to_string())?;
-                Ok(Command::Getrange(
-                    self.arguments[0].clone(),
-                    start.try_into().unwrap(),
-                    end.try_into().unwrap(),
-                ))
+                let start = parse_int(&self.arguments[1], "start index for GETRANGE")?;
+                let end = parse_int(&self.arguments[2], "end index for GETRANGE")?;
+                Ok(Command::Getrange(self.arguments[0].clone(), start, end))
             }
             "SUBSTR" => {
                 if self.arguments.len() != 3 {
-                    return Err("Wrong number of arguments for SUBSTR command".to_string());
+                    return Err(wrong_arg_count("SUBSTR"));
                 }
-                let start = self.arguments[1]
-                    .parse::<i64>()
-                    .map_err(|_| "Invalid start index for SUBSTR command".to_string())?;
-                let end = self.arguments[2]
-                    .parse::<i64>()
-                    .map_err(|_| "Invalid end index for SUBSTR command".to_string())?;
-                Ok(Command::Substr(
-                    self.arguments[0].clone(),
-                    start.try_into().unwrap(),
-                    end.try_into().unwrap(),
-                ))
+                let start = parse_int(&self.arguments[1], "start index for SUBSTR")?;
+                let end = parse_int(&self.arguments[2], "end index for SUBSTR")?;
+                Ok(Command::Substr(self.arguments[0].clone(), start, end))
             }
             "LLEN" => {
                 if self.arguments.len() != 1 {
-                    return Err("Wrong number of arguments for LLEN command".to_string());
+                    return Err(wrong_arg_count("LLEN"));
                 }
                 Ok(Command::Llen(self.arguments[0].clone()))
             }
             "LPOP" => {
-                if self.arguments.len() != 1 {
-                    return Err("Wrong number of arguments for LPOP command".to_string());
+                if self.arguments.len() != 2 {
+                    return Err(wrong_arg_count("LPOP"));
                 }
-                let amount = self.arguments[1]
-                    .parse::<i64>()
-                    .map_err(|_| "Invalid amount for LPOP command".to_string())?;
-                Ok(Command::Lpop(
-                    self.arguments[0].clone(),
-                    amount.try_into().unwrap(),
-                ))
+                let amount = parse_int(&self.arguments[1], "amount for LPOP")?;
+                Ok(Command::Lpop(self.arguments[0].clone(), amount))
             }
             "RPOP" => {
-                if self.arguments.len() != 1 {
-                    return Err("Wrong number of arguments for RPOP command".to_string());
+                if self.arguments.len() != 2 {
+                    return Err(wrong_arg_count("RPOP"));
                 }
-                let amount = self.arguments[1]
-                    .parse::<i64>()
-                    .map_err(|_| "Invalid amount for RPOP command".to_string())?;
-                Ok(Command::Rpop(
-                    self.arguments[0].clone(),
-                    amount.try_into().unwrap(),
-                ))
+                let amount = parse_int(&self.arguments[1], "amount for RPOP")?;
+                Ok(Command::Rpop(self.arguments[0].clone(), amount))
             }
             "LPUSH" => {
-                if self.arguments.len() != 2 {
-                    return Err("Wrong number of arguments for LPUSH command".to_string());
+                if self.arguments.len() < 2 {
+                    return Err(wrong_arg_count("LPUSH"));
                 }
                 Ok(Command::Lpush(
                     self.arguments[0].clone(),
-                    vec![self.arguments[1].clone()],
+                    self.arguments[1..].to_vec(),
                 ))
             }
             "RPUSH" => {
-                if self.arguments.len() != 2 {
-                    return Err("Wrong number of arguments for RPUSH command".to_string());
+                if self.arguments.len() < 2 {
+                    return Err(wrong_arg_count("RPUSH"));
                 }
                 Ok(Command::Rpush(
                     self.arguments[0].clone(),
-                    vec![self.arguments[1].clone()],
+                    self.arguments[1..].to_vec(),
                 ))
             }
             "LRANGE" => {
                 if self.arguments.len() != 3 {
-                    return Err("Wrong number of arguments for LRANGE command".to_string());
+                    return Err(wrong_arg_count("LRANGE"));
                 }
-                let start = self.arguments[1]
-                    .parse::<i64>()
-                    .map_err(|_| "Invalid start index for LRANGE command".to_string())?;
-                let end = self.arguments[2]
-                    .parse::<i64>()
-                    .map_err(|_| "Invalid end index for LRANGE command".to_string())?;
-                Ok(Command::Lrange(
-                    self.arguments[0].clone(),
-                    start.try_into().unwrap(),
-                    end.try_into().unwrap(),
-                ))
+                let start = parse_int(&self.arguments[1], "start index for LRANGE")?;
+                let end = parse_int(&self.arguments[2], "end index for LRANGE")?;
+                Ok(Command::Lrange(self.arguments[0].clone(), start, end))
             }
             "SADD" => {
-                if self.arguments.len() != 2 {
-                    return Err("Wrong number of arguments for SADD command".to_string());
+                if self.arguments.len() <= 2 {
+                    return Err(wrong_arg_count("SADD"));
                 }
                 Ok(Command::Sadd(
                     self.arguments[0].clone(),
-                    vec![self.arguments[1].clone()],
+                    self.arguments[1..].to_vec(),
                 ))
             }
             "SMEMBERS" => {
                 if self.arguments.len() != 1 {
-                    return Err("Wrong number of arguments for SMEMBERS command".to_string());
+                    return Err(wrong_arg_count("SMEMBERS"));
                 }
                 Ok(Command::Smembers(self.arguments[0].clone()))
             }
             "SCARD" => {
                 if self.arguments.len() != 1 {
-                    return Err("Wrong number of arguments for SCARD command".to_string());
+                    return Err(wrong_arg_count("SCARD"));
                 }
                 Ok(Command::Scard(self.arguments[0].clone()))
             }
             "SISMEMBER" => {
                 if self.arguments.len() != 2 {
-                    return Err("Wrong number of arguments for SISMEMBER command".to_string());
+                    return Err(wrong_arg_count("SISMEMBER"));
                 }
                 Ok(Command::Sismember(
                     self.arguments[0].clone(),
@@ -196,7 +169,7 @@ impl Instruction {
             }
             "SMOVE" => {
                 if self.arguments.len() != 3 {
-                    return Err("Wrong number of arguments for SMOVE command".to_string());
+                    return Err(wrong_arg_count("SMOVE"));
                 }
                 Ok(Command::SMove(
                     self.arguments[0].clone(),
@@ -206,15 +179,10 @@ impl Instruction {
             }
             "SPOP" => {
                 if self.arguments.len() != 2 {
-                    return Err("Wrong number of arguments for SPOP command".to_string());
+                    return Err(wrong_arg_count("SPOP"));
                 }
-                let amount = self.arguments[1]
-                    .parse::<i64>()
-                    .map_err(|_| "Invalid amount for SPOP command".to_string())?;
-                Ok(Command::Spop(
-                    self.arguments[0].clone(),
-                    amount.try_into().unwrap(),
-                ))
+                let amount = parse_int(&self.arguments[1], "amount for SPOP")?;
+                Ok(Command::Spop(self.arguments[0].clone(), amount))
             }
             _ => Err(format!("Unknown command: {}", self.instruction_type)),
         }

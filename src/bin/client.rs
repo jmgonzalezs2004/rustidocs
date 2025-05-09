@@ -1,10 +1,10 @@
-use std::io::{self, Write, BufRead};
-use std::net::TcpStream;
 use std::io::Read;
+use std::io::{self, BufRead, Write};
+use std::net::TcpStream;
 
 fn main() {
     // Conectarse al servidor
-    let mut stream = TcpStream::connect("127.0.0.1:6379").expect("Conexión fallida");
+    let mut stream = TcpStream::connect("127.0.0.1:12345").expect("Conexión fallida");
 
     // Imprimir un mensaje para indicar que se espera una entrada
     println!("Conectado al servidor en 127.0.0.1:6379. Ingresa un comando:");
@@ -23,14 +23,21 @@ fn main() {
 
         // Convertir la línea en un comando RESP
         let resp_message = format_resp_message(&line);
-        stream.write_all(resp_message.as_bytes()).expect("Error al enviar el comando");
+        stream
+            .write_all(resp_message.as_bytes())
+            .expect("Error al enviar el comando");
 
         // Leer y mostrar la respuesta del servidor
         let mut buffer = [0; 1024]; // Buffer para recibir la respuesta
-        let bytes_read = stream.read(&mut buffer).expect("Error al leer la respuesta");
+        let bytes_read = stream
+            .read(&mut buffer)
+            .expect("Error al leer la respuesta");
 
         // Imprimir la respuesta del servidor
-        println!("Respuesta del servidor: {}", String::from_utf8_lossy(&buffer[..bytes_read]));
+        println!(
+            "Respuesta del servidor: {}",
+            String::from_utf8_lossy(&buffer[..bytes_read])
+        );
 
         // Imprimir un prompt nuevamente para esperar el siguiente comando
         println!("Ingresa un comando:");

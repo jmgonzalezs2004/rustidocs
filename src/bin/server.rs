@@ -1,15 +1,16 @@
-use std::sync::mpsc;
 use rustidocs::command::Instruction;
-use std::sync::mpsc::Sender;
-use rustidocs::network::RespMessage;
-use std::thread;
 use rustidocs::command::command_executor::CommandExecutor;
-use rustidocs::storage::data_store::DataStore;
+use rustidocs::network::RespMessage;
 use rustidocs::network::connection_handler::Handler;
+use rustidocs::storage::data_store::DataStore;
+use std::sync::mpsc;
+use std::sync::mpsc::Sender;
+use std::thread;
 
 fn main() {
     // Crear el canal de instrucciones
-    let (instruction_sender, instruction_receiver) = mpsc::channel::<(Instruction, Sender<RespMessage>)>();
+    let (instruction_sender, instruction_receiver) =
+        mpsc::channel::<(Instruction, Sender<RespMessage>)>();
 
     // Inicializar y ejecutar el command_executor en un hilo separado
     thread::spawn(move || {
@@ -19,6 +20,6 @@ fn main() {
     });
 
     // Inicializar el Handler con el sender de instrucciones
-    let mut handler = Handler::new(instruction_sender, "127.0.0.1:6379".parse().unwrap());
+    let mut handler = Handler::new(instruction_sender, "127.0.0.1:12345".parse().unwrap());
     handler.init();
 }

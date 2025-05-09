@@ -15,8 +15,16 @@ pub struct ClientInput {
 }
 
 impl ClientInput {
-    pub fn new(sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>, conection: TcpStream, output_sender: mpsc::Sender<RespMessage>) -> Self {
-        Self { sender, conection,output_sender }
+    pub fn new(
+        sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
+        conection: TcpStream,
+        output_sender: mpsc::Sender<RespMessage>,
+    ) -> Self {
+        Self {
+            sender,
+            conection,
+            output_sender,
+        }
     }
 
     pub fn run(&mut self) {
@@ -72,4 +80,3 @@ impl ClientInput {
         }
     }
 }
-

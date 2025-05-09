@@ -1,5 +1,5 @@
-use std::sync::mpsc::Sender;
 use crate::network::resp_message::RespMessage;
+use std::sync::mpsc::Sender;
 
 pub struct ClientId {
     id: String,
@@ -10,7 +10,7 @@ impl ClientId {
     pub fn new(id: String, sender: Sender<RespMessage>) -> Self {
         Self { id, sender }
     }
-    
+
     pub fn send(&self, message: RespMessage) {
         self.sender.send(message).unwrap();
     }

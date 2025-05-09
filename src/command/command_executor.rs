@@ -2,14 +2,14 @@
 //! y los comandos en sí.
 
 // IMPORTS
-use std::sync::mpsc::Receiver;
-use std::sync::mpsc::Sender;
 use crate::command::Instruction;
 use crate::command::ResponseType;
 use crate::command::commands::*;
-use crate::network::resp_message::RespMessage;
 pub(crate) use crate::command::types::Command;
+use crate::network::resp_message::RespMessage;
 use crate::storage::data_store::DataStore;
+use std::sync::mpsc::Receiver;
+use std::sync::mpsc::Sender;
 
 // CÓDIGO
 
@@ -20,8 +20,11 @@ pub struct CommandExecutor {
     instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
 }
 
-impl CommandExecutor{
-    pub fn new(db: DataStore, instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>) -> Self {
+impl CommandExecutor {
+    pub fn new(
+        db: DataStore,
+        instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
+    ) -> Self {
         Self {
             db,
             instruction_receiver,
@@ -82,4 +85,3 @@ impl Command {
         }
     }
 }
-
