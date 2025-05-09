@@ -22,6 +22,17 @@ BigNumber(String),
 */
 
 impl RespMessage {
+    fn generate_array_response<I>(items: I) -> RespMessage
+    where
+        I: IntoIterator<Item = String>,
+    {
+        let inner = items
+            .into_iter()
+            .map(|item| RespMessage::BulkString(Some(item.into_bytes())))
+            .collect();
+        RespMessage::Array(inner)
+    }
+
     pub fn from_response(response: ResponseType) -> Self {
         match response {
             ResponseType::Str(s) => RespMessage::BulkString(Some(s.into_bytes())),
