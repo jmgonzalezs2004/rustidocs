@@ -7,10 +7,8 @@ use std::sync::mpsc::Sender;
 use crate::command::Instruction;
 use crate::command::ResponseType;
 use crate::command::commands::*;
-pub(crate) use crate::command::types::Command;
 use crate::network::resp_message::RespMessage;
 pub(crate) use crate::command::types::Command;
-use crate::network::resp_message::RespMessage;
 use crate::storage::data_store::DataStore;
 
 // CÓDIGO
@@ -42,9 +40,7 @@ impl CommandExecutor{
             Ok(command) => match Command::execute(&command, &mut self.db) {
                 Ok(response) => RespMessage::from_response(response),
                 Err(e) => RespMessage::Error(e),
-                Err(e) => RespMessage::Error(e),
             },
-            Err(e) => RespMessage::Error(e),
             Err(e) => RespMessage::Error(e),
         }
     }
@@ -71,31 +67,7 @@ impl Command {
                 list_pop(store, key, amount, &self)
             }
             Command::Lpush(key, val) => left_push(store, key, val),
-            // STRING COMMANDS
-            Command::Append(key, val) => str_concat(store, key, val),
-            Command::Echo(val) => Ok(ResponseType::Str(format!("{}", val))),
-            Command::Del(keys) => bulk_delete(store, keys),
-            Command::Get(key) => get(store, key),
-            Command::Getdel(key) => retrieve_delete(store, key),
-            Command::Set(key, value) => set(store, key.clone(), value.clone()),
-            Command::Strlen(key) => get_len(store, key, &self),
-            Command::Substr(key, start, end) | Command::Getrange(key, start, end) => {
-                string_slice(store, key, start, end)
-            }
-
-            // LIST COMMANDS
-            Command::Llen(key) => get_len(store, key, &self),
-            Command::Lpop(key, amount) | Command::Rpop(key, amount) => {
-                list_pop(store, key, amount, &self)
-            }
-            Command::Lpush(key, val) => left_push(store, key, val),
             Command::Lrange(key, start, end) => get_slice(store, key, *start, *end),
-            Command::Rpush(key, values) => append(store, key.clone(), values.clone()),
-
-            // SET COMMANDS
-            Command::Sadd(key, values) => sadd(store, key.clone(), values.clone()),
-            Command::Scard(key) => get_len(store, key, &self),
-            Command::Sismember(key, val) => get_set_data(store, key, val),
             Command::Rpush(key, values) => append(store, key.clone(), values.clone()),
 
             // SET COMMANDS
@@ -111,7 +83,3 @@ impl Command {
     }
 }
 
-            Command::Spop(key, amount) => set_pop(store, key, amount),
-        }
-    }
-}

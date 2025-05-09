@@ -13,8 +13,6 @@ impl Instruction {
         }
     }
 
-    // Implementar método que pasa de respoMessage a Instruction
-
     pub fn to_command(&self) -> Result<Command, String> {
         match self.instruction_type.to_uppercase().as_str() {
             "APPEND" => {
