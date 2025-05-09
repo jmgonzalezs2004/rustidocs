@@ -10,6 +10,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+#[derive(Debug)]
 pub struct Handler {
     next_id: String,
     connections: Vec<(String, JoinHandle<()>, JoinHandle<()>)>,
@@ -168,5 +169,111 @@ impl Handler {
         }
 
         new_letters.iter().collect::<String>()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::net::TcpStream;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    use crate::command::Instruction;
+    use crate::network::RespMessage;
+    use crate::network::connection_handler::Handler;
+    use std::net::TcpListener;
+
+    #[test]
+    fn test_handler_acepta_conexion_y_procesa_comando() {
+        // Paso 1: creamos canal para recibir el Instruction desde ClientInput
+        let (instruction_tx, instruction_rx) = mpsc::channel::<(Instruction, mpsc::Sender<RespMessage>)>();
+
+        // Paso 2: obtenemos una dirección disponible dinámica
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener); // liberamos para que el handler la use
+
+        // Paso 3: iniciamos el handler en un hilo
+        let handler = Handler::new(instruction_tx, addr);
+        thread::spawn(move || {
+            handler.init();
+        });
+
+        // Paso 4: conectamos como cliente
+        thread::sleep(Duration::from_millis(300)); // tiempo para que se inicie el handler
+
+
+        // Paso 5: conectarse como cliente y mandar comando RESP
+        let mut stream = TcpStream::connect(addr).expect("No se pudo conectar al servidor");
+        let comando = b"*2\r\n$3\r\nGET\r\n$3\r\nfoo\r\n";
+        stream.write_all(comando).unwrap();
+        stream.flush().unwrap();
+
+        // Paso 6: verificamos que el Instruction llegue
+        let (received_instruction, _response_sender) = instruction_rx.recv_timeout(Duration::from_secs(2)).expect("No se recibió Instruction");
+
+        assert_eq!(received_instruction.instruction_type, "GET");
+        assert_eq!(received_instruction.arguments[0], "foo");
+    }
+
+    #[test]
+    fn test_update_id() {
+        let dummy_sender = mpsc::channel().0;
+        let handler = Handler::new(dummy_sender, "127.0.0.1:0".parse().unwrap());
+        let mut handler = handler;
+
+        assert_eq!(handler.next_id, "AAA000");
+
+        handler.update_id();
+        assert_eq!(handler.next_id, "AAA001");
+
+        for _ in 1..999 {
+            handler.update_id();
+        }
+        assert_eq!(handler.next_id, "AAA999");
+
+        handler.update_id();
+        assert_eq!(handler.next_id, "AAB000");
+    }
+
+    #[test]
+    fn test_handler_responde_a_disconnect() {
+        // Paso 1: creamos canales
+        let (instruction_tx, instruction_rx) = mpsc::channel::<(Instruction, mpsc::Sender<RespMessage>)>();
+        let (disconnect_sender, disconnect_receiver) = mpsc::channel::<String>();
+
+        // Paso 2: obtenemos una dirección disponible dinámica
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener);
+
+        // Paso 3: Creamos el handler, y le pasamos nuestro canal de desconexión
+        let mut handler = Handler::new(instruction_tx, addr);
+        handler.disconnect_sender = disconnect_sender;
+
+        // Paso 4: Iniciamos el handler en un hilo (move para consumir el handler)
+        thread::spawn(move || {
+            handler.init();
+        });
+
+        // Paso 5: darle tiempo a que arranque
+        thread::sleep(Duration::from_millis(100));
+
+        // Paso 6: nos conectamos como cliente
+        let mut stream = TcpStream::connect(addr).expect("No se pudo conectar");
+
+        // Paso 7: Enviamos el comando DISCONNECT
+        let comando = b"*1\r\n$10\r\nDISCONNECT\r\n";
+        stream.write_all(comando).unwrap();
+        stream.flush().unwrap();
+
+        // Paso 8: Aseguramos que no se envió Instruction
+        assert!(instruction_rx.recv_timeout(Duration::from_secs(1)).is_err());
+
+        // PPaso 9: Esperamos el mensaje de desconexión
+        let client_id = disconnect_receiver.recv_timeout(Duration::from_secs(2)).expect("No se recibió desconexión");
+        assert!(client_id.starts_with("AAA"));
     }
 }

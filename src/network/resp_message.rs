@@ -1,6 +1,7 @@
 use crate::command::types::ResponseType;
 
 #[derive(Clone)]
+#[derive(Debug, PartialEq)]
 pub enum RespMessage {
     SimpleString(String),
     Error(String),
@@ -23,6 +24,7 @@ BigNumber(String),
 */
 
 impl RespMessage {
+    /* (Comento porque saltaba warning no usada)
     fn generate_array_response<I>(items: I) -> RespMessage
     where
         I: IntoIterator<Item = String>,
@@ -33,7 +35,7 @@ impl RespMessage {
             .collect();
         RespMessage::Array(inner)
     }
-
+    */
     pub fn from_response(response: ResponseType) -> Self {
         match response {
             ResponseType::Str(s) => RespMessage::BulkString(Some(s.into_bytes())),

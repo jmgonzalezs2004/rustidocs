@@ -88,3 +88,84 @@ impl ClientInput {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::net::{TcpListener, TcpStream};
+    use std::thread;
+    use std::time::Duration;
+    use crate::network::resp_message::RespMessage;
+
+    fn setup_listener_and_client() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client = TcpStream::connect(addr).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        (client, server)
+    }
+
+    #[test]
+    fn test_client_input_ping() {
+        let (mut client, server_socket) = setup_listener_and_client();
+
+        let (instruction_tx, instruction_rx) = mpsc::channel();
+        let (output_tx, output_rx) = mpsc::channel();
+
+        // Mensaje PING como RESP: *1\r\n$4\r\nPING\r\n
+        let ping_command = b"*1\r\n$4\r\nPING\r\n";
+        client.write_all(ping_command).unwrap();
+        client.flush().unwrap();
+
+        // Hilo que corre el ClientInput
+        thread::spawn(move || {
+            let mut client_input = ClientInput::new(instruction_tx, server_socket, output_tx);
+            client_input.run();
+        });
+
+        // Ejecutar el mock del command_executor
+        let (instr, responder) = instruction_rx.recv().unwrap();
+        assert_eq!(instr.instruction_type, "PING");
+
+        responder.send(RespMessage::SimpleString("PONG".into())).unwrap();
+
+        let response = output_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        match response {
+            RespMessage::SimpleString(s) => assert_eq!(s, "PONG"),
+            _ => panic!("Respuesta incorrecta"),
+        }
+    }
+
+    #[test]
+    fn test_client_input_disconnect() {
+        use std::time::Duration;
+
+        let (mut client, server_socket) = setup_listener_and_client();
+
+        let (instruction_tx, instruction_rx) = mpsc::channel();
+        let (output_tx, output_rx) = mpsc::channel();
+
+        // Comando RESP para DISCONNECT: *1\r\n$10\r\nDISCONNECT\r\n
+        let disconnect_command = b"*1\r\n$10\r\nDISCONNECT\r\n";
+        client.write_all(disconnect_command).unwrap();
+        client.flush().unwrap();
+
+        // Ejecutar ClientInput
+        thread::spawn(move || {
+            let mut client_input = ClientInput::new(instruction_tx, server_socket, output_tx);
+            client_input.run();
+        });
+
+        // Verificar que NO haya llegado Instruction::Disconnect al command_executor
+        assert!(instruction_rx.recv_timeout(Duration::from_secs(1)).is_err());
+
+        // Verificar que se haya enviado RespMessage::Disconnect al cliente a través del output
+        let received_response = output_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert_eq!(received_response, RespMessage::Disconnect);
+
+        // Verificar que no haya más interacciones (sin más respuestas al cliente)
+        assert!(output_rx.recv_timeout(Duration::from_millis(500)).is_err());
+    }
+}
+
