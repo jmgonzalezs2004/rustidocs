@@ -10,18 +10,18 @@ use super::resp_message::RespMessage;
 
 pub struct ClientInput {
     conection: TcpStream,
-    sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
+    instruction_sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
     output_sender: mpsc::Sender<RespMessage>,
 }
 
 impl ClientInput {
     pub fn new(
-        sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
+        instruction_sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
         conection: TcpStream,
         output_sender: mpsc::Sender<RespMessage>,
     ) -> Self {
         Self {
-            sender,
+            instruction_sender,
             conection,
             output_sender,
         }
@@ -54,11 +54,19 @@ impl ClientInput {
                 }
             };
 
+            if instruction.instruction_type == "DISCONNECT" {
+                if let Err(e) = self.output_sender.send(RespMessage::Disconnect) {
+                    eprintln!("Error al enviar mensaje de desconexión: {}", e);
+                }
+            
+                break; // Terminar ejecución
+            }
+
             // Crear un canal para recibir la respuesta del ejecutor de comandos
             let (response_tx, response_rx) = mpsc::channel();
 
             // Enviar la instrucción al ejecutor de comandos junto con el canal de respuesta
-            if let Err(e) = self.sender.send((instruction, response_tx)) {
+            if let Err(e) = self.instruction_sender.send((instruction, response_tx)) {
                 eprintln!("Error al enviar la instrucción al ejecutor: {}", e);
                 break;
             }

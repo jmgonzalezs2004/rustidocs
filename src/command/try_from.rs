@@ -42,12 +42,17 @@ impl TryFrom<RespMessage> for Instruction {
                         RespMessage::Array(_) => {
                             return Err("Nested arrays not supported in arguments".to_string());
                         }
+                        RespMessage::Disconnect => {
+                            "DISCONNECT".to_string()
+                        }
                     };
                     arguments.push(arg);
                 }
-
                 Ok(Instruction::new(instruction_type, arguments))
-            }
+            },
+            RespMessage::Disconnect => {
+                Ok(Instruction::new("DISCONNECT".to_string(), Vec::new()))
+            },
             _ => Err("Expected a non-empty Array message for Instruction".to_string()),
         }
     }

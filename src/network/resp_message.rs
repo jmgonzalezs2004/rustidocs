@@ -12,6 +12,7 @@ pub enum RespMessage {
     BulkError(Option<Vec<u8>>), // Puede ser `None` para un error nulo
     Null(Option<()>),           // Puede ser `None` para un valor nulo
     Doubles(f64),
+    Disconnect,
 }
 
 /* TIPOS A IMPLEMENTAR:
@@ -91,6 +92,7 @@ impl RespMessage {
                 .collect(),
             RespMessage::Null(_option) => b"_\r\n".to_vec(),
             RespMessage::Doubles(d) => format!("!{}\r\n", d).into_bytes(),
+            RespMessage::Disconnect => format!("DISCONNECT\r\n").into_bytes()
         }
     }
 }

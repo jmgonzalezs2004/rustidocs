@@ -20,6 +20,6 @@ fn main() {
     });
 
     // Inicializar el Handler con el sender de instrucciones
-    let mut handler = Handler::new(instruction_sender, "127.0.0.1:12345".parse().unwrap());
+    let handler = Handler::new(instruction_sender, "127.0.0.1:12345".parse().unwrap());
     handler.init();
 }

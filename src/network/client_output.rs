@@ -2,22 +2,40 @@ use super::resp_message::*;
 use std::io::Write;
 use std::net::TcpStream;
 use std::sync::mpsc::Receiver;
+use std::sync::mpsc::Sender;
+
 pub struct ClientOutput {
+    client_id: String,
     client_socket: TcpStream,
     responses: Receiver<RespMessage>,
+    disconnect_sender: Sender<String>,
 }
 
 impl ClientOutput {
-    pub fn new(client_socket: TcpStream, responses: Receiver<RespMessage>) -> Self {
+    pub fn new(client_id: String, client_socket: TcpStream, responses: Receiver<RespMessage>, disconnect_sender: Sender<String>) -> Self {
         Self {
+            client_id,
             client_socket,
             responses,
+            disconnect_sender,
         }
     }
 
     pub fn run(&mut self) {
         for response in self.responses.iter() {
-            self.client_socket.write(&response.as_bytes()).unwrap(); //Aca hace falta manejar el error
+            match response {
+                RespMessage::Disconnect => {
+                    let _ = self.client_socket.write(b"+Desconectado con exito\r\n");
+                    let _ = self.disconnect_sender.send(self.client_id.clone());
+                    break; // Terminar ejecución
+                }
+                _ => {
+                    if let Err(e) = self.client_socket.write(&response.as_bytes()) {
+                        eprintln!("Error al escribir al cliente {}: {}", self.client_id, e);
+                        break; // Terminar ejecución
+                    }
+                }
+            }
         }
     }
 }
