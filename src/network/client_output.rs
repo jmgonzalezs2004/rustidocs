@@ -12,7 +12,12 @@ pub struct ClientOutput {
 }
 
 impl ClientOutput {
-    pub fn new(client_id: String, client_socket: TcpStream, responses: Receiver<RespMessage>, disconnect_sender: Sender<String>) -> Self {
+    pub fn new(
+        client_id: String,
+        client_socket: TcpStream,
+        responses: Receiver<RespMessage>,
+        disconnect_sender: Sender<String>,
+    ) -> Self {
         Self {
             client_id,
             client_socket,
@@ -75,7 +80,8 @@ mod tests {
 
         // Paso 5: lanzar el ClientOutput en un hilo
         thread::spawn(move || {
-            let mut client_output = ClientOutput::new("AAA000".to_string(), servidor, rx, disconnect_tx);
+            let mut client_output =
+                ClientOutput::new("AAA000".to_string(), servidor, rx, disconnect_tx);
             client_output.run(); // bloquea hasta que ses cierre el canal
         });
 
@@ -111,7 +117,8 @@ mod tests {
 
         // Paso 6: lanzar el ClientOutput en un hilo
         thread::spawn(move || {
-            let mut client_output = ClientOutput::new(client_id.to_string(), servidor, rx, disconnect_tx);
+            let mut client_output =
+                ClientOutput::new(client_id.to_string(), servidor, rx, disconnect_tx);
             client_output.run();
         });
 
@@ -134,11 +141,11 @@ mod tests {
         // Paso 1: crear el listener en puerto dinámico
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        
+
         // Paso 2: conectar cliente en un hilo
         let cliente = TcpStream::connect(addr).unwrap();
 
-         // Paso 3: aceptar la conexión del "servidor"
+        // Paso 3: aceptar la conexión del "servidor"
         let (servidor, _) = listener.accept().unwrap();
 
         // Paso 4: crear el canal y canal de desconexión
@@ -152,12 +159,14 @@ mod tests {
         drop(cliente);
 
         let handle = thread::spawn(move || {
-            let mut client_output = ClientOutput::new(client_id.clone(), servidor, rx, disconnect_tx);
+            let mut client_output =
+                ClientOutput::new(client_id.clone(), servidor, rx, disconnect_tx);
             client_output.run();
         });
 
         // Paso 6: enviar un mensaje que fallará al intentar escribir al socket cerrado
-        tx.send(RespMessage::SimpleString("Probando".to_string())).unwrap();
+        tx.send(RespMessage::SimpleString("Probando".to_string()))
+            .unwrap();
         drop(tx); // Cerrar el canal para que .iter() termine
 
         // Paso 7: esperar un poco para que el thread procese
@@ -165,6 +174,9 @@ mod tests {
 
         // Si se intentó enviar un disconnect, este recv() lo capturaría, pero debería fallar por timeout
         let disconnect_result = disconnect_rx.recv_timeout(Duration::from_millis(200));
-        assert!(disconnect_result.is_err(), "No debería haberse enviado Disconnect");
+        assert!(
+            disconnect_result.is_err(),
+            "No debería haberse enviado Disconnect"
+        );
     }
 }

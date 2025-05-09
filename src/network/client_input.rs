@@ -58,7 +58,7 @@ impl ClientInput {
                 if let Err(e) = self.output_sender.send(RespMessage::Disconnect) {
                     eprintln!("Error al enviar mensaje de desconexión: {}", e);
                 }
-            
+
                 break; // Terminar ejecución
             }
 
@@ -92,11 +92,11 @@ impl ClientInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::network::resp_message::RespMessage;
     use std::io::Write;
     use std::net::{TcpListener, TcpStream};
     use std::thread;
     use std::time::Duration;
-    use crate::network::resp_message::RespMessage;
 
     fn setup_listener_and_client() -> (TcpStream, TcpStream) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -128,7 +128,9 @@ mod tests {
         let (instr, responder) = instruction_rx.recv().unwrap();
         assert_eq!(instr.instruction_type, "PING");
 
-        responder.send(RespMessage::SimpleString("PONG".into())).unwrap();
+        responder
+            .send(RespMessage::SimpleString("PONG".into()))
+            .unwrap();
 
         let response = output_rx.recv_timeout(Duration::from_secs(1)).unwrap();
         match response {
@@ -168,4 +170,3 @@ mod tests {
         assert!(output_rx.recv_timeout(Duration::from_millis(500)).is_err());
     }
 }
-

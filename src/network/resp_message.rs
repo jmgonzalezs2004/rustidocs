@@ -1,7 +1,6 @@
 use crate::command::types::ResponseType;
 
-#[derive(Clone)]
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RespMessage {
     SimpleString(String),
     Error(String),
@@ -94,7 +93,7 @@ impl RespMessage {
                 .collect(),
             RespMessage::Null(_option) => b"_\r\n".to_vec(),
             RespMessage::Doubles(d) => format!("!{}\r\n", d).into_bytes(),
-            RespMessage::Disconnect => format!("DISCONNECT\r\n").into_bytes()
+            RespMessage::Disconnect => format!("DISCONNECT\r\n").into_bytes(),
         }
     }
 }

@@ -17,7 +17,9 @@ impl TryFrom<RespMessage> for Instruction {
                         return Err("Null BulkString as instruction".to_string());
                     }
                     _ => {
-                        return Err("First element must be a string as instruction name".to_string());
+                        return Err(
+                            "First element must be a string as instruction name".to_string()
+                        );
                     }
                 };
 
@@ -42,17 +44,13 @@ impl TryFrom<RespMessage> for Instruction {
                         RespMessage::Array(_) => {
                             return Err("Nested arrays not supported in arguments".to_string());
                         }
-                        RespMessage::Disconnect => {
-                            "DISCONNECT".to_string()
-                        }
+                        RespMessage::Disconnect => "DISCONNECT".to_string(),
                     };
                     arguments.push(arg);
                 }
                 Ok(Instruction::new(instruction_type, arguments))
-            },
-            RespMessage::Disconnect => {
-                Ok(Instruction::new("DISCONNECT".to_string(), Vec::new()))
-            },
+            }
+            RespMessage::Disconnect => Ok(Instruction::new("DISCONNECT".to_string(), Vec::new())),
             _ => Err("Expected a non-empty Array message for Instruction".to_string()),
         }
     }

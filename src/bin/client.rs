@@ -1,7 +1,7 @@
-use std::io::{self, Read, Write};
-use std::net::TcpStream;
 use std::fs::File;
 use std::io::BufRead;
+use std::io::{self, Read, Write};
+use std::net::TcpStream;
 use std::os::unix::io::FromRawFd;
 
 fn main() {
@@ -47,7 +47,10 @@ fn main() {
             }
         };
 
-        println!("Respuesta del servidor: {}", String::from_utf8_lossy(&buffer[..bytes_read]));
+        println!(
+            "Respuesta del servidor: {}",
+            String::from_utf8_lossy(&buffer[..bytes_read])
+        );
 
         if line.eq_ignore_ascii_case("QUIT") {
             println!("Cerrando cliente...");

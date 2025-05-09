@@ -3,12 +3,12 @@ use super::client_output::ClientOutput;
 use crate::command::Instruction;
 use crate::network::RespMessage;
 use std::net::{SocketAddr, TcpListener};
-use std::sync::mpsc;
-use std::sync::mpsc::Sender;
-use std::thread::{self, JoinHandle};
-use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::mpsc;
+use std::sync::mpsc::Receiver;
+use std::sync::mpsc::Sender;
+use std::thread::{self, JoinHandle};
 
 #[derive(Debug)]
 pub struct Handler {
@@ -30,7 +30,7 @@ impl Handler {
             instruction_sender,
             connections: Vec::new(),
             address,
-            next_id:"AAA000".to_string(),
+            next_id: "AAA000".to_string(),
             disconnect_receiver,
             disconnect_sender,
         }
@@ -75,7 +75,8 @@ impl Handler {
             let instruction_sender_clone = self.instruction_sender.clone();
 
             let input = thread::spawn(move || {
-                let mut client = ClientInput::new(instruction_sender_clone, client_stream_clone, output_sender);
+                let mut client =
+                    ClientInput::new(instruction_sender_clone, client_stream_clone, output_sender);
                 client.run();
             });
 
@@ -85,7 +86,12 @@ impl Handler {
             self.update_id();
 
             let output = thread::spawn(move || {
-                let mut client = ClientOutput::new(client_id, client_stream_clone, output_receiver, disconnect_sender_clone);
+                let mut client = ClientOutput::new(
+                    client_id,
+                    client_stream_clone,
+                    output_receiver,
+                    disconnect_sender_clone,
+                );
                 client.run();
             });
 
@@ -100,36 +106,32 @@ impl Handler {
             let (id, _, _) = &self.connections[i];
             if *id == client_id {
                 let (_id, input_handle, output_handle) = self.connections.remove(i);
-    
+
                 let _ = input_handle.join();
                 let _ = output_handle.join();
                 break;
             }
         }
     }
-/*
-    // Termina la ejecución del servidor, cerrando todos los clientes antes.
-    fn shut_down(&mut self) {
-        // Join de todos los hilos de los clientes.
-        for (_id, input_handle, output_handle) in self.connections.drain(..) {
-            let _ = input_handle.join();
-            let _ = output_handle.join();
-        }
+    /*
+        // Termina la ejecución del servidor, cerrando todos los clientes antes.
+        fn shut_down(&mut self) {
+            // Join de todos los hilos de los clientes.
+            for (_id, input_handle, output_handle) in self.connections.drain(..) {
+                let _ = input_handle.join();
+                let _ = output_handle.join();
+            }
 
-        // Avisarle al command_executor que el servidor está cerrando
-        // Si el command_executor tiene que hacer algo (por ejemplo, limpiar la base de datos) lo hace a partir de la recepción de este mensaje.
-        let _ = self.instruction_sender.send((Instruction::Shutdown, self.disconnect_sender.clone()));
-    }
-*/
+            // Avisarle al command_executor que el servidor está cerrando
+            // Si el command_executor tiene que hacer algo (por ejemplo, limpiar la base de datos) lo hace a partir de la recepción de este mensaje.
+            let _ = self.instruction_sender.send((Instruction::Shutdown, self.disconnect_sender.clone()));
+        }
+    */
     // Función para generar un nuevo ID
     fn update_id(&mut self) {
         let (letters, number) = self.split_id(&self.next_id);
 
-        let new_number = if number == 999 {
-            0
-        } else {
-            number + 1
-        };
+        let new_number = if number == 999 { 0 } else { number + 1 };
 
         let new_letters = if new_number == 0 {
             self.increment_letters(letters)
@@ -137,11 +139,7 @@ impl Handler {
             letters
         };
 
-        self.next_id = format!(
-            "{}{:03}",
-            new_letters,
-            new_number
-        );
+        self.next_id = format!("{}{:03}", new_letters, new_number);
     }
 
     // Dividir el ID en letras y número
@@ -188,7 +186,8 @@ mod tests {
     #[test]
     fn test_handler_acepta_conexion_y_procesa_comando() {
         // Paso 1: creamos canal para recibir el Instruction desde ClientInput
-        let (instruction_tx, instruction_rx) = mpsc::channel::<(Instruction, mpsc::Sender<RespMessage>)>();
+        let (instruction_tx, instruction_rx) =
+            mpsc::channel::<(Instruction, mpsc::Sender<RespMessage>)>();
 
         // Paso 2: obtenemos una dirección disponible dinámica
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -204,7 +203,6 @@ mod tests {
         // Paso 4: conectamos como cliente
         thread::sleep(Duration::from_millis(300)); // tiempo para que se inicie el handler
 
-
         // Paso 5: conectarse como cliente y mandar comando RESP
         let mut stream = TcpStream::connect(addr).expect("No se pudo conectar al servidor");
         let comando = b"*2\r\n$3\r\nGET\r\n$3\r\nfoo\r\n";
@@ -212,7 +210,9 @@ mod tests {
         stream.flush().unwrap();
 
         // Paso 6: verificamos que el Instruction llegue
-        let (received_instruction, _response_sender) = instruction_rx.recv_timeout(Duration::from_secs(2)).expect("No se recibió Instruction");
+        let (received_instruction, _response_sender) = instruction_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("No se recibió Instruction");
 
         assert_eq!(received_instruction.instruction_type, "GET");
         assert_eq!(received_instruction.arguments[0], "foo");
@@ -241,7 +241,8 @@ mod tests {
     #[test]
     fn test_handler_responde_a_disconnect() {
         // Paso 1: creamos canales
-        let (instruction_tx, instruction_rx) = mpsc::channel::<(Instruction, mpsc::Sender<RespMessage>)>();
+        let (instruction_tx, instruction_rx) =
+            mpsc::channel::<(Instruction, mpsc::Sender<RespMessage>)>();
         let (disconnect_sender, disconnect_receiver) = mpsc::channel::<String>();
 
         // Paso 2: obtenemos una dirección disponible dinámica
@@ -273,7 +274,9 @@ mod tests {
         assert!(instruction_rx.recv_timeout(Duration::from_secs(1)).is_err());
 
         // PPaso 9: Esperamos el mensaje de desconexión
-        let client_id = disconnect_receiver.recv_timeout(Duration::from_secs(2)).expect("No se recibió desconexión");
+        let client_id = disconnect_receiver
+            .recv_timeout(Duration::from_secs(2))
+            .expect("No se recibió desconexión");
         assert!(client_id.starts_with("AAA"));
     }
 }
