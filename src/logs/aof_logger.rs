@@ -1,10 +1,12 @@
 //! Implementación del logger y sus funciones/macros relacionadas.
 
 // IMPORTS
-use crate::logs::log_types::LogType;
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender};
+use std::thread;
+use crate::logs::log_types::LogType;
 
 // CÓDIGOS DE NIVELES DE LOGS
 const WARNING: i64 = 0;
@@ -22,83 +24,75 @@ const DEBUG: i64 = 3;
 ///
 /// * `level` Tipo de logs permitidos.
 /// * `sender` Extremo sender del canal de comunicación con el nodo que loggea la información.
-#[derive(Clone)]
 pub struct AofLogger {
     level: i64,
-    writer: Arc<Mutex<BufWriter<File>>>,
+    sender: Sender<LogType>,
     role: String,
 }
 
 impl AofLogger {
-    pub fn new(logfile: String, level: i64, role: &str) -> AofLogger {
+    
+    /// Método para loggear una operación.
+    /// Precondición: **Debe ser llamado una única vez por instancia**
+    pub fn start_log_operation(logfile: String, level: i64, receiver: Receiver<LogType>) {
         let file = create_append_log_file(logfile);
-        let writer = Arc::new(Mutex::new(BufWriter::new(file)));
-        let role = role.to_string();
-        AofLogger {
-            level,
-            writer,
-            role,
+        let mut writer = BufWriter::new(file);
+        loop {
+            let rec_log = receiver.recv().unwrap();
+            if let LogType::Shutdown = rec_log {
+                break;
+            }
+            process_log(rec_log, level, &mut writer);
         }
+    }
+
+    pub fn new(logfile: String, level: i64, role: &str) -> Arc<AofLogger> {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            AofLogger::start_log_operation(logfile, level, receiver);
+        });
+        sender.send(LogType::Notice("AOF Logger started".to_string(), role.to_string())).unwrap();
+        Arc::new(AofLogger { level, sender, role: role.to_string() })
     }
 
     /// Setea el nivel de loggeo permitido.
     pub fn set_level(&mut self, level: i64) {
         self.level = level;
     }
-
+    
     /// Setea el rol del nodo que loggea. El cambio es guardado
     /// en un log.
     pub fn set_role(&mut self, role: &str) {
-        let msg = format!("Node role changed from {} to {}", self.role, role);
-        self.process_log(LogType::Notice(msg, self.role.clone()));
+        let msg= format!("Node role changed from {} to {}", self.role, role);
+        self.sender.send(LogType::Notice(msg, self.role.clone())).unwrap();
         self.role = role.to_string();
     }
 
     /// Loggea eventos comunes y errores que detienen el funcionamiento
     /// y/o afectan la coherencia de los datos/servidor.
-    pub fn log_event(&mut self, msg: String) {
-        self.process_log(LogType::RegEvent(msg, self.role.clone()));
+    pub fn log_event(&self, msg: String) {
+        self.sender.send(LogType::RegEvent(msg, self.role.clone())).unwrap();
     }
 
     /// Loggea notificaciones importantes.
-    pub fn log_notice(&mut self, msg: String) {
-        self.process_log(LogType::Notice(msg, self.role.clone()));
+    pub fn log_notice(&self, msg: String) {
+        self.sender.send(LogType::Notice(msg, self.role.clone())).unwrap();
     }
 
     /// Loggea advertencias, (posibles) problemas que todavía no
     /// detengan el funcionamiento del nodo.
-    pub fn log_warning(&mut self, msg: String) {
-        self.process_log(LogType::Warn(msg, self.role.clone()));
+    pub fn log_warning(&self, msg: String) {
+        self.sender.send(LogType::Warn(msg, self.role.clone())).unwrap();
     }
 
     /// Logs para mostrar acciones detalladamente.
-    pub fn log_debug(&mut self, msg: String) {
-        self.process_log(LogType::Debug(msg, self.role.clone()));
+    pub fn log_debug(&self, msg: String) {
+        self.sender.send(LogType::Debug(msg, self.role.clone())).unwrap();
     }
-
-    pub fn log_error(&mut self, msg: String) {
-        self.process_log(LogType::Error(msg, self.role.clone()));
-    }
-
-    /// Función auxuliar que procesa el dato recibido por el canal de logs,
-    /// verifica el nivel y loggea si el nivel es igual o mayor al tipo de log.
-    fn process_log(&mut self, rec_log: LogType) {
-        let should_log = match rec_log {
-            LogType::Warn(_, _) => true,
-            LogType::Error(_, _) if self.level > WARNING => true,
-            LogType::Notice(_, _) if self.level >= NOTICE => true,
-            LogType::RegEvent(_, _) if self.level >= VERBOSE => true,
-            LogType::Debug(_, _) if self.level >= DEBUG => true,
-            _ => false,
-        };
-        if !should_log {
-            return;
-        }
-        let msg = rec_log.get_log_msg();
-        if let Ok(mut writer) = self.writer.lock() {
-            writeln!(writer, "{}", msg).unwrap();
-            writer.flush().unwrap();
-        }
+    
+    /// Detiene la ejecución del hilo listener y cierra el archivo `.aof`.
+    pub fn shutdown(&self) {
+        self.sender.send(LogType::Shutdown).unwrap();
     }
 }
 
@@ -110,4 +104,25 @@ fn create_append_log_file(logfile: String) -> File {
         .create(true)
         .open(logfile)
         .unwrap()
+}
+
+/// Función auxuliar que procesa el dato recibido por el canal de logs,
+/// verifica el nivel y loggea si el nivel es igual o mayor al tipo de log.
+fn process_log(rec_log: LogType, level: i64, writer: &mut BufWriter<File>) {
+    let should_log = match rec_log {
+        LogType::Warn(_, _) |
+        LogType::Error(_, _) if level > WARNING => true,
+        LogType::Notice(_, _) if level >= NOTICE => true,
+        LogType::RegEvent(_, _) if level >= VERBOSE => true,
+        LogType::Debug(_, _) if level >= DEBUG => true,
+        _ => false,
+    };
+    if !should_log {
+        return;
+    }
+    let msg = rec_log.get_log_msg();
+    if let Some(msg) = msg {
+        writeln!(writer, "{}", msg).unwrap();
+        writer.flush().unwrap();       
+    }
 }
