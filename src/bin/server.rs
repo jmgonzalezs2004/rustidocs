@@ -12,8 +12,9 @@ fn main() {
     // TODO: Hardcodeados -> acá debería cargarse el config file para setear cositas
     let logs_path = "./logs.aof";
     let loglevel = 3;
+    let role = "M";
 
-    let logger = AofLogger::new(logs_path.to_string(), loglevel); // Logger incia con su hilo receiver
+    let logger = AofLogger::new(logs_path.to_string(), loglevel, role); // Logger incia con su hilo receiver
 
     // Crear el canal de instrucciones
     let (instruction_sender, instruction_receiver) =
