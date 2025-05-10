@@ -1,6 +1,6 @@
 use crate::command::types::ResponseType;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum RespMessage {
     SimpleString(String),
     Error(String),

@@ -1,5 +1,18 @@
+//! Tipos asociados al manejo de estructuras de datos
+//! y operaciones sobre la base de datos.
+
+// IMPORTS
 use std::collections::HashSet;
 
+// TIPOS
+
+/// Tipos de respuestas posibles a una operación sobre la base
+/// de datos:
+/// * `String`;
+/// * Int, `i64`;
+/// * Array, `Vec<String>`;
+/// * Set, `HashSet<String>`;
+/// * Null (Objeto nulo), `None`;
 #[derive(Clone, Debug, PartialEq)]
 pub enum ResponseType {
     Str(String),
@@ -9,6 +22,7 @@ pub enum ResponseType {
     Null(Option<()>),
 }
 
+/// Lista de comandos contemplados por la base de datos.
 pub enum Command {
     // STRING COMMANDS
     Append(String, String),     // int, len total valor final

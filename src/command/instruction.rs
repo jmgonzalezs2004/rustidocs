@@ -1,5 +1,6 @@
 use crate::command::types::Command;
 
+#[derive(Debug)]
 pub struct Instruction {
     pub instruction_type: String,
     pub arguments: Vec<String>,

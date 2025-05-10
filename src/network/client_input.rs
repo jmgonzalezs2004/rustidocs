@@ -1,29 +1,35 @@
 use crate::command::Instruction;
 use crate::network::resp_parser::parse_resp_line;
 
+use super::resp_message::RespMessage;
+use crate::logs::aof_logger::AofLogger;
 use std::io::BufReader;
 use std::net::TcpStream;
-use std::sync::mpsc;
 use std::sync::mpsc::Sender;
-
-use super::resp_message::RespMessage;
+use std::sync::{Arc, mpsc};
 
 pub struct ClientInput {
+    id: usize,
     conection: TcpStream,
     sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
     output_sender: mpsc::Sender<RespMessage>,
+    logger: Arc<AofLogger>,
 }
 
 impl ClientInput {
     pub fn new(
+        id: usize,
         sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
         conection: TcpStream,
         output_sender: mpsc::Sender<RespMessage>,
+        logger: Arc<AofLogger>,
     ) -> Self {
         Self {
+            id,
             sender,
             conection,
             output_sender,
+            logger,
         }
     }
 
@@ -35,6 +41,8 @@ impl ClientInput {
             let parsed = match parse_resp_line(&mut reader) {
                 Some(msg) => msg,
                 None => {
+                    self.logger
+                        .log_notice(format!("Client {} disconnected", self.id));
                     eprintln!("Error al parsear el mensaje RESP o conexión cerrada.");
                     break;
                 }
@@ -42,7 +50,13 @@ impl ClientInput {
 
             // Llama a try_from para convertir RespMessage en instruccioón -> devuelve Instruction
             let instruction = match Instruction::try_from(parsed) {
-                Ok(inst) => inst,
+                Ok(inst) => {
+                    self.logger.log_debug(format!(
+                        "Client {} issued {} with {:?}",
+                        self.id, inst.instruction_type, inst.arguments
+                    ));
+                    inst
+                }
                 Err(e) => {
                     eprintln!("Error al convertir RespMessage a Instruction: {}", e);
                     let error_response = RespMessage::Error(format!("Error: {}", e));

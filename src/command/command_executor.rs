@@ -6,28 +6,34 @@ use crate::command::Instruction;
 use crate::command::ResponseType;
 use crate::command::commands::*;
 pub(crate) use crate::command::types::Command;
+use crate::logs::aof_logger::AofLogger;
 use crate::network::resp_message::RespMessage;
 use crate::storage::data_store::DataStore;
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
 
 // CÓDIGO
 
-// CÓDIGO
-
+/// Estructura ejecutora de comandos, responsabilidades:
+/// * Guardar la base de datos del nodo.
+/// * Ejecutar las instrucciones recibidas.
 pub struct CommandExecutor {
     pub db: DataStore,
     instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
+    logger: Arc<AofLogger>,
 }
 
 impl CommandExecutor {
     pub fn new(
         db: DataStore,
         instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
+        logger: Arc<AofLogger>,
     ) -> Self {
         Self {
             db,
             instruction_receiver,
+            logger,
         }
     }
 
@@ -41,15 +47,40 @@ impl CommandExecutor {
     pub fn execute_instruction(&mut self, instruction: Instruction) -> RespMessage {
         match instruction.to_command() {
             Ok(command) => match Command::execute(&command, &mut self.db) {
-                Ok(response) => RespMessage::from_response(response),
-                Err(e) => RespMessage::Error(e),
+                Ok(response) => {
+                    self.logger.log_debug(format!(
+                        "{} with {:?} successfully completed",
+                        instruction.instruction_type, instruction.arguments
+                    ));
+                    RespMessage::from_response(response)
+                }
+                Err(e) => {
+                    // Error al correr, WRONGTYPE
+                    self.logger.log_debug(format!(
+                        "ERROR on {} with {:?}, {}",
+                        instruction.instruction_type, instruction.arguments, e
+                    ));
+                    RespMessage::Error(e)
+                }
             },
-            Err(e) => RespMessage::Error(e),
+            Err(e) => {
+                // Cantidad de args, syntax, etc.
+                self.logger.log_debug(format!(
+                    "ERROR on {} with {:?}, {}",
+                    instruction.instruction_type, instruction.arguments, e
+                ));
+                RespMessage::Error(e)
+            }
         }
     }
 }
 
 impl Command {
+    /// Ejecutar la operacion asociada sobre la base de datos seleccionada.
+    /// # Returns
+    /// * `ResponseType` Respuesta de la operación.
+    /// # Raises
+    /// * `WRONGTYPE` El valor asociado a la clave no es del tipo soportado por la op.
     pub fn execute(&self, store: &mut DataStore) -> Result<ResponseType, String> {
         match self {
             // STRING COMMANDS
