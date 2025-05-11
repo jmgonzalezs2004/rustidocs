@@ -1,4 +1,5 @@
 use crate::command::types::Command;
+use crate::network;
 
 pub struct Instruction {
     pub instruction_type: String,
@@ -183,6 +184,24 @@ impl Instruction {
                 }
                 let amount = parse_int(&self.arguments[1], "amount for SPOP")?;
                 Ok(Command::Spop(self.arguments[0].clone(), amount))
+            }
+            "SUBSCRIBE" => {
+                if self.arguments.len() != 1 {
+                    return Err("Wrong number of arguments for SUBSCRIBE".to_string());
+                }
+                Ok(Command::Subscribe(self.arguments[0].clone()))
+            }
+            "UNSUBSCRIBE" => {
+                if self.arguments.len() != 1 {
+                    return Err("Wrong number of arguments for UNSUBSCRIBE".to_string());
+                }
+                Ok(Command::Unsubscribe(self.arguments[0].clone()))
+            }
+            "PUBLISH" => {
+                if self.arguments.len() != 2 {
+                    return Err("Wrong number of arguments for PUBLISH".to_string());
+                }
+                Ok(Command::Publish(self.arguments[0].clone(), network::resp_message::RespMessage::SimpleString(self.arguments[1].clone())))
             }
             _ => Err(format!("Unknown command: {}", self.instruction_type)),
         }

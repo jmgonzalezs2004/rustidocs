@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use crate::network::RespMessage;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ResponseType {
@@ -36,4 +37,9 @@ pub enum Command {
     Smembers(String),              // Devuelve un HashSet
     SMove(String, String, String), // Cambia un item de un set a otro, devuelve int, 1 si se movió, 0 si no
     Spop(String, i64), // Vec<Elem eliminado>, son random xq no hay orden, sin valor asumo 1
+    
+    // PUBSUB COMMANDS -> String para el id del canal
+    Subscribe(String),  // Subscribe a un canal
+    Unsubscribe(String), // Unsubscribe a un canal
+    Publish(String, RespMessage), // Publica un mensaje en un canal
 }

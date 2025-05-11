@@ -9,18 +9,21 @@ use std::sync::mpsc::Sender;
 use super::resp_message::RespMessage;
 
 pub struct ClientInput {
+    client_id: String,
     conection: TcpStream,
-    instruction_sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
+    instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
     output_sender: mpsc::Sender<RespMessage>,
 }
 
 impl ClientInput {
     pub fn new(
-        instruction_sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
+        client_id: String,
+        instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
         conection: TcpStream,
         output_sender: mpsc::Sender<RespMessage>,
     ) -> Self {
         Self {
+            client_id,
             instruction_sender,
             conection,
             output_sender,
@@ -62,28 +65,10 @@ impl ClientInput {
                 break; // Terminar ejecución
             }
 
-            // Crear un canal para recibir la respuesta del ejecutor de comandos
-            let (response_tx, response_rx) = mpsc::channel();
-
-            // Enviar la instrucción al ejecutor de comandos junto con el canal de respuesta
-            if let Err(e) = self.instruction_sender.send((instruction, response_tx)) {
+            // Enviar la instruccion y el canal de respeusta al command executor
+            if let Err(e) = self.instruction_sender.send((self.client_id.clone(), instruction, self.output_sender.clone())) {
                 eprintln!("Error al enviar la instrucción al ejecutor: {}", e);
                 break;
-            }
-
-            // Esperar la respuesta del ejecutor de comandos
-            match response_rx.recv() {
-                Ok(response) => {
-                    // Enviar la respuesta al client_output
-                    if let Err(e) = self.output_sender.send(response) {
-                        eprintln!("Error al enviar la respuesta al client_output: {}", e);
-                        break;
-                    }
-                }
-                Err(e) => {
-                    eprintln!("Error al recibir la respuesta del ejecutor: {}", e);
-                    break;
-                }
             }
         }
     }
