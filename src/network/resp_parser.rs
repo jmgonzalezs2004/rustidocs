@@ -21,6 +21,16 @@ pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Option<RespMessage> {
             for _ in 0..count {
                 items.push(parse_resp_line(reader)?);
             }
+
+            // Verificar si es un comando QUIT
+            if count == 1 {
+                if let Some(RespMessage::BulkString(Some(bytes))) = items.first() {
+                    if bytes.eq(b"QUIT") {
+                        return Some(RespMessage::Disconnect);
+                    }
+                }
+            }
+
             Some(RespMessage::Array(items))
         }
 

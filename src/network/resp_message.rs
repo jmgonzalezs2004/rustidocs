@@ -1,6 +1,6 @@
 use crate::command::types::ResponseType;
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RespMessage {
     SimpleString(String),
     Error(String),
@@ -12,6 +12,7 @@ pub enum RespMessage {
     BulkError(Option<Vec<u8>>), // Puede ser `None` para un error nulo
     Null(Option<()>),           // Puede ser `None` para un valor nulo
     Doubles(f64),
+    Disconnect,
 }
 
 /* TIPOS A IMPLEMENTAR:
@@ -22,6 +23,7 @@ BigNumber(String),
 */
 
 impl RespMessage {
+    /* (Comento porque saltaba warning no usada)
     fn generate_array_response<I>(items: I) -> RespMessage
     where
         I: IntoIterator<Item = String>,
@@ -32,7 +34,7 @@ impl RespMessage {
             .collect();
         RespMessage::Array(inner)
     }
-
+    */
     pub fn from_response(response: ResponseType) -> Self {
         match response {
             ResponseType::Str(s) => RespMessage::BulkString(Some(s.into_bytes())),
@@ -91,6 +93,7 @@ impl RespMessage {
                 .collect(),
             RespMessage::Null(_option) => b"_\r\n".to_vec(),
             RespMessage::Doubles(d) => format!("!{}\r\n", d).into_bytes(),
+            RespMessage::Disconnect => format!("DISCONNECT\r\n").into_bytes(),
         }
     }
 }

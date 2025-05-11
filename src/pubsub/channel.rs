@@ -1,4 +1,7 @@
 /*
+
+Comento los archivos pub/sub porque me daban errores de compilación
+
 use std::sync::mpsc::Receiver;
 use crate::network::client_id::ClientId;
 use super::pubsub_instruction::PubSubInstruction;

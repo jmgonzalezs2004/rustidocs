@@ -1,4 +1,7 @@
 /*
+
+Comento los archivos pub/sub porque me daban errores de compilación
+
 use crate::network::client_id::ClientId;
 use crate::network::resp_message::RespMessage;
 

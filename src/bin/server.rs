@@ -14,12 +14,12 @@ fn main() {
 
     // Inicializar y ejecutar el command_executor en un hilo separado
     thread::spawn(move || {
-        let db = DataStore::new(); // o como se inicialice tu DataStore
+        let db = DataStore::new();
         let mut executor = CommandExecutor::new(db, instruction_receiver);
         executor.run();
     });
 
     // Inicializar el Handler con el sender de instrucciones
-    let mut handler = Handler::new(instruction_sender, "127.0.0.1:12345".parse().unwrap());
+    let handler = Handler::new(instruction_sender, "127.0.0.1:12345".parse().unwrap());
     handler.init();
 }
