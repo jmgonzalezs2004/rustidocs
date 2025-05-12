@@ -1,0 +1,96 @@
+use eframe::egui;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::sync::{Arc, Mutex};
+
+use egui::{Color32, Visuals};
+
+fn main() -> Result<(), eframe::Error> {
+    let options = eframe::NativeOptions::default();
+    eframe::run_native(
+        "Redis Cluster",
+        options,
+        Box::new(|_cc| Box::new(CounterApp::new())),
+    )
+}
+
+struct CounterApp {
+    message: String,
+    response: String,
+    //parse_response: String,
+    stream: Option<TcpStream>,
+}
+
+impl CounterApp {
+    fn new() -> Self {
+        let stream = TcpStream::connect("127.0.0.1:12345").ok(); // ya al crear el server la interfaz se debe conectar
+        Self {
+            message: String::new(),
+            response: String::new(),
+            stream,
+        }
+    }
+
+    fn send_message(&mut self) {
+        if let Some(ref mut stream) = self.stream {
+            let resp = format_resp_message(&self.message);
+            if stream.write_all(resp.as_bytes()).is_ok() {
+                let mut buffer = [0; 1024];
+                match stream.read(&mut buffer) {
+                    Ok(bytes_read) => {
+                        self.response = String::from_utf8_lossy(&buffer[..bytes_read]).to_string();
+                    }
+                    Err(err) => {
+                        self.response = format!("Error al leer del servidor: {}", err);
+                    }
+                }
+            } else {
+                self.response = "Error al enviar mensaje".into();
+            }
+        } else {
+            self.response = "No se pudo conectar al servidor".into();
+        }
+    }
+}
+
+// función auxiliar para convertir a RESP
+fn format_resp_message(command: &str) -> String {
+    let parts: Vec<&str> = command.split_whitespace().collect();
+    let mut resp = format!("*{}\r\n", parts.len());
+    for part in parts {
+        resp.push_str(&format!("${}\r\n", part.len()));
+        resp.push_str(part);
+        resp.push_str("\r\n");
+    }
+    resp
+}
+
+impl eframe::App for CounterApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // fondo oscuro
+        let mut style = (*ctx.style()).clone();
+        style.visuals = Visuals::dark();
+        ctx.set_style(style);
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("Redis Cluster");
+
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Comando:");
+                    ui.text_edit_singleline(&mut self.message);
+                });
+
+                if ui.button("Enviar").clicked() {
+                    self.send_message();
+                }
+
+                if !self.response.is_empty() {
+                    ui.separator();
+                    ui.label("Respuesta del servidor:");
+                    ui.label(&self.response);
+                }
+            });
+        });
+    }
+}

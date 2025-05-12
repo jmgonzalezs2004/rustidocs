@@ -35,7 +35,9 @@ impl RespMessage {
 
     pub fn from_response(response: ResponseType) -> Self {
         match response {
+            ResponseType::Str(s) if s == "OK" || s == "PONG" => RespMessage::SimpleString(s),
             ResponseType::Str(s) => RespMessage::BulkString(Some(s.into_bytes())),
+
             ResponseType::Int(n) => RespMessage::Integer(n as i64),
             ResponseType::List(items) => {
                 let inner = items
