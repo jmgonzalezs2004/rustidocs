@@ -3,7 +3,6 @@ use rustidocs::command::command_executor::CommandExecutor;
 use rustidocs::logs::aof_logger::AofLogger;
 use rustidocs::network::RespMessage;
 use rustidocs::network::connection_handler::Handler;
-use rustidocs::storage::deserializer::deserialize_db;
 use rustidocs::storage::{DiskLoader, SnapshotManager};
 use std::sync::mpsc;
 use std::sync::mpsc::Sender;
