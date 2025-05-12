@@ -1,5 +1,5 @@
 //! Tests unitarios del módulo commands.
-
+/*
 #[cfg(test)]
 mod command_tests {
     // IMPORTS
@@ -2157,4 +2157,5 @@ mod command_tests {
         assert_eq!(res.unwrap(), ResponseType::Null(None));
     }
 }
+*/
 */

@@ -7,6 +7,7 @@ use crate::command::types::Command;
 use crate::logs::aof_logger::AofLogger;
 use crate::storage::DataStore;
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::thread;
 
 // MENSAJES DE ERROR
@@ -360,7 +361,7 @@ pub fn set_pop(store: &mut DataStore, key: &String, amount: &i64) -> Result<Resp
 use crate::storage::snapshot_manager::create_dump;
 pub fn backup_ds(
     store: &mut DataStore,
-    logger: &mut AofLogger,
+    logger: Arc<AofLogger>,
     bg_task: bool,
 ) -> Result<ResponseType, String> {
     // let pid = libc::fork(); -> Se supone que es un fork, sino tocar syscalls hardcodeadas sin crates, mmm...
@@ -374,7 +375,7 @@ pub fn backup_ds(
         };
     }
     let store_aux = store.clone();
-    let mut logger_aux = logger.clone();
+    let logger_aux = logger.clone();
     logger.log_notice("DB background thread started".to_string());
     thread::spawn(move || match create_dump(&store_aux) {
         Ok(_) => {

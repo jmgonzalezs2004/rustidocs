@@ -21,7 +21,7 @@ use std::sync::{Arc, RwLock};
 pub struct CommandExecutor {
     pub guard: Arc<RwLock<DataStore>>,
     instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
-    logger: AofLogger,
+    logger: Arc<AofLogger>,
     counter: u64,
     backup_counter: u64,
 }
@@ -30,7 +30,7 @@ impl CommandExecutor {
     pub fn new(
         guard: Arc<RwLock<DataStore>>,
         instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
-        logger: AofLogger,
+        logger: Arc<AofLogger>,
         backup_counter: u64,
     ) -> Self {
         Self {
@@ -65,12 +65,13 @@ impl CommandExecutor {
             )
         })?;
 
-        let response = Command::execute(&command, &mut guard, &mut self.logger).map_err(|e| {
-            format!(
-                "ERROR on {} with {:?}, {}",
-                instruction.instruction_type, instruction.arguments, e
-            )
-        })?;
+        let response =
+            Command::execute(&command, &mut guard, self.logger.clone()).map_err(|e| {
+                format!(
+                    "ERROR on {} with {:?}, {}",
+                    instruction.instruction_type, instruction.arguments, e
+                )
+            })?;
         self.counter += 1;
         Ok(RespMessage::from_response(response))
     }
@@ -98,7 +99,7 @@ impl Command {
     pub fn execute(
         &self,
         store: &mut DataStore,
-        logger: &mut AofLogger,
+        logger: Arc<AofLogger>,
     ) -> Result<ResponseType, String> {
         match self {
             // STRING COMMANDS

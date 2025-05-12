@@ -10,11 +10,15 @@ use std::time::Duration;
 pub struct SnapshotManager {
     pub interval: Duration,
     pub datastore: Arc<RwLock<DataStore>>,
-    logger: AofLogger,
+    logger: Arc<AofLogger>,
 }
 
 impl SnapshotManager {
-    pub fn new(interval: Duration, datastore: Arc<RwLock<DataStore>>, logger: AofLogger) -> Self {
+    pub fn new(
+        interval: Duration,
+        datastore: Arc<RwLock<DataStore>>,
+        logger: Arc<AofLogger>,
+    ) -> Self {
         SnapshotManager {
             interval,
             datastore,
@@ -28,7 +32,7 @@ impl SnapshotManager {
         // Clono el Arc para moverlo al hilo.
         let interval = self.interval;
         let aux = self.datastore.clone();
-        let mut logger = self.logger.clone();
+        let logger = self.logger.clone();
         thread::spawn(move || {
             loop {
                 // Duermo el hilo por el intervalo especificado

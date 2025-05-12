@@ -5,15 +5,15 @@ use super::resp_message::RespMessage;
 use crate::logs::aof_logger::AofLogger;
 use std::io::BufReader;
 use std::net::TcpStream;
-use std::sync::mpsc;
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, mpsc};
 
 pub struct ClientInput {
     id: usize,
     connection: TcpStream,
     sender: Sender<(Instruction, Sender<RespMessage>)>,
     output_sender: Sender<RespMessage>,
-    logger: AofLogger,
+    logger: Arc<AofLogger>,
 }
 
 impl ClientInput {
@@ -22,7 +22,7 @@ impl ClientInput {
         sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
         conection: TcpStream,
         output_sender: mpsc::Sender<RespMessage>,
-        logger: AofLogger,
+        logger: Arc<AofLogger>,
     ) -> Self {
         Self {
             id,

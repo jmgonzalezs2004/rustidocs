@@ -27,6 +27,7 @@ pub enum LogType {
     Debug(String, String),
     RegEvent(String, String),
     Warn(String, String),
+    Shutdown,
 }
 
 /// Función auxiliar para obtener el timestamp de los logs.
@@ -44,11 +45,11 @@ impl LogType {
     /// * Mensaje tipo `String` respestando formato de Redis.
     /// `PID:ROLE DATE TYPE MESSAGE`
     /// * `None` si el tipo de log es `Shutdown`.`
-    pub fn get_log_msg(self) -> String {
+    pub fn get_log_msg(self) -> Option<String> {
         let date = get_date();
         let pid = std::process::id();
         let format_log = |symbol: &str, msg: String, role: String| {
-            format!("{}:{} {} {} {}", pid, date, role, symbol, msg)
+            Some(format!("{}:{} {} {} {}", pid, date, role, symbol, msg))
         };
         match self {
             LogType::Notice(msg, role) => format_log("*", msg, role),
@@ -56,6 +57,7 @@ impl LogType {
             LogType::Debug(msg, role) => format_log(".", msg, role),
             LogType::RegEvent(msg, role) => format_log("-", msg, role),
             LogType::Warn(msg, role) => format_log("#", msg, role),
+            LogType::Shutdown => None,
         }
     }
 }

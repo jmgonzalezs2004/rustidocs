@@ -1,9 +1,8 @@
 use eframe::egui;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::sync::{Arc, Mutex};
 
-use egui::{Color32, Visuals};
+use egui::Visuals;
 
 fn main() -> Result<(), eframe::Error> {
     let options = eframe::NativeOptions::default();
