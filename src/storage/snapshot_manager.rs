@@ -1,16 +1,22 @@
+//! Dumps de la base de datos y funciones relacionadas.
+
+// IMPORTS
 use crate::logs::aof_logger::AofLogger;
 use crate::storage::DataStore;
-use crate::storage::serializer::serialize_db;
+use crate::storage::serializer::serialize_ds;
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
 
+// CÓDIGO
+
 /// SnapshotManager escribe/lee dumps periódicos.
 /// La idea es que, por cada intervalo de tiempo, se guarde el estado actual del DataStore.
 pub struct SnapshotManager {
-    pub interval: Duration,
-    pub datastore: Arc<RwLock<DataStore>>,
+    interval: Duration,
+    datastore: Arc<RwLock<DataStore>>,
     logger: Arc<AofLogger>,
+    dst: String,
 }
 
 impl SnapshotManager {
@@ -18,24 +24,24 @@ impl SnapshotManager {
         interval: Duration,
         datastore: Arc<RwLock<DataStore>>,
         logger: Arc<AofLogger>,
+        dst: String,
     ) -> Self {
         SnapshotManager {
             interval,
             datastore,
             logger,
+            dst,
         }
     }
 
     /// Función que inicia el proceso de snapshot en un nuevo hilo.
-    /// Por ahora el “snapshot” solo se imprime en consola.
     pub fn start(&mut self) {
-        // Clono el Arc para moverlo al hilo.
         let interval = self.interval;
         let aux = self.datastore.clone();
         let logger = self.logger.clone();
+        let dst = self.dst.clone();
         thread::spawn(move || {
             loop {
-                // Duermo el hilo por el intervalo especificado
                 thread::sleep(interval);
                 let guard = aux
                     .read()
@@ -43,14 +49,27 @@ impl SnapshotManager {
                         logger.log_error(format!("ERROR when trying to read for dumping {}", e))
                     })
                     .unwrap();
-                create_dump(&guard).unwrap();
+                create_dump(&guard, &dst).unwrap();
                 logger.log_notice("DB saved on disk".to_string())
             }
         });
     }
 }
 
-pub(crate) fn create_dump(ds: &DataStore) -> Result<(), std::io::Error> {
-    // TODO: Esta ddebería ser la función que cree/sobreescriba el file, las otra solo sacar todos los bytes.
-    serialize_db(&ds)
+/// Función para crear un dump del DataStore en el directorio especificado.
+/// El archivo tendrá la estructura del `DataStore` serializada en bytes, con el siguiente orden:
+///
+/// 1. `string_db`:
+///     - Longitud de `string_db`, seguido de iteración sobre el HashMap guardando longitudes y claves/valores.
+/// 2. `list_db`:
+///     - Longitud de `list_db`, luego claves con sus longitudes y valores como vectores de strings
+///     cada uno con su longitud y contenido.
+/// 3. `list_db`:
+///     - Proceso análogo al anterior.
+///
+/// NOTA: Antes de un dato o conjunto, **siempre está su longitud**.
+pub(crate) fn create_dump(ds: &DataStore, path: &String) -> Result<(), std::io::Error> {
+    let mut file = std::fs::File::create(path)?;
+    serialize_ds(&ds, &mut file)?;
+    Ok(())
 }

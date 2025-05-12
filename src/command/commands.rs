@@ -366,7 +366,7 @@ pub fn backup_ds(
 ) -> Result<ResponseType, String> {
     // let pid = libc::fork(); -> Se supone que es un fork, sino tocar syscalls hardcodeadas sin crates, mmm...
     if !bg_task {
-        return match create_dump(store) {
+        return match create_dump(store, &"./dump.rdb".to_string()) {
             Ok(_) => {
                 logger.log_notice("DB saved on disk".to_string());
                 Ok(ResponseType::Str("OK".to_string()))
@@ -377,13 +377,15 @@ pub fn backup_ds(
     let store_aux = store.clone();
     let logger_aux = logger.clone();
     logger.log_notice("DB background thread started".to_string());
-    thread::spawn(move || match create_dump(&store_aux) {
-        Ok(_) => {
-            logger_aux.log_notice("DB saved on disk".to_string());
-        }
-        Err(_) => {
-            logger_aux.log_event("ERROR when saving the database".to_string());
-        }
-    });
+    thread::spawn(
+        move || match create_dump(&store_aux, &"./dump.rdb".to_string()) {
+            Ok(_) => {
+                logger_aux.log_notice("DB saved on disk".to_string());
+            }
+            Err(_) => {
+                logger_aux.log_event("ERROR when saving the database".to_string());
+            }
+        },
+    );
     Ok(ResponseType::Str("Background saving started".to_string()))
 }

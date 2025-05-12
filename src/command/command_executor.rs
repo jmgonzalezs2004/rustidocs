@@ -13,6 +13,7 @@ use crate::storage::snapshot_manager::create_dump;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
+
 // CÓDIGO
 
 /// Estructura ejecutora de comandos, responsabilidades:
@@ -79,7 +80,8 @@ impl CommandExecutor {
     pub fn execute_instruction(&mut self, instruction: Instruction) -> RespMessage {
         if self.counter % self.backup_counter == 0 {
             let guard = self.guard.read().unwrap();
-            if let Err(e) = create_dump(&guard) {
+            let dst = "./dump.rdb".to_string();
+            if let Err(e) = create_dump(&guard, &dst) {
                 self.logger.log_error(format!("{}", e));
             }
         }
