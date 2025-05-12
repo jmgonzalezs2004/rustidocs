@@ -69,7 +69,7 @@ impl eframe::App for CounterApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // fondo oscuro
         let mut style = (*ctx.style()).clone();
-        style.visuals = Visuals::dark();
+        style.visuals = Visuals::light();
         ctx.set_style(style);
 
         egui::CentralPanel::default().show(ctx, |ui| {
