@@ -4,22 +4,22 @@ use crate::command::Instruction;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
 use std::net::{SocketAddr, TcpListener};
+use std::sync::mpsc;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 
 pub struct Handler {
     connections: Vec<(JoinHandle<()>, JoinHandle<()>)>, //El primero es el que client input y el segundo el output
     sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
     address: SocketAddr,
-    logger: Arc<AofLogger>,
+    logger: AofLogger,
 }
 
 impl Handler {
     pub fn new(
         sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
         address: SocketAddr,
-        logger: Arc<AofLogger>,
+        logger: AofLogger,
     ) -> Self {
         // Este sender es el extremo de escritura al command_executor.
         Self {

@@ -9,31 +9,36 @@ pub(crate) use crate::command::types::Command;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::resp_message::RespMessage;
 use crate::storage::data_store::DataStore;
-use std::sync::Arc;
+use crate::storage::snapshot_manager::create_dump;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
-
+use std::sync::{Arc, RwLock};
 // CÓDIGO
 
 /// Estructura ejecutora de comandos, responsabilidades:
 /// * Guardar la base de datos del nodo.
 /// * Ejecutar las instrucciones recibidas.
 pub struct CommandExecutor {
-    pub db: DataStore,
+    pub guard: Arc<RwLock<DataStore>>,
     instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
-    logger: Arc<AofLogger>,
+    logger: AofLogger,
+    counter: u64,
+    backup_counter: u64,
 }
 
 impl CommandExecutor {
     pub fn new(
-        db: DataStore,
+        guard: Arc<RwLock<DataStore>>,
         instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
-        logger: Arc<AofLogger>,
+        logger: AofLogger,
+        backup_counter: u64,
     ) -> Self {
         Self {
-            db,
+            guard,
             instruction_receiver,
             logger,
+            counter: 0,
+            backup_counter,
         }
     }
 
@@ -44,34 +49,43 @@ impl CommandExecutor {
         }
     }
 
+    fn try_execute(&mut self, instruction: Instruction) -> Result<RespMessage, String> {
+        // TODO: Modularizar cositas
+        let command = instruction.to_command().map_err(|e| {
+            format!(
+                "ERROR on {} with {:?}, {}",
+                instruction.instruction_type, instruction.arguments, e
+            )
+        })?;
+
+        let mut guard = self.guard.write().map_err(|e| {
+            format!(
+                "ERROR when trying to read on {} with {:?}, {}",
+                instruction.instruction_type, instruction.arguments, e
+            )
+        })?;
+
+        let response = Command::execute(&command, &mut guard, &mut self.logger).map_err(|e| {
+            format!(
+                "ERROR on {} with {:?}, {}",
+                instruction.instruction_type, instruction.arguments, e
+            )
+        })?;
+        self.counter += 1;
+        Ok(RespMessage::from_response(response))
+    }
+
     pub fn execute_instruction(&mut self, instruction: Instruction) -> RespMessage {
-        match instruction.to_command() {
-            Ok(command) => match Command::execute(&command, &mut self.db) {
-                Ok(response) => {
-                    self.logger.log_debug(format!(
-                        "{} with {:?} successfully completed",
-                        instruction.instruction_type, instruction.arguments
-                    ));
-                    RespMessage::from_response(response)
-                }
-                Err(e) => {
-                    // Error al correr, WRONGTYPE
-                    self.logger.log_debug(format!(
-                        "ERROR on {} with {:?}, {}",
-                        instruction.instruction_type, instruction.arguments, e
-                    ));
-                    RespMessage::Error(e)
-                }
-            },
-            Err(e) => {
-                // Cantidad de args, syntax, etc.
-                self.logger.log_debug(format!(
-                    "ERROR on {} with {:?}, {}",
-                    instruction.instruction_type, instruction.arguments, e
-                ));
-                RespMessage::Error(e)
+        if self.counter % self.backup_counter == 0 {
+            let guard = self.guard.read().unwrap();
+            if let Err(e) = create_dump(&guard) {
+                self.logger.log_error(format!("{}", e));
             }
         }
+        self.try_execute(instruction).unwrap_or_else(|e| {
+            self.logger.log_debug(format!("{}", e));
+            RespMessage::Error(e)
+        })
     }
 }
 
@@ -81,7 +95,11 @@ impl Command {
     /// * `ResponseType` Respuesta de la operación.
     /// # Raises
     /// * `WRONGTYPE` El valor asociado a la clave no es del tipo soportado por la op.
-    pub fn execute(&self, store: &mut DataStore) -> Result<ResponseType, String> {
+    pub fn execute(
+        &self,
+        store: &mut DataStore,
+        logger: &mut AofLogger,
+    ) -> Result<ResponseType, String> {
         match self {
             // STRING COMMANDS
             Command::Append(key, val) => str_concat(store, key, val),
@@ -113,6 +131,9 @@ impl Command {
                 move_data_to_other_set(store, source, destination, value)
             }
             Command::Spop(key, amount) => set_pop(store, key, amount),
+
+            Command::BgSave => backup_ds(store, logger, true),
+            Command::Save => backup_ds(store, logger, false),
         }
     }
 }

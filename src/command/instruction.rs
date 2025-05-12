@@ -40,7 +40,7 @@ impl Instruction {
                 if self.arguments.len() < 1 {
                     return Err(wrong_arg_count("DEL"));
                 }
-                Ok(Command::Del(self.arguments[1..].to_vec()))
+                Ok(Command::Del(self.arguments[0..].to_vec()))
             }
             "ECHO" => {
                 if self.arguments.len() != 1 {
@@ -184,6 +184,18 @@ impl Instruction {
                 }
                 let amount = parse_int(&self.arguments[1], "amount for SPOP")?;
                 Ok(Command::Spop(self.arguments[0].clone(), amount))
+            }
+            "BGSAVE" => {
+                if self.arguments.len() != 0 {
+                    return Err(wrong_arg_count("BGSAVE"));
+                }
+                Ok(Command::BgSave)
+            }
+            "SAVE" => {
+                if self.arguments.len() != 0 {
+                    return Err(wrong_arg_count("SAVE"));
+                }
+                Ok(Command::Save)
             }
             _ => Err(format!("Unknown command: {}", self.instruction_type)),
         }

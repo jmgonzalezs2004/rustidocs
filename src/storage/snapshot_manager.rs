@@ -1,6 +1,7 @@
+use crate::logs::aof_logger::AofLogger;
 use crate::storage::DataStore;
-use std::sync::Arc;
-use std::sync::Mutex;
+use crate::storage::serializer::serialize_db;
+use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
 
@@ -8,37 +9,44 @@ use std::time::Duration;
 /// La idea es que, por cada intervalo de tiempo, se guarde el estado actual del DataStore.
 pub struct SnapshotManager {
     pub interval: Duration,
-    pub datastore: Arc<Mutex<DataStore>>,
+    pub datastore: Arc<RwLock<DataStore>>,
+    logger: AofLogger,
 }
 
 impl SnapshotManager {
-    pub fn new(interval: Duration, datastore: Arc<Mutex<DataStore>>) -> Self {
+    pub fn new(interval: Duration, datastore: Arc<RwLock<DataStore>>, logger: AofLogger) -> Self {
         SnapshotManager {
             interval,
             datastore,
+            logger,
         }
     }
 
     /// Función que inicia el proceso de snapshot en un nuevo hilo.
     /// Por ahora el “snapshot” solo se imprime en consola.
-    pub fn start(&self) {
+    pub fn start(&mut self) {
         // Clono el Arc para moverlo al hilo.
-        let datastore = Arc::clone(&self.datastore);
         let interval = self.interval;
-
+        let aux = self.datastore.clone();
+        let mut logger = self.logger.clone();
         thread::spawn(move || {
             loop {
                 // Duermo el hilo por el intervalo especificado
                 thread::sleep(interval);
-
-                // Bloqueamos el datastore y tomamos una “foto” de su estado.
-                if let Ok(ds) = datastore.lock() {
-                    // Acá en el futuro escribiríamos el contenido en un dump/snapshot.
-                    println!("Snapshot: estado actual del DataStore: {:#?}", ds.string_db);
-                } else {
-                    eprintln!("Error al bloquear el DataStore para el snapshot");
-                }
+                let guard = aux
+                    .read()
+                    .map_err(|e| {
+                        logger.log_error(format!("ERROR when trying to read for dumping {}", e))
+                    })
+                    .unwrap();
+                create_dump(&guard).unwrap();
+                logger.log_notice("DB saved on disk".to_string())
             }
         });
     }
+}
+
+pub(crate) fn create_dump(ds: &DataStore) -> Result<(), std::io::Error> {
+    // TODO: Esta ddebería ser la función que cree/sobreescriba el file, las otra solo sacar todos los bytes.
+    serialize_db(&ds)
 }

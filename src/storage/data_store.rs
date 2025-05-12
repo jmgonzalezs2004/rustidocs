@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct DataStore {
     pub string_db: HashMap<String, String>,
     pub list_db: HashMap<String, Vec<String>>,

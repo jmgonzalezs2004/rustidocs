@@ -5,15 +5,15 @@ use super::resp_message::RespMessage;
 use crate::logs::aof_logger::AofLogger;
 use std::io::BufReader;
 use std::net::TcpStream;
+use std::sync::mpsc;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, mpsc};
 
 pub struct ClientInput {
     id: usize,
-    conection: TcpStream,
-    sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
-    output_sender: mpsc::Sender<RespMessage>,
-    logger: Arc<AofLogger>,
+    connection: TcpStream,
+    sender: Sender<(Instruction, Sender<RespMessage>)>,
+    output_sender: Sender<RespMessage>,
+    logger: AofLogger,
 }
 
 impl ClientInput {
@@ -22,19 +22,19 @@ impl ClientInput {
         sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
         conection: TcpStream,
         output_sender: mpsc::Sender<RespMessage>,
-        logger: Arc<AofLogger>,
+        logger: AofLogger,
     ) -> Self {
         Self {
             id,
             sender,
-            conection,
+            connection: conection,
             output_sender,
             logger,
         }
     }
 
     pub fn run(&mut self) {
-        let mut reader = BufReader::new(&self.conection);
+        let mut reader = BufReader::new(&self.connection);
 
         loop {
             // Llama a resp_parser para parsear el mensaje -> devuelve RespMessage

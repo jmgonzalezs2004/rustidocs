@@ -50,4 +50,8 @@ pub enum Command {
     Smembers(String),              // Devuelve un HashSet
     SMove(String, String, String), // Cambia un item de un set a otro, devuelve int, 1 si se movió, 0 si no
     Spop(String, i64), // Vec<Elem eliminado>, son random xq no hay orden, sin valor asumo 1
+
+    // DB COMMANDS
+    BgSave,
+    Save,
 }

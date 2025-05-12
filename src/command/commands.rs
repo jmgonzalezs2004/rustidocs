@@ -4,8 +4,10 @@
 // IMPORTS
 use super::types::ResponseType;
 use crate::command::types::Command;
+use crate::logs::aof_logger::AofLogger;
 use crate::storage::DataStore;
 use std::collections::HashSet;
+use std::thread;
 
 // MENSAJES DE ERROR
 static ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
@@ -353,4 +355,34 @@ pub fn set_pop(store: &mut DataStore, key: &String, amount: &i64) -> Result<Resp
         return Ok(ResponseType::List(res));
     }
     Ok(ResponseType::Null(None))
+}
+
+use crate::storage::snapshot_manager::create_dump;
+pub fn backup_ds(
+    store: &mut DataStore,
+    logger: &mut AofLogger,
+    bg_task: bool,
+) -> Result<ResponseType, String> {
+    // let pid = libc::fork(); -> Se supone que es un fork, sino tocar syscalls hardcodeadas sin crates, mmm...
+    if !bg_task {
+        return match create_dump(store) {
+            Ok(_) => {
+                logger.log_notice("DB saved on disk".to_string());
+                Ok(ResponseType::Str("OK".to_string()))
+            }
+            Err(_) => Err("ERROR when saving the database".to_string()),
+        };
+    }
+    let store_aux = store.clone();
+    let mut logger_aux = logger.clone();
+    logger.log_notice("DB background thread started".to_string());
+    thread::spawn(move || match create_dump(&store_aux) {
+        Ok(_) => {
+            logger_aux.log_notice("DB saved on disk".to_string());
+        }
+        Err(_) => {
+            logger_aux.log_event("ERROR when saving the database".to_string());
+        }
+    });
+    Ok(ResponseType::Str("Background saving started".to_string()))
 }
