@@ -5,12 +5,11 @@ use super::resp_message::RespMessage;
 use crate::logs::aof_logger::AofLogger;
 use std::io::BufReader;
 use std::net::TcpStream;
-use std::sync::mpsc;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, mpsc};
 
 pub struct ClientInput {
-    id: usize,
+    id: String,
     connection: TcpStream,
     sender: Sender<(Instruction, Sender<RespMessage>)>,
     output_sender: Sender<RespMessage>,
@@ -19,7 +18,7 @@ pub struct ClientInput {
 
 impl ClientInput {
     pub fn new(
-        id: usize,
+        id: String,
         sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
         conection: TcpStream,
         output_sender: mpsc::Sender<RespMessage>,
@@ -133,9 +132,11 @@ mod tests {
         client.write_all(ping_command).unwrap();
         client.flush().unwrap();
 
+        let logger = AofLogger::new("./log1.txt".to_string(), 4, "M");
+        // TODO: Revisar client ID
         // Hilo que corre el ClientInput
         thread::spawn(move || {
-            let mut client_input = ClientInput::new(instruction_tx, server_socket, output_tx);
+            let mut client_input = ClientInput::new("1".to_string(), instruction_tx, server_socket, output_tx, logger);
             client_input.run();
         });
 
@@ -167,10 +168,10 @@ mod tests {
         let disconnect_command = b"*1\r\n$10\r\nDISCONNECT\r\n";
         client.write_all(disconnect_command).unwrap();
         client.flush().unwrap();
-
-        // Ejecutar ClientInput
+        let logger = AofLogger::new("./log1.txt".to_string(), 4, "M");
+        // Ejecutar ClientInput TODO: Revisar client ID
         thread::spawn(move || {
-            let mut client_input = ClientInput::new(instruction_tx, server_socket, output_tx);
+            let mut client_input = ClientInput::new("1".to_string(), instruction_tx, server_socket, output_tx, logger);
             client_input.run();
         });
 

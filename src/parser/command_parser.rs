@@ -1,6 +1,6 @@
-use std::collections::HashSet;
+//use std::collections::HashSet;
 
-fn format_resp_message(command: &str) -> String {
+/*fn format_resp_message(command: &str) -> String {
     let parts: Vec<&str> = command.split_whitespace().collect();
     let mut resp = format!("*{}\r\n", parts.len());
     for part in parts {
@@ -64,4 +64,4 @@ pub fn parse_null(resp: &str) -> Option<String> {
         return Some("None".to_string());
     }
     Some(resp.to_string())
-}
+}*/

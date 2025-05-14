@@ -4,15 +4,13 @@ use crate::command::Instruction;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
 use std::net::{SocketAddr, TcpListener};
-use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::mpsc;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 
-#[derive(Debug)]
+
 pub struct Handler {
     next_id: String,
     connections: Vec<(String, JoinHandle<()>, JoinHandle<()>)>,
@@ -91,13 +89,11 @@ impl Handler {
             let client_logger = self.logger.clone();
             let client_in_id = self.next_id.clone();
             let input = thread::spawn(move || {
-                let mut client =
-                    ClientInput::new(instruction_sender_clone, client_stream_clone, output_sender);
                 let mut client = ClientInput::new(
                     client_in_id,
                     instruction_sender_clone,
                     client_stream_clone,
-                    tx,
+                    output_sender,
                     client_logger,
                 );
                 client.run();
@@ -204,7 +200,7 @@ mod tests {
     use crate::command::Instruction;
     use crate::network::RespMessage;
     use crate::network::connection_handler::Handler;
-    use std::net::TcpListener;
+    use crate::logs::aof_logger::AofLogger;
 
     #[test]
     fn test_handler_acepta_conexion_y_procesa_comando() {
@@ -216,9 +212,10 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         drop(listener); // liberamos para que el handler la use
+        let logger = AofLogger::new("./log1.txt".to_string(), 4, "M");
 
         // Paso 3: iniciamos el handler en un hilo
-        let handler = Handler::new(instruction_tx, addr);
+        let handler = Handler::new(instruction_tx, addr, logger);
         thread::spawn(move || {
             handler.init();
         });
@@ -244,7 +241,8 @@ mod tests {
     #[test]
     fn test_update_id() {
         let dummy_sender = mpsc::channel().0;
-        let handler = Handler::new(dummy_sender, "127.0.0.1:0".parse().unwrap());
+        let logger = AofLogger::new("./log2.txt".to_string(), 4, "M");
+        let handler = Handler::new(dummy_sender, "127.0.0.1:0".parse().unwrap(), logger);
         let mut handler = handler;
 
         assert_eq!(handler.next_id, "AAA000");

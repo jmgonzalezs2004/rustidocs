@@ -2,7 +2,7 @@ use eframe::egui;
 use egui::Visuals;
 use std::io::{Read, Write};
 use std::net::TcpStream;
-//use rustidocs::parser::commandParser::{format_set, parse_list, parse_string, parse_int, parse_null};
+//use rustidocs::parser::command_parser::{format_set, parse_list, parse_string, parse_int, parse_null};
 
 fn main() -> Result<(), eframe::Error> {
     let options = eframe::NativeOptions::default();

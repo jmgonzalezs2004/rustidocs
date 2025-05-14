@@ -49,7 +49,7 @@ impl LogType {
         let date = get_date();
         let pid = std::process::id();
         let format_log = |symbol: &str, msg: String, role: String| {
-            Some(format!("{}:{} {} {} {}", pid, date, role, symbol, msg))
+            Some(format!("{}:{} {} {} {}", pid, role, date, symbol, msg))
         };
         match self {
             LogType::Notice(msg, role) => format_log("*", msg, role),

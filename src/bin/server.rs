@@ -45,7 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     snapshotter.start();
 
     let client_logger = logger.clone();
-    let mut handler = Handler::new(
+    let handler = Handler::new(
         instruction_sender,
         "127.0.0.1:12345".parse().unwrap(),
         client_logger,
