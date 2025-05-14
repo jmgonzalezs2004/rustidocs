@@ -32,7 +32,7 @@ const SET_CODE: i64 = 2;
 /// # Returns
 ///
 /// Verdadero si el valor no es del tipo buscado. Caso contrario, Falso.
-fn wrong_type_error(store: &mut DataStore, key: &String, code: i64) -> bool {
+fn wrong_type_error(store: &DataStore, key: &String, code: i64) -> bool {
     match code {
         STR_CODE => store.list_db.contains_key(key) || store.set_db.contains_key(key),
         LIST_CODE => store.string_db.contains_key(key) || store.set_db.contains_key(key),
@@ -48,7 +48,7 @@ pub fn set(store: &mut DataStore, key: String, value: String) -> Result<Response
     Ok(ResponseType::Str("OK".to_string()))
 }
 
-pub fn get(store: &mut DataStore, key: &String) -> Result<ResponseType, String> {
+pub fn get(store: &DataStore, key: &String) -> Result<ResponseType, String> {
     if wrong_type_error(store, key, STR_CODE) {
         return Err(ERR_WRONG_TYPE.to_string());
     }
@@ -96,7 +96,7 @@ pub fn sadd(
 }
 
 pub fn get_slice(
-    store: &mut DataStore,
+    store: &DataStore,
     key: &String,
     start: i64,
     end: i64,
@@ -129,7 +129,7 @@ pub fn move_vec_to_set(set: &mut HashSet<String>, vec: &Vec<String>) {
     }
 }
 
-pub fn get_set_items(store: &mut DataStore, key: &String) -> Result<ResponseType, String> {
+pub fn get_set_items(store: &DataStore, key: &String) -> Result<ResponseType, String> {
     if wrong_type_error(store, key, SET_CODE) {
         return Err(ERR_WRONG_TYPE.to_string());
     }
@@ -139,11 +139,7 @@ pub fn get_set_items(store: &mut DataStore, key: &String) -> Result<ResponseType
     Ok(ResponseType::Set(HashSet::new()))
 }
 
-pub fn get_set_data(
-    store: &mut DataStore,
-    key: &String,
-    val: &String,
-) -> Result<ResponseType, String> {
+pub fn get_set_data(store: &DataStore, key: &String, val: &String) -> Result<ResponseType, String> {
     if wrong_type_error(store, key, SET_CODE) {
         return Err(ERR_WRONG_TYPE.to_string());
     }
@@ -204,7 +200,7 @@ pub fn left_push(
 }
 
 pub fn string_slice(
-    store: &mut DataStore,
+    store: &DataStore,
     key: &String,
     start: &i64,
     end: &i64,
@@ -231,7 +227,7 @@ pub fn string_slice(
     Ok(ResponseType::Str("".to_string()))
 }
 
-pub fn get_len(store: &mut DataStore, key: &String, op: &Command) -> Result<ResponseType, String> {
+pub fn get_len(store: &DataStore, key: &String, op: &Command) -> Result<ResponseType, String> {
     if let Command::Llen(_) = op {
         if let Some(list) = store.list_db.get(key) {
             return Ok(ResponseType::Int(list.len() as i64));
@@ -360,7 +356,7 @@ pub fn set_pop(store: &mut DataStore, key: &String, amount: &i64) -> Result<Resp
 
 use crate::storage::snapshot_manager::create_dump;
 pub fn backup_ds(
-    store: &mut DataStore,
+    store: &DataStore,
     logger: Arc<AofLogger>,
     bg_task: bool,
 ) -> Result<ResponseType, String> {

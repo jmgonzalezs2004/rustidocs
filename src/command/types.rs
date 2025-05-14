@@ -3,7 +3,8 @@
 
 // IMPORTS
 use std::collections::HashSet;
-
+use std::sync::Arc;
+use crate::logs::aof_logger::AofLogger;
 // TIPOS
 
 /// Tipos de respuestas posibles a una operación sobre la base
@@ -54,4 +55,15 @@ pub enum Command {
     // DB COMMANDS
     BgSave,
     Save,
+}
+
+pub struct Context {
+    pub logger: Arc<AofLogger>,
+    // TODO: Acá también irían los datos extra que recibe por parámetro el pub/sub.
+}
+
+impl Context {
+    pub fn new(logger: Arc<AofLogger>) -> Self {
+        Self { logger }
+    }
 }
