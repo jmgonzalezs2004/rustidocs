@@ -4,9 +4,18 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+eframe = { version = "0.22.0", features = ["glow"] }
+winapi = { version = "0.3.9", features = ["winuser", "windef"] }
+num_cpus = "1.16.0"
+chrono = "0.4.41"
+
+
 
 [[bin]]
 name = "client"  # Nombre del binario
 
 [[bin]]
 name = "server"  # Nombre del binario
+
+[[bin]]
+name = "interfaz"

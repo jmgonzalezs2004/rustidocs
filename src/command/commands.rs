@@ -4,8 +4,11 @@
 // IMPORTS
 use super::types::ResponseType;
 use crate::command::types::Command;
+use crate::logs::aof_logger::AofLogger;
 use crate::storage::DataStore;
 use std::collections::HashSet;
+use std::sync::Arc;
+use std::thread;
 
 // MENSAJES DE ERROR
 static ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
@@ -29,7 +32,7 @@ const SET_CODE: i64 = 2;
 /// # Returns
 ///
 /// Verdadero si el valor no es del tipo buscado. Caso contrario, Falso.
-fn wrong_type_error(store: &mut DataStore, key: &String, code: i64) -> bool {
+fn wrong_type_error(store: &DataStore, key: &String, code: i64) -> bool {
     match code {
         STR_CODE => store.list_db.contains_key(key) || store.set_db.contains_key(key),
         LIST_CODE => store.string_db.contains_key(key) || store.set_db.contains_key(key),
@@ -45,14 +48,14 @@ pub fn set(store: &mut DataStore, key: String, value: String) -> Result<Response
     Ok(ResponseType::Str("OK".to_string()))
 }
 
-pub fn get(store: &mut DataStore, key: &String) -> Result<ResponseType, String> {
+pub fn get(store: &DataStore, key: &String) -> Result<ResponseType, String> {
     if wrong_type_error(store, key, STR_CODE) {
         return Err(ERR_WRONG_TYPE.to_string());
     }
     if let Some(value) = store.string_db.get(key) {
         return Ok(ResponseType::Str(value.clone()));
     }
-    Err("(nil)".to_string())
+    Ok(ResponseType::Null(None))
 }
 
 pub fn append(
@@ -93,7 +96,7 @@ pub fn sadd(
 }
 
 pub fn get_slice(
-    store: &mut DataStore,
+    store: &DataStore,
     key: &String,
     start: i64,
     end: i64,
@@ -126,7 +129,7 @@ pub fn move_vec_to_set(set: &mut HashSet<String>, vec: &Vec<String>) {
     }
 }
 
-pub fn get_set_items(store: &mut DataStore, key: &String) -> Result<ResponseType, String> {
+pub fn get_set_items(store: &DataStore, key: &String) -> Result<ResponseType, String> {
     if wrong_type_error(store, key, SET_CODE) {
         return Err(ERR_WRONG_TYPE.to_string());
     }
@@ -136,11 +139,7 @@ pub fn get_set_items(store: &mut DataStore, key: &String) -> Result<ResponseType
     Ok(ResponseType::Set(HashSet::new()))
 }
 
-pub fn get_set_data(
-    store: &mut DataStore,
-    key: &String,
-    val: &String,
-) -> Result<ResponseType, String> {
+pub fn get_set_data(store: &DataStore, key: &String, val: &String) -> Result<ResponseType, String> {
     if wrong_type_error(store, key, SET_CODE) {
         return Err(ERR_WRONG_TYPE.to_string());
     }
@@ -201,7 +200,7 @@ pub fn left_push(
 }
 
 pub fn string_slice(
-    store: &mut DataStore,
+    store: &DataStore,
     key: &String,
     start: &i64,
     end: &i64,
@@ -228,7 +227,7 @@ pub fn string_slice(
     Ok(ResponseType::Str("".to_string()))
 }
 
-pub fn get_len(store: &mut DataStore, key: &String, op: &Command) -> Result<ResponseType, String> {
+pub fn get_len(store: &DataStore, key: &String, op: &Command) -> Result<ResponseType, String> {
     if let Command::Llen(_) = op {
         if let Some(list) = store.list_db.get(key) {
             return Ok(ResponseType::Int(list.len() as i64));
@@ -353,4 +352,36 @@ pub fn set_pop(store: &mut DataStore, key: &String, amount: &i64) -> Result<Resp
         return Ok(ResponseType::List(res));
     }
     Ok(ResponseType::Null(None))
+}
+
+use crate::storage::snapshot_manager::create_dump;
+pub fn backup_ds(
+    store: &DataStore,
+    logger: Arc<AofLogger>,
+    bg_task: bool,
+) -> Result<ResponseType, String> {
+    // let pid = libc::fork(); -> Se supone que es un fork, sino tocar syscalls hardcodeadas sin crates, mmm...
+    if !bg_task {
+        return match create_dump(store, &"./dump.rdb".to_string()) {
+            Ok(_) => {
+                logger.log_notice("DB saved on disk".to_string());
+                Ok(ResponseType::Str("OK".to_string()))
+            }
+            Err(_) => Err("ERROR when saving the database".to_string()),
+        };
+    }
+    let store_aux = store.clone();
+    let logger_aux = logger.clone();
+    logger.log_notice("DB background thread started".to_string());
+    thread::spawn(
+        move || match create_dump(&store_aux, &"./dump.rdb".to_string()) {
+            Ok(_) => {
+                logger_aux.log_notice("DB saved on disk".to_string());
+            }
+            Err(_) => {
+                logger_aux.log_event("ERROR when saving the database".to_string());
+            }
+        },
+    );
+    Ok(ResponseType::Str("Background saving started".to_string()))
 }

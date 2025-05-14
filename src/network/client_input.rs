@@ -1,40 +1,49 @@
 use crate::command::Instruction;
 use crate::network::resp_parser::parse_resp_line;
 
+use super::resp_message::RespMessage;
+use crate::logs::aof_logger::AofLogger;
 use std::io::BufReader;
 use std::net::TcpStream;
 use std::sync::mpsc;
 use std::sync::mpsc::Sender;
-
-use super::resp_message::RespMessage;
+use std::sync::{Arc, mpsc};
 
 pub struct ClientInput {
-    conection: TcpStream,
-    instruction_sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
-    output_sender: mpsc::Sender<RespMessage>,
+    id: usize,
+    connection: TcpStream,
+    sender: Sender<(Instruction, Sender<RespMessage>)>,
+    output_sender: Sender<RespMessage>,
+    logger: Arc<AofLogger>,
 }
 
 impl ClientInput {
     pub fn new(
-        instruction_sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
+        id: usize,
+        sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
         conection: TcpStream,
         output_sender: mpsc::Sender<RespMessage>,
+        logger: Arc<AofLogger>,
     ) -> Self {
         Self {
-            instruction_sender,
-            conection,
+            id,
+            sender,
+            connection: conection,
             output_sender,
+            logger,
         }
     }
 
     pub fn run(&mut self) {
-        let mut reader = BufReader::new(&self.conection);
+        let mut reader = BufReader::new(&self.connection);
 
         loop {
             // Llama a resp_parser para parsear el mensaje -> devuelve RespMessage
             let parsed = match parse_resp_line(&mut reader) {
                 Some(msg) => msg,
                 None => {
+                    self.logger
+                        .log_notice(format!("Client {} disconnected", self.id));
                     eprintln!("Error al parsear el mensaje RESP o conexión cerrada.");
                     break;
                 }
@@ -42,7 +51,13 @@ impl ClientInput {
 
             // Llama a try_from para convertir RespMessage en instruccioón -> devuelve Instruction
             let instruction = match Instruction::try_from(parsed) {
-                Ok(inst) => inst,
+                Ok(inst) => {
+                    self.logger.log_debug(format!(
+                        "Client {} issued {} with {:?}",
+                        self.id, inst.instruction_type, inst.arguments
+                    ));
+                    inst
+                }
                 Err(e) => {
                     eprintln!("Error al convertir RespMessage a Instruction: {}", e);
                     let error_response = RespMessage::Error(format!("Error: {}", e));
@@ -66,7 +81,7 @@ impl ClientInput {
             let (response_tx, response_rx) = mpsc::channel();
 
             // Enviar la instrucción al ejecutor de comandos junto con el canal de respuesta
-            if let Err(e) = self.instruction_sender.send((instruction, response_tx)) {
+            if let Err(e) = self.sender.send((instruction, response_tx)) {
                 eprintln!("Error al enviar la instrucción al ejecutor: {}", e);
                 break;
             }

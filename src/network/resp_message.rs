@@ -37,7 +37,9 @@ impl RespMessage {
     */
     pub fn from_response(response: ResponseType) -> Self {
         match response {
+            ResponseType::Str(s) if s == "OK" || s == "PONG" => RespMessage::SimpleString(s),
             ResponseType::Str(s) => RespMessage::BulkString(Some(s.into_bytes())),
+
             ResponseType::Int(n) => RespMessage::Integer(n as i64),
             ResponseType::List(items) => {
                 let inner = items
@@ -66,13 +68,15 @@ impl RespMessage {
             RespMessage::SimpleString(s) => format!("+{}\r\n", s).into_bytes(),
             RespMessage::Error(e) => format!("-{}\r\n", e).into_bytes(),
             RespMessage::Integer(n) => format!(":{}\r\n", n).into_bytes(),
-            RespMessage::BulkString(Some(bs)) => format!("${}\r\n", bs.len())
-                .into_bytes()
-                .into_iter()
-                .chain(bs.clone())
-                .chain(b"\r\n".to_vec())
-                .collect(),
-            RespMessage::BulkString(None) => b"$-1\r\n".to_vec(),
+            RespMessage::BulkString(Some(bs)) => {
+                format!("${}\r\n", bs.len())
+                    .into_bytes()
+                    .into_iter()
+                    .chain(bs.clone())
+                    .chain(b"\r\n".to_vec())
+                    .collect()
+            }
+            RespMessage::BulkString(None) => b"-1\r\n".to_vec(),
             RespMessage::Array(arr) => {
                 let mut out = format!("*{}\r\n", arr.len()).into_bytes();
                 for item in arr {
@@ -84,8 +88,8 @@ impl RespMessage {
             RespMessage::Boolean(b) => {
                 format!("{}{}\r\n", if *b { '+' } else { '-' }, "").into_bytes()
             }
-            RespMessage::BulkError(None) => b"!-1\r\n".to_vec(),
-            RespMessage::BulkError(Some(bs)) => format!("!-{}\r\n", bs.len())
+            RespMessage::BulkError(None) => b"-1\r\n".to_vec(),
+            RespMessage::BulkError(Some(bs)) => format!("{}\r\n", bs.len())
                 .into_bytes()
                 .into_iter()
                 .chain(bs.clone())

@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct DataStore {
     pub string_db: HashMap<String, String>,
     pub list_db: HashMap<String, Vec<String>>,
@@ -23,5 +23,9 @@ impl DataStore {
 
     pub fn get(&self, key: &str) -> Option<&String> {
         self.string_db.get(key)
+    }
+
+    pub fn len(&self) -> usize {
+        self.string_db.len() + self.list_db.len() + self.set_db.len()
     }
 }
