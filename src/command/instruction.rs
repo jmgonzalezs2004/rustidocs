@@ -49,14 +49,16 @@ impl Instruction {
                 Ok(Command::Echo(self.arguments[0].clone()))
             }
             "SET" => {
-                if self.arguments.len() != 2 {
+                if self.arguments.len() < 2 {
                     return Err(wrong_arg_count("SET"));
                 }
-                Ok(Command::Set(
-                    self.arguments[0].clone(),
-                    self.arguments[1].clone(),
-                ))
+
+                let key = self.arguments[0].clone();
+                let value = self.arguments[1..].join(" ");
+
+                Ok(Command::Set(key, value))
             }
+
             "GET" => {
                 if self.arguments.len() != 1 {
                     return Err(wrong_arg_count("GET"));

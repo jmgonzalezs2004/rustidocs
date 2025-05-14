@@ -1,28 +1,26 @@
 use eframe::egui;
+use egui::Visuals;
 use std::io::{Read, Write};
 use std::net::TcpStream;
-
-use egui::Visuals;
 
 fn main() -> Result<(), eframe::Error> {
     let options = eframe::NativeOptions::default();
     eframe::run_native(
         "Redis Cluster",
         options,
-        Box::new(|_cc| Box::new(CounterApp::new())),
+        Box::new(|_cc| Box::new(RedisApp::new())),
     )
 }
 
-struct CounterApp {
+struct RedisApp {
     message: String,
     response: String,
-    //parse_response: String,
     stream: Option<TcpStream>,
 }
 
-impl CounterApp {
+impl RedisApp {
     fn new() -> Self {
-        let stream = TcpStream::connect("127.0.0.1:12345").ok(); // ya al crear el server la interfaz se debe conectar
+        let stream = TcpStream::connect("127.0.0.1:12345").ok(); // Intenta conexión al iniciar
         Self {
             message: String::new(),
             response: String::new(),
@@ -52,7 +50,7 @@ impl CounterApp {
     }
 }
 
-// función auxiliar para convertir a RESP
+// Función auxiliar para formato RESP
 fn format_resp_message(command: &str) -> String {
     let parts: Vec<&str> = command.split_whitespace().collect();
     let mut resp = format!("*{}\r\n", parts.len());
@@ -64,32 +62,44 @@ fn format_resp_message(command: &str) -> String {
     resp
 }
 
-impl eframe::App for CounterApp {
+impl eframe::App for RedisApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // fondo oscuro
+        // Modo oscuro
         let mut style = (*ctx.style()).clone();
-        style.visuals = Visuals::light();
+        style.visuals = Visuals::dark();
         ctx.set_style(style);
 
         egui::CentralPanel::default().show(ctx, |ui| {
+            ui.add_space(10.0);
             ui.heading("Redis Cluster");
+            ui.add_space(20.0);
 
-            ui.vertical(|ui| {
+            // Entrada de comandos
+            ui.group(|ui| {
                 ui.horizontal(|ui| {
                     ui.label("Comando:");
                     ui.text_edit_singleline(&mut self.message);
                 });
 
+                ui.add_space(10.0);
                 if ui.button("Enviar").clicked() {
                     self.send_message();
                 }
-
-                if !self.response.is_empty() {
-                    ui.separator();
-                    ui.label("Respuesta del servidor:");
-                    ui.label(&self.response);
-                }
             });
+
+            // Respuesta
+            if !self.response.trim().is_empty() {
+                ui.add_space(20.0);
+                ui.separator();
+                ui.label("Respuesta del servidor:");
+                ui.add_space(5.0);
+                ui.code(&self.response);
+            }
+
+            // Footer
+            ui.add_space(30.0);
+            ui.separator();
+            ui.label("Canales subscritos");
         });
     }
 }
