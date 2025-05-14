@@ -63,19 +63,26 @@ impl RespMessage {
 
     pub fn as_bytes(&self) -> Vec<u8> {
         match self {
-            RespMessage::SimpleString(s) => format!("{}\r\n", s).into_bytes(),
-            RespMessage::Error(e) => format!("{}\r\n", e).into_bytes(),
-            RespMessage::Integer(n) => format!("{}\r\n", n).into_bytes(),
-            RespMessage::BulkString(Some(bs)) => bs.clone(),
+            RespMessage::SimpleString(s) => format!("+{}\r\n", s).into_bytes(),
+            RespMessage::Error(e) => format!("-{}\r\n", e).into_bytes(),
+            RespMessage::Integer(n) => format!(":{}\r\n", n).into_bytes(),
+            RespMessage::BulkString(Some(bs)) => {
+                format!("${}\r\n", bs.len())
+                    .into_bytes()
+                    .into_iter()
+                    .chain(bs.clone())
+                    .chain(b"\r\n".to_vec())
+                    .collect()
+            }
             RespMessage::BulkString(None) => b"-1\r\n".to_vec(),
             RespMessage::Array(arr) => {
-                let mut out = format!("{}\r\n", arr.len()).into_bytes();
+                let mut out = format!("*{}\r\n", arr.len()).into_bytes();
                 for item in arr {
                     out.extend(item.as_bytes());
                 }
                 out
             }
-            RespMessage::SimpleError(e) => format!("{}\r\n", e).into_bytes(),
+            RespMessage::SimpleError(e) => format!("-{}\r\n", e).into_bytes(),
             RespMessage::Boolean(b) => {
                 format!("{}{}\r\n", if *b { '+' } else { '-' }, "").into_bytes()
             }

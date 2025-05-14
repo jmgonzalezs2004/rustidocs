@@ -7,6 +7,7 @@ pub mod network;
 pub mod pubsub;
 pub mod security;
 pub mod storage;
+pub mod parser;
 
 /// Arrancar servidores, cargas config, etc.
 pub fn start() {}

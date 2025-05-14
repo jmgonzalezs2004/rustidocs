@@ -55,7 +55,7 @@ pub fn get(store: &DataStore, key: &String) -> Result<ResponseType, String> {
     if let Some(value) = store.string_db.get(key) {
         return Ok(ResponseType::Str(value.clone()));
     }
-    Err("(nil)".to_string())
+    Ok(ResponseType::Null(None))
 }
 
 pub fn append(

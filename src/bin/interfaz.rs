@@ -2,6 +2,7 @@ use eframe::egui;
 use egui::Visuals;
 use std::io::{Read, Write};
 use std::net::TcpStream;
+//use rustidocs::parser::commandParser::{format_set, parse_list, parse_string, parse_int, parse_null};
 
 fn main() -> Result<(), eframe::Error> {
     let options = eframe::NativeOptions::default();
@@ -31,6 +32,7 @@ impl RedisApp {
     fn send_message(&mut self) {
         if let Some(ref mut stream) = self.stream {
             let resp = format_resp_message(&self.message);
+            
             if stream.write_all(resp.as_bytes()).is_ok() {
                 let mut buffer = [0; 1024];
                 match stream.read(&mut buffer) {
@@ -50,7 +52,6 @@ impl RedisApp {
     }
 }
 
-// Función auxiliar para formato RESP
 fn format_resp_message(command: &str) -> String {
     let parts: Vec<&str> = command.split_whitespace().collect();
     let mut resp = format!("*{}\r\n", parts.len());
@@ -61,6 +62,7 @@ fn format_resp_message(command: &str) -> String {
     }
     resp
 }
+
 
 impl eframe::App for RedisApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
