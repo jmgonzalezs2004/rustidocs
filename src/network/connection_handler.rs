@@ -10,7 +10,6 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 
-
 pub struct Handler {
     next_id: String,
     connections: Vec<(String, JoinHandle<()>, JoinHandle<()>)>,
@@ -198,9 +197,10 @@ mod tests {
     use std::time::Duration;
 
     use crate::command::Instruction;
+    use crate::config::node_settings::NodeSettings;
+    use crate::logs::aof_logger::AofLogger;
     use crate::network::RespMessage;
     use crate::network::connection_handler::Handler;
-    use crate::logs::aof_logger::AofLogger;
 
     #[test]
     fn test_handler_acepta_conexion_y_procesa_comando() {
@@ -212,7 +212,8 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         drop(listener); // liberamos para que el handler la use
-        let logger = AofLogger::new("./log1.txt".to_string(), 4, "M");
+        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let logger = AofLogger::new(settings);
 
         // Paso 3: iniciamos el handler en un hilo
         let handler = Handler::new(instruction_tx, addr, logger);
@@ -241,7 +242,8 @@ mod tests {
     #[test]
     fn test_update_id() {
         let dummy_sender = mpsc::channel().0;
-        let logger = AofLogger::new("./log2.txt".to_string(), 4, "M");
+        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let logger = AofLogger::new(settings);
         let handler = Handler::new(dummy_sender, "127.0.0.1:0".parse().unwrap(), logger);
         let mut handler = handler;
 

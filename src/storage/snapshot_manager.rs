@@ -1,13 +1,13 @@
 //! Dumps de la base de datos y funciones relacionadas.
 
 // IMPORTS
+use crate::config::node_settings::NodeSettings;
 use crate::logs::aof_logger::AofLogger;
 use crate::storage::DataStore;
 use crate::storage::serializer::serialize_ds;
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
-
 // CÓDIGO
 
 /// SnapshotManager escribe/lee dumps periódicos.
@@ -21,16 +21,15 @@ pub struct SnapshotManager {
 
 impl SnapshotManager {
     pub fn new(
-        interval: Duration,
         datastore: Arc<RwLock<DataStore>>,
+        settings: Arc<NodeSettings>,
         logger: Arc<AofLogger>,
-        dst: String,
     ) -> Self {
         SnapshotManager {
-            interval,
+            interval: Duration::from_secs(settings.get_snapshot_interval()),
             datastore,
             logger,
-            dst,
+            dst: settings.get_snapshot_dst(),
         }
     }
 
@@ -40,19 +39,21 @@ impl SnapshotManager {
         let aux = self.datastore.clone();
         let logger = self.logger.clone();
         let dst = self.dst.clone();
-        thread::spawn(move || {
-            loop {
-                thread::sleep(interval);
-                let guard = aux
-                    .read()
-                    .map_err(|e| {
-                        logger.log_error(format!("ERROR when trying to read for dumping {}", e))
-                    })
-                    .unwrap();
-                create_dump(&guard, &dst).unwrap();
-                logger.log_notice("DB saved on disk".to_string())
-            }
-        });
+        let _ = thread::Builder::new()
+            .name("Snapshot manager".to_string())
+            .spawn(move || {
+                loop {
+                    thread::sleep(interval);
+                    let guard = aux
+                        .read()
+                        .map_err(|e| {
+                            logger.log_error(format!("ERROR when trying to read for dumping {}", e))
+                        })
+                        .unwrap();
+                    create_dump(&guard, &dst).unwrap();
+                    logger.log_notice("DB saved on disk".to_string())
+                }
+            });
     }
 }
 

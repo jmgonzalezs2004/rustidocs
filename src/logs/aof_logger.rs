@@ -1,6 +1,7 @@
 //! Implementación del logger y sus funciones/macros relacionadas.
 
 // IMPORTS
+use crate::config::node_settings::NodeSettings;
 use crate::logs::log_types::LogType;
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Write};
@@ -46,11 +47,16 @@ impl AofLogger {
         }
     }
 
-    pub fn new(logfile: String, level: i64, role: &str) -> Arc<AofLogger> {
+    pub fn new(node_settings: Arc<NodeSettings>) -> Arc<AofLogger> {
         let (sender, receiver) = std::sync::mpsc::channel();
-        thread::spawn(move || {
-            AofLogger::start_log_operation(logfile, level, receiver);
-        });
+        let logfile = node_settings.get_log_dst();
+        let level = set_level(node_settings.get_log_level());
+        let role = node_settings.get_role();
+        let _ = thread::Builder::new()
+            .name("Logger".to_string())
+            .spawn(move || {
+                AofLogger::start_log_operation(logfile, level, receiver);
+            });
         sender
             .send(LogType::Notice(
                 "AOF Logger started".to_string(),
@@ -119,6 +125,16 @@ impl AofLogger {
     /// Detiene la ejecución del hilo listener y cierra el archivo `.aof`.
     pub fn shutdown(&self) {
         self.sender.send(LogType::Shutdown).unwrap();
+    }
+}
+
+fn set_level(level: String) -> i64 {
+    match level.as_str() {
+        "warning" => WARNING,
+        "notice" => NOTICE,
+        "verbose" => VERBOSE,
+        "debug" => DEBUG,
+        _ => WARNING,
     }
 }
 

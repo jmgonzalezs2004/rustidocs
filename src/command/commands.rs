@@ -4,8 +4,10 @@
 // IMPORTS
 use super::types::ResponseType;
 use crate::command::types::Command;
+use crate::config::node_settings::NodeSettings;
 use crate::logs::aof_logger::AofLogger;
 use crate::storage::DataStore;
+use crate::storage::snapshot_manager::create_dump;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::thread;
@@ -354,15 +356,14 @@ pub fn set_pop(store: &mut DataStore, key: &String, amount: &i64) -> Result<Resp
     Ok(ResponseType::Null(None))
 }
 
-use crate::storage::snapshot_manager::create_dump;
 pub fn backup_ds(
     store: &DataStore,
     logger: Arc<AofLogger>,
+    settings: Arc<NodeSettings>,
     bg_task: bool,
 ) -> Result<ResponseType, String> {
-    // let pid = libc::fork(); -> Se supone que es un fork, sino tocar syscalls hardcodeadas sin crates, mmm...
     if !bg_task {
-        return match create_dump(store, &"./dump.rdb".to_string()) {
+        return match create_dump(store, &settings.get_snapshot_dst()) {
             Ok(_) => {
                 logger.log_notice("DB saved on disk".to_string());
                 Ok(ResponseType::Str("OK".to_string()))
@@ -373,15 +374,17 @@ pub fn backup_ds(
     let store_aux = store.clone();
     let logger_aux = logger.clone();
     logger.log_notice("DB background thread started".to_string());
-    thread::spawn(
-        move || match create_dump(&store_aux, &"./dump.rdb".to_string()) {
-            Ok(_) => {
-                logger_aux.log_notice("DB saved on disk".to_string());
-            }
-            Err(_) => {
-                logger_aux.log_event("ERROR when saving the database".to_string());
-            }
-        },
-    );
+    let _ = thread::Builder::new()
+        .name("Background save".to_string())
+        .spawn(
+            move || match create_dump(&store_aux, &settings.get_snapshot_dst()) {
+                Ok(_) => {
+                    logger_aux.log_notice("DB saved on disk".to_string());
+                }
+                Err(_) => {
+                    logger_aux.log_event("ERROR when saving the database".to_string());
+                }
+            },
+        );
     Ok(ResponseType::Str("Background saving started".to_string()))
 }

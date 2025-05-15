@@ -68,14 +68,12 @@ impl RespMessage {
             RespMessage::SimpleString(s) => format!("+{}\r\n", s).into_bytes(),
             RespMessage::Error(e) => format!("-{}\r\n", e).into_bytes(),
             RespMessage::Integer(n) => format!(":{}\r\n", n).into_bytes(),
-            RespMessage::BulkString(Some(bs)) => {
-                format!("${}\r\n", bs.len())
-                    .into_bytes()
-                    .into_iter()
-                    .chain(bs.clone())
-                    .chain(b"\r\n".to_vec())
-                    .collect()
-            }
+            RespMessage::BulkString(Some(bs)) => format!("${}\r\n", bs.len())
+                .into_bytes()
+                .into_iter()
+                .chain(bs.clone())
+                .chain(b"\r\n".to_vec())
+                .collect(),
             RespMessage::BulkString(None) => b"-1\r\n".to_vec(),
             RespMessage::Array(arr) => {
                 let mut out = format!("*{}\r\n", arr.len()).into_bytes();

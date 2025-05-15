@@ -1,12 +1,12 @@
 //! Carga de datos desde disco.
 
 // IMPORTS
+use crate::config::node_settings::NodeSettings;
 use crate::logs::aof_logger::AofLogger;
 use crate::storage::DataStore;
 use crate::storage::deserializer::deserialize_db;
 use std::io;
 use std::sync::{Arc, RwLock};
-
 // FUNCIONES
 
 /// DiskLoader, estructura encargada de recuperar estado inicial de la base
@@ -18,9 +18,9 @@ pub struct DiskLoader {
 }
 
 impl DiskLoader {
-    pub fn new(source: &str, logger: Arc<AofLogger>) -> Self {
+    pub fn new(settings: Arc<NodeSettings>, logger: Arc<AofLogger>) -> Self {
         DiskLoader {
-            source: source.to_string(),
+            source: settings.get_snapshot_dst(),
             logger,
         }
     }

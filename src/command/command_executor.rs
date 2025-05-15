@@ -5,7 +5,8 @@
 use crate::command::Instruction;
 use crate::command::ResponseType;
 use crate::command::commands::*;
-use crate::command::types::{Command, Context};
+use crate::command::types::Command;
+use crate::config::node_settings::NodeSettings;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::resp_message::RespMessage;
 use crate::storage::data_store::DataStore;
@@ -13,33 +14,32 @@ use crate::storage::snapshot_manager::create_dump;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
-
 // CÓDIGO
 
 /// Estructura ejecutora de comandos, responsabilidades:
 /// * Guardar la base de datos del nodo.
 /// * Ejecutar las instrucciones recibidas.
 pub struct CommandExecutor {
-    pub guard: Arc<RwLock<DataStore>>,
+    ds_guard: Arc<RwLock<DataStore>>,
     instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
-    context: Arc<Context>,
     counter: u64,
-    backup_counter: u64,
+    settings: Arc<NodeSettings>,
+    logger: Arc<AofLogger>,
 }
 
 impl CommandExecutor {
     pub fn new(
-        guard: Arc<RwLock<DataStore>>,
+        ds_guard: Arc<RwLock<DataStore>>,
         instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
+        settings: Arc<NodeSettings>,
         logger: Arc<AofLogger>,
-        backup_counter: u64,
     ) -> Self {
         Self {
-            guard,
+            ds_guard,
             instruction_receiver,
-            context: Arc::new(Context::new(logger)),
+            logger,
             counter: 0,
-            backup_counter,
+            settings,
         }
     }
 
@@ -60,9 +60,13 @@ impl CommandExecutor {
     fn format_op_error(ins_type: &String, args: &Vec<String>, e: String) -> String {
         format!("ERROR on {} with {:?}, {}", ins_type, args, e)
     }
-    
-    fn execute_read_command(&self, instruction: Instruction, command: Command) -> Result<RespMessage, String> {
-        let guard = self.guard.read().map_err(|e| {
+
+    fn execute_read_command(
+        &self,
+        instruction: Instruction,
+        command: Command,
+    ) -> Result<RespMessage, String> {
+        let guard = self.ds_guard.read().map_err(|e| {
             Self::format_reading_error(
                 &instruction.instruction_type,
                 &instruction.arguments,
@@ -70,15 +74,23 @@ impl CommandExecutor {
             )
         })?;
         let response = command
-            .execute_read(&guard, Some(self.context.clone()))
+            .execute_read(
+                &guard,
+                Some(self.settings.clone()),
+                Some(self.logger.clone()),
+            )
             .map_err(|e| {
                 Self::format_op_error(&instruction.instruction_type, &instruction.arguments, e)
             })?;
         Ok(RespMessage::from_response(response))
     }
-    
-    fn execute_write_command(&mut self, instruction: Instruction, command: Command) -> Result<RespMessage, String> {
-        let mut guard = self.guard.write().map_err(|e| {
+
+    fn execute_write_command(
+        &mut self,
+        instruction: Instruction,
+        command: Command,
+    ) -> Result<RespMessage, String> {
+        let mut guard = self.ds_guard.write().map_err(|e| {
             Self::format_reading_error(
                 &instruction.instruction_type,
                 &instruction.arguments,
@@ -86,7 +98,7 @@ impl CommandExecutor {
             )
         })?;
         let response = command
-            .execute_write(&mut *guard, Some(self.context.clone()))
+            .execute_write(&mut *guard, None, None)
             .map_err(|e| {
                 Self::format_op_error(&instruction.instruction_type, &instruction.arguments, e)
             })?;
@@ -100,28 +112,27 @@ impl CommandExecutor {
         })?;
 
         if command.writes_on_db() {
-            return self.execute_write_command(instruction, command)
+            return self.execute_write_command(instruction, command);
         }
         self.execute_read_command(instruction, command)
     }
 
     pub fn execute_instruction(&mut self, instruction: Instruction) -> RespMessage {
-        if self.counter % self.backup_counter == 0 {
-            let guard = self.guard.read().unwrap();
-            let dst = "./dump.rdb".to_string();
-            if let Err(e) = create_dump(&guard, &dst) {
-                self.context.logger.log_error(format!("{}", e));
+        if self.counter % self.settings.get_snapshot_k_changes() == 0 {
+            let guard = self.ds_guard.read().unwrap();
+            let dst = &self.settings.get_snapshot_dst();
+            if let Err(e) = create_dump(&guard, dst) {
+                self.logger.log_error(format!("{}", e.to_string()));
             }
         }
         self.try_execute(instruction).unwrap_or_else(|e| {
-            self.context.logger.log_debug(format!("{}", e));
+            self.logger.log_debug(format!("{}", e.to_string()));
             RespMessage::Error(e)
         })
     }
 }
 
 impl Command {
-    
     /// Ejecuta la operación de **escritura** asociada sobre la base de datos seleccionada.
     /// # Returns
     /// * `ResponseType` Respuesta de la operación.
@@ -130,7 +141,8 @@ impl Command {
     pub fn execute_write(
         &self,
         store: &mut DataStore,
-        _: Option<Arc<Context>>,
+        _: Option<Arc<NodeSettings>>,
+        _: Option<Arc<AofLogger>>,
     ) -> Result<ResponseType, String> {
         match self {
             // STRING COMMANDS
@@ -166,9 +178,9 @@ impl Command {
     pub fn execute_read(
         &self,
         store: &DataStore,
-        context: Option<Arc<Context>>,
+        settings: Option<Arc<NodeSettings>>,
+        logger: Option<Arc<AofLogger>>,
     ) -> Result<ResponseType, String> {
-        let logger = context.unwrap().logger.clone();
         match self {
             // TODO: Si pub sub no tocan la DataStore, van acá!
             // STRING COMMANDS
@@ -189,8 +201,16 @@ impl Command {
             Command::Smembers(key) => get_set_items(store, key),
 
             // PERSISTENCE COMMANDS
-            Command::BgSave => backup_ds(store, logger, true),
-            Command::Save => backup_ds(store, logger, false),
+            Command::BgSave => {
+                let settings = unwrap_or_fail(settings, "settings")?;
+                let logger = unwrap_or_fail(logger, "logger")?;
+                backup_ds(store, logger, settings, true)
+            }
+            Command::Save => {
+                let settings = unwrap_or_fail(settings, "settings")?;
+                let logger = unwrap_or_fail(logger, "logger")?;
+                backup_ds(store, logger, settings, false)
+            }
             _ => Err("Error non only-read command".to_string()),
         }
     }
@@ -211,4 +231,8 @@ impl Command {
             _ => false,
         }
     }
+}
+
+fn unwrap_or_fail<T>(opt: Option<Arc<T>>, name: &str) -> Result<Arc<T>, String> {
+    opt.ok_or_else(|| format!("Missing required dependency: {}", name))
 }

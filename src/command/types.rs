@@ -2,9 +2,9 @@
 //! y operaciones sobre la base de datos.
 
 // IMPORTS
+use crate::logs::aof_logger::AofLogger;
 use std::collections::HashSet;
 use std::sync::Arc;
-use crate::logs::aof_logger::AofLogger;
 // TIPOS
 
 /// Tipos de respuestas posibles a una operación sobre la base
@@ -58,12 +58,28 @@ pub enum Command {
 }
 
 pub struct Context {
-    pub logger: Arc<AofLogger>,
+    logger: Arc<AofLogger>,
     // TODO: Acá también irían los datos extra que recibe por parámetro el pub/sub.
 }
 
 impl Context {
     pub fn new(logger: Arc<AofLogger>) -> Self {
         Self { logger }
+    }
+
+    pub fn log_warning(&self, msg: String) {
+        self.logger.log_warning(msg);
+    }
+
+    pub fn log_notice(&self, msg: String) {
+        self.logger.log_notice(msg);
+    }
+
+    pub fn log_error(&self, msg: String) {
+        self.logger.log_error(msg);
+    }
+
+    pub fn log_debug(&self, msg: String) {
+        self.logger.log_debug(msg);
     }
 }

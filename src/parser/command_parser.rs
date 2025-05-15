@@ -25,7 +25,7 @@ pub fn format_set(resp: &str) -> Result<HashSet<String>, String> {
         }
         set.insert(lineas[i].to_string());
     }
-    Ok(set) 
+    Ok(set)
 }
 
 pub fn parse_list(resp: &str) -> Vec<String> {
