@@ -2,6 +2,9 @@ use eframe::egui;
 use egui::Visuals;
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::thread;
+use std::sync::Arc;
+use std::sync::Mutex;
 //use rustidocs::parser::command_parser::{format_set, parse_list, parse_string, parse_int, parse_null};
 
 fn main() -> Result<(), eframe::Error> {
@@ -17,23 +20,56 @@ struct RedisApp {
     message: String,
     response: String,
     stream: Option<TcpStream>,
+    incoming_messages: Arc<Mutex<String>>, // Mensajes push (como Pub/Sub)
 }
 
 impl RedisApp {
     fn new() -> Self {
-        let stream = TcpStream::connect("127.0.0.1:12345").ok(); // Intenta conexión al iniciar
-        Self {
-            message: String::new(),
-            response: String::new(),
-            stream,
-        }
+    let incoming_messages = Arc::new(Mutex::new(String::new()));
+
+    let stream = TcpStream::connect("127.0.0.1:12345").ok();
+
+    if let Some(mut stream_clone) = stream.as_ref().map(|s| s.try_clone().unwrap()) {
+        let messages_arc = Arc::clone(&incoming_messages);
+        thread::spawn(move || {
+            let mut buffer = [0u8; 1024];
+            loop {
+                match stream_clone.read(&mut buffer) {
+                    Ok(0) => break, // Conexión cerrada
+                    Ok(n) => {
+                        let msg = String::from_utf8_lossy(&buffer[..n]).to_string();
+                        let mut locked = messages_arc.lock().unwrap();
+                        locked.push_str(&format!("{}\n", msg));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
     }
+
+    Self {
+        message: String::new(),
+        response: String::new(),
+        stream,
+        incoming_messages,
+    }
+}
 
     fn send_message(&mut self) {
         if let Some(ref mut stream) = self.stream {
+            let command = self.message.to_uppercase();
             let resp = format_resp_message(&self.message);
 
+            if let Ok(mut locked) = self.incoming_messages.lock() {
+                locked.clear();
+            }
+
             if stream.write_all(resp.as_bytes()).is_ok() {
+                // Pongo esto para evitar que se bloquee hasta recibir mensaje!
+                if command.starts_with("SUBSCRIBE") || command.starts_with("UNSUBSCRIBE") {
+                    return;
+                }
+
                 let mut buffer = [0; 1024];
                 match stream.read(&mut buffer) {
                     Ok(bytes_read) => {
@@ -97,10 +133,11 @@ impl eframe::App for RedisApp {
                 ui.code(&self.response);
             }
 
-            // Footer
-            ui.add_space(30.0);
-            ui.separator();
-            ui.label("Canales subscritos");
+            let messages = self.incoming_messages.lock().unwrap();
+            if !messages.trim().is_empty() {
+                ui.add_space(10.0);
+                ui.code(messages.as_str());
+            }
         });
     }
 }
