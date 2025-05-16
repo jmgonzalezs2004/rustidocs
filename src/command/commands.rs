@@ -11,6 +11,9 @@ use crate::storage::snapshot_manager::create_dump;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::thread;
+use std::sync::mpsc::Sender;
+use crate::network::RespMessage;
+use std::sync::mpsc;
 
 // MENSAJES DE ERROR
 static ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
@@ -387,4 +390,77 @@ pub fn backup_ds(
             },
         );
     Ok(ResponseType::Str("Background saving started".to_string()))
+}
+
+pub fn subscribe(
+    client_id: String,
+    channel_id: String,
+    pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+    client_sender: &Sender<RespMessage>,
+) -> Result<ResponseType, String> {
+    let (response_sender, response_receiver) = mpsc::channel::<String>();
+    let command = Command::Subscribe(channel_id);
+
+    pubsub_sender
+        .send((client_id, command, response_sender, client_sender.clone()))
+        .map_err(|e| format!("Failed to send subscribe instruction: {}", e))?;
+
+    let response = response_receiver
+        .recv()
+        .map_err(|e| format!("Failed to receive subscribe response: {}", e))?;
+
+    if response.is_empty() {
+        Ok(ResponseType::Str("Successfully subscribed.".to_string()))
+    } else {
+        Err(response)
+    }
+}
+
+pub fn unsubscribe(
+    client_id: String,
+    channel_id: String,
+    pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+) -> Result<ResponseType, String> {
+    let (response_sender, response_receiver) = mpsc::channel::<String>();
+    let command = Command::Unsubscribe(channel_id);
+
+    let (_dummy_sender, _dummy_receiver) = std::sync::mpsc::channel();
+    pubsub_sender
+        .send((client_id, command, response_sender, _dummy_sender))
+        .map_err(|e| format!("Failed to send unsubscribe instruction: {}", e))?;
+
+    let response = response_receiver
+        .recv()
+        .map_err(|e| format!("Failed to receive unsubscribe response: {}", e))?;
+
+    if response.is_empty() {
+        Ok(ResponseType::Str("Successfully unsubscribed".to_string()))
+    } else {
+        Err(response)
+    }
+}
+
+pub fn publish(
+    client_id: String,
+    channel_id: String,
+    pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+    message: &RespMessage,
+) -> Result<ResponseType, String> {
+    let (response_sender, response_receiver) = mpsc::channel::<String>();
+    let command = Command::Publish(channel_id, message.clone());
+
+    let (_dummy_sender, _dummy_receiver) = std::sync::mpsc::channel();
+    pubsub_sender
+        .send((client_id, command, response_sender, _dummy_sender))
+        .map_err(|e| format!("Failed to send publish instruction: {}", e))?;
+
+    let response = response_receiver
+        .recv()
+        .map_err(|e| format!("Failed to receive publish response: {}", e))?;
+
+    if response.is_empty() {
+        Ok(ResponseType::Str("Successfully published".to_string()))
+    } else {
+        Err(response)
+    }
 }

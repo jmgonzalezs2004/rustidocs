@@ -1,86 +1,78 @@
-/*
-
-Comento los archivos pub/sub porque me daban errores de compilación
-
-use crate::command::instruction;
-use crate::network::client_id::ClientId;
 use crate::network::resp_message::RespMessage;
 use std::collections::HashMap;
-use std::hash::Hash;
 use std::sync::mpsc::Receiver;
-use std::sync::mpsc::channel;
 use std::sync::mpsc::Sender;
-use std::thread;
-use std::thread::JoinHandle;
-use super::{channel::{self, Channel}, pubsub_instruction::PubSubInstruction};
 use crate::command::types::Command;
+
+// Si se hace SUSCRIBE de un canal que no exite, se crea
+// Un cliente puede hacer PUBLISH aunque no se encuentre suscripto a un canal
+// Si un canal se queda sus suscriptores, se elimina.
+
+
 pub struct ChannelManager {
-    channels: HashMap<usize,(JoinHandle<()>,Sender<PubSubInstruction>)>,
-    receiver: Receiver<(Command,ClientId)>,
+    receiver: Receiver<(String, Command, Sender<String>, Sender<RespMessage>)>, // (client_id, Command, response_sender, client_sender)
+    channels: HashMap<String, HashMap<String, Sender<RespMessage>>> // channel_id -> { client_id -> sender al cliente }
 }
 
 impl ChannelManager {
-    pub fn new(receiver: Receiver<(Command,ClientId)>) -> Self {
+    pub fn new(receiver: Receiver<(String, Command, Sender<String>, Sender<RespMessage>)>) -> Self {
         Self {
-            channels: HashMap::new(),
             receiver,
+            channels: HashMap::new(),
         }
     }
 
     pub fn run(&mut self) {
-        while let Ok((instruction, client)) = self.receiver.recv() {
-            match instruction {
+        while let Ok((client_id, command, response_sender, client_sender)) = self.receiver.recv() {
+            match command {
                 Command::Subscribe(channel_id) => {
-                    let channel_sender = self.get_channel_sender(channel_id);
-                    self.subscribe(channel_sender, client);
+                    self.channels
+                        .entry(channel_id.clone())
+                        .or_insert_with(HashMap::new);
+
+                    if self.channels[&channel_id].contains_key(&client_id) {
+                        let _ = response_sender.send("Ya estás suscripto a ese canal".to_string());
+                        continue;
+                    }
+
+                    self.channels
+                        .get_mut(&channel_id)
+                        .unwrap()
+                        .insert(client_id.clone(), client_sender);
+
+                    let _ = response_sender.send("".to_string()); // "" indica éxito
                 }
+
                 Command::Unsubscribe(channel_id) => {
-                    let channel_sender = self.get_channel_sender(channel_id);
-                    self.unsubscribe(channel_sender, client);
-                }
-                Command::Publish(channel_id,message) => {
-                    let channel_sender = self.get_channel_sender(channel_id);
-                    self.publish(channel_sender, message);
-                }
-                _ =>{
-                    println!("No deberia haber recibido esto"); //Profundizar en el futuro
+                    if let Some(subs) = self.channels.get_mut(&channel_id) {
+                        if subs.remove(&client_id).is_some() {
+                            if subs.is_empty() {
+                                self.channels.remove(&channel_id);
+                            }
+                            let _ = response_sender.send("".to_string());
+                        } else {
+                            let _ = response_sender.send("No estabas suscripto a ese canal.".to_string());
+                        }
+                    } else {
+                        let _ = response_sender.send("El canal no existe".to_string());
                     }
                 }
+
+                Command::Publish(channel_id, message) => {
+                    if let Some(subs) = self.channels.get(&channel_id) {
+                        for (_sub_id, sub_sender) in subs {
+                            let _ = sub_sender.send(message.clone());
+                        }
+                    } else {
+                        let _ = response_sender.send("El canal no existe".to_string());
+                    }
+                    let _ = response_sender.send("".to_string());
+                }
+
+                _ => {
+                    let _ = response_sender.send("Comando no soportado en ChannelManager".to_string());
+                }
             }
-    }
-
-    fn get_channel_sender(&mut self, channel_id: usize) -> Sender<PubSubInstruction> {
-        if let Some((_, sender)) = self.channels.get(&channel_id) {
-            sender.clone()
-        } else {
-            self.create_channel(channel_id)
         }
     }
- 
-    fn unsubscribe(&self, channel_sender: Sender<PubSubInstruction>, client_id: ClientId) {
-            let instruction = PubSubInstruction::Unsubscribe(client_id);
-            channel_sender.send(instruction).unwrap();
-        }
-    
-    fn publish(&self, channel_sender: Sender<PubSubInstruction>, message: RespMessage) {
-            let instruction = PubSubInstruction::Publish(message);
-            channel_sender.send(instruction).unwrap();
-        }
-    
-    fn subscribe(&self, channel_sender: Sender<PubSubInstruction>, client_id: ClientId) {
-            let instruction = PubSubInstruction::Subscribe(client_id);
-            channel_sender.send(instruction).unwrap();
-    }
-
-    fn create_channel(&mut self, channel_id: usize) -> Sender<PubSubInstruction> {
-        let (tx, rx) = channel();        
-        let channel_join  = thread::spawn(move || {
-            let mut  channel= Channel::new(channel_id,rx, );
-            channel.run();
-        });
-        self.channels.insert(channel_id,(channel_join,tx.clone()));
-        tx
-    }
-
 }
-*/

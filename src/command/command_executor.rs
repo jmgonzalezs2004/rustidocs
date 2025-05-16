@@ -14,25 +14,27 @@ use crate::storage::snapshot_manager::create_dump;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
-// CÓDIGO
 
+// CÓDIGO
 /// Estructura ejecutora de comandos, responsabilidades:
 /// * Guardar la base de datos del nodo.
 /// * Ejecutar las instrucciones recibidas.
 pub struct CommandExecutor {
     ds_guard: Arc<RwLock<DataStore>>,
-    instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
+    instruction_receiver: Receiver<(String, Instruction, Sender<RespMessage>)>,
     counter: u64,
     settings: Arc<NodeSettings>,
     logger: Arc<AofLogger>,
+    pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
 }
 
 impl CommandExecutor {
     pub fn new(
         ds_guard: Arc<RwLock<DataStore>>,
-        instruction_receiver: Receiver<(Instruction, Sender<RespMessage>)>,
+        instruction_receiver: Receiver<(String, Instruction, Sender<RespMessage>)>,
         settings: Arc<NodeSettings>,
         logger: Arc<AofLogger>,
+        pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
     ) -> Self {
         Self {
             ds_guard,
@@ -40,12 +42,14 @@ impl CommandExecutor {
             logger,
             counter: 0,
             settings,
+            pubsub_sender,
         }
     }
 
     pub fn run(&mut self) {
-        while let Ok((instruction, response_sender)) = self.instruction_receiver.recv() {
-            let response = self.execute_instruction(instruction);
+        while let Ok((client_id, instruction, response_sender)) = self.instruction_receiver.recv() {
+            let pubsub_sender = self.pubsub_sender.clone();
+            let response = self.execute_instruction(client_id, instruction, &pubsub_sender, &response_sender);
             let _ = response_sender.send(response);
         }
     }
@@ -65,6 +69,9 @@ impl CommandExecutor {
         &self,
         instruction: Instruction,
         command: Command,
+        client_id: String,
+        pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+        response_sender: &Sender<RespMessage>
     ) -> Result<RespMessage, String> {
         let guard = self.ds_guard.read().map_err(|e| {
             Self::format_reading_error(
@@ -78,6 +85,9 @@ impl CommandExecutor {
                 &guard,
                 Some(self.settings.clone()),
                 Some(self.logger.clone()),
+                client_id,
+                pubsub_sender,
+                response_sender
             )
             .map_err(|e| {
                 Self::format_op_error(&instruction.instruction_type, &instruction.arguments, e)
@@ -106,7 +116,7 @@ impl CommandExecutor {
         Ok(RespMessage::from_response(response))
     }
 
-    fn try_execute(&mut self, instruction: Instruction) -> Result<RespMessage, String> {
+    fn try_execute(&mut self, client_id: String, instruction: Instruction, pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>, response_sender: &Sender<RespMessage>) -> Result<RespMessage, String> {
         let command = instruction.to_command().map_err(|e| {
             Self::format_op_error(&instruction.instruction_type, &instruction.arguments, e)
         })?;
@@ -114,10 +124,10 @@ impl CommandExecutor {
         if command.writes_on_db() {
             return self.execute_write_command(instruction, command);
         }
-        self.execute_read_command(instruction, command)
+        self.execute_read_command(instruction, command, client_id, pubsub_sender, &response_sender)
     }
 
-    pub fn execute_instruction(&mut self, instruction: Instruction) -> RespMessage {
+    pub fn execute_instruction(&mut self, client_id: String, instruction: Instruction, pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>, response_sender: &Sender<RespMessage>) -> RespMessage {
         if self.counter % self.settings.get_snapshot_k_changes() == 0 {
             let guard = self.ds_guard.read().unwrap();
             let dst = &self.settings.get_snapshot_dst();
@@ -125,7 +135,7 @@ impl CommandExecutor {
                 self.logger.log_error(format!("{}", e.to_string()));
             }
         }
-        self.try_execute(instruction).unwrap_or_else(|e| {
+        self.try_execute(client_id, instruction, pubsub_sender, response_sender).unwrap_or_else(|e| {
             self.logger.log_debug(format!("{}", e.to_string()));
             RespMessage::Error(e)
         })
@@ -180,9 +190,11 @@ impl Command {
         store: &DataStore,
         settings: Option<Arc<NodeSettings>>,
         logger: Option<Arc<AofLogger>>,
+        client_id: String,
+        pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+        response_sender: &Sender<RespMessage>
     ) -> Result<ResponseType, String> {
         match self {
-            // TODO: Si pub sub no tocan la DataStore, van acá!
             // STRING COMMANDS
             Command::Echo(val) => Ok(ResponseType::Str(format!("{}", val))),
             Command::Get(key) => get(store, key),
@@ -211,6 +223,11 @@ impl Command {
                 let logger = unwrap_or_fail(logger, "logger")?;
                 backup_ds(store, logger, settings, false)
             }
+
+            // PUBSUB COMMANDS
+            Command::Subscribe(channel_id) => subscribe(client_id, channel_id.clone(), pubsub_sender, &response_sender),
+            Command::Unsubscribe(channel_id) => unsubscribe(client_id, channel_id.clone(), pubsub_sender),
+            Command::Publish(channel_id, message) => publish(client_id, channel_id.to_string(), pubsub_sender, message),
             _ => Err("Error non only-read command".to_string()),
         }
     }

@@ -5,6 +5,8 @@
 use crate::logs::aof_logger::AofLogger;
 use std::collections::HashSet;
 use std::sync::Arc;
+use crate::network::RespMessage;
+
 // TIPOS
 
 /// Tipos de respuestas posibles a una operación sobre la base
@@ -55,6 +57,11 @@ pub enum Command {
     // DB COMMANDS
     BgSave,
     Save,
+
+    // PUBSUB COMMANDS
+    Subscribe(String),             // Subscribe a un canal
+    Unsubscribe(String),           // Unsubscribe a un canal
+    Publish(String, RespMessage),  // Publica un mensaje en un canal
 }
 
 pub struct Context {

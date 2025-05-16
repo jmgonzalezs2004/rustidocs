@@ -4,10 +4,12 @@ use rustidocs::{
     logs::aof_logger::AofLogger,
     network::{RespMessage, connection_handler::Handler},
     storage::{DataStore, DiskLoader, SnapshotManager},
+    command::types::Command,
+    pubsub::channel_manager::ChannelManager,
 };
 use std::{
     io::{self, Error, Write},
-    sync::{Arc, RwLock, mpsc, mpsc::Sender},
+    sync::{Arc, RwLock, mpsc, mpsc::Sender, mpsc::Receiver},
     {env, thread},
 };
 
@@ -70,9 +72,15 @@ fn start_cmd_executor(
     ds: Arc<RwLock<DataStore>>,
     settings: Arc<NodeSettings>,
     logger: Arc<AofLogger>,
-) -> Sender<(Instruction, Sender<RespMessage>)> {
+) -> Sender<(String, Instruction, Sender<RespMessage>)> {
     let (instruction_sender, instruction_receiver) =
-        mpsc::channel::<(Instruction, Sender<RespMessage>)>();
+        mpsc::channel::<(String, Instruction, Sender<RespMessage>)>();
+
+    let (pubsub_sender, pubsub_receiver): (
+        Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+        Receiver<(String, Command, Sender<String>, Sender<RespMessage>)>,
+    ) = mpsc::channel();
+
     let instruction_logger = logger.clone();
     let instruction_ds = ds.clone();
     let instruction_settings = settings.clone();
@@ -84,16 +92,24 @@ fn start_cmd_executor(
                 instruction_receiver,
                 instruction_settings,
                 instruction_logger,
+                pubsub_sender,
             );
             executor.run();
         });
+
+    // Inicializar y ejecutar el channel_manager en un hilo separado
+    thread::spawn(move || {
+        let mut channel_manager = ChannelManager::new(pubsub_receiver);
+        channel_manager.run();
+    });
+    
     instruction_sender
 }
 
 fn start_client_handler(
     settings: Arc<NodeSettings>,
     logger: Arc<AofLogger>,
-    instruction_sender: Sender<(Instruction, Sender<RespMessage>)>,
+    instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
 ) {
     let client_logger = logger.clone();
     let handler = Handler::new(instruction_sender, settings.get_addr(), client_logger);

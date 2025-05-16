@@ -13,7 +13,7 @@ use std::thread::{self, JoinHandle};
 pub struct Handler {
     next_id: String,
     connections: Vec<(String, JoinHandle<()>, JoinHandle<()>)>,
-    instruction_sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
+    instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
     disconnect_sender: Sender<String>,
     disconnect_receiver: Receiver<String>,
     address: SocketAddr,
@@ -22,7 +22,7 @@ pub struct Handler {
 
 impl Handler {
     pub fn new(
-        instruction_sender: mpsc::Sender<(Instruction, Sender<RespMessage>)>,
+        instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
         address: SocketAddr,
         logger: Arc<AofLogger>,
     ) -> Self {
@@ -84,12 +84,12 @@ impl Handler {
 
             let client_stream_clone = client_stream.try_clone().unwrap();
             let instruction_sender_clone = self.instruction_sender.clone();
+            let client_id = self.next_id.clone();
 
             let client_logger = self.logger.clone();
-            let client_in_id = self.next_id.clone();
             let input = thread::spawn(move || {
                 let mut client = ClientInput::new(
-                    client_in_id,
+                    client_id,
                     instruction_sender_clone,
                     client_stream_clone,
                     output_sender,
@@ -131,6 +131,7 @@ impl Handler {
             }
         }
     }
+
     /*
         // Termina la ejecución del servidor, cerrando todos los clientes antes.
         fn shut_down(&mut self) {
