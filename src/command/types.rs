@@ -1,6 +1,21 @@
+//! Tipos asociados al manejo de estructuras de datos
+//! y operaciones sobre la base de datos.
+
+// IMPORTS
+use crate::logs::aof_logger::AofLogger;
 use std::collections::HashSet;
+use std::sync::Arc;
 use crate::network::RespMessage;
 
+// TIPOS
+
+/// Tipos de respuestas posibles a una operación sobre la base
+/// de datos:
+/// * `String`;
+/// * Int, `i64`;
+/// * Array, `Vec<String>`;
+/// * Set, `HashSet<String>`;
+/// * Null (Objeto nulo), `None`;
 #[derive(Clone, Debug, PartialEq)]
 pub enum ResponseType {
     Str(String),
@@ -10,6 +25,7 @@ pub enum ResponseType {
     Null(Option<()>),
 }
 
+/// Lista de comandos contemplados por la base de datos.
 pub enum Command {
     // STRING COMMANDS
     Append(String, String),     // int, len total valor final
@@ -37,9 +53,40 @@ pub enum Command {
     Smembers(String),              // Devuelve un HashSet
     SMove(String, String, String), // Cambia un item de un set a otro, devuelve int, 1 si se movió, 0 si no
     Spop(String, i64), // Vec<Elem eliminado>, son random xq no hay orden, sin valor asumo 1
-    
-    // PUBSUB COMMANDS -> String para el id del canal
-    Subscribe(String),  // Subscribe a un canal
-    Unsubscribe(String), // Unsubscribe a un canal
-    Publish(String, RespMessage), // Publica un mensaje en un canal
+
+    // DB COMMANDS
+    BgSave,
+    Save,
+
+    // PUBSUB COMMANDS
+    Subscribe(String),             // Subscribe a un canal
+    Unsubscribe(String),           // Unsubscribe a un canal
+    Publish(String, RespMessage),  // Publica un mensaje en un canal
+}
+
+pub struct Context {
+    logger: Arc<AofLogger>,
+    // TODO: Acá también irían los datos extra que recibe por parámetro el pub/sub.
+}
+
+impl Context {
+    pub fn new(logger: Arc<AofLogger>) -> Self {
+        Self { logger }
+    }
+
+    pub fn log_warning(&self, msg: String) {
+        self.logger.log_warning(msg);
+    }
+
+    pub fn log_notice(&self, msg: String) {
+        self.logger.log_notice(msg);
+    }
+
+    pub fn log_error(&self, msg: String) {
+        self.logger.log_error(msg);
+    }
+
+    pub fn log_debug(&self, msg: String) {
+        self.logger.log_debug(msg);
+    }
 }

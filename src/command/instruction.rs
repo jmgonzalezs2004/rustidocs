@@ -1,6 +1,7 @@
 use crate::command::types::Command;
 use crate::network;
 
+#[derive(Debug)]
 pub struct Instruction {
     pub instruction_type: String,
     pub arguments: Vec<String>,
@@ -40,7 +41,7 @@ impl Instruction {
                 if self.arguments.len() < 1 {
                     return Err(wrong_arg_count("DEL"));
                 }
-                Ok(Command::Del(self.arguments[1..].to_vec()))
+                Ok(Command::Del(self.arguments[0..].to_vec()))
             }
             "ECHO" => {
                 if self.arguments.len() != 1 {
@@ -49,14 +50,16 @@ impl Instruction {
                 Ok(Command::Echo(self.arguments[0].clone()))
             }
             "SET" => {
-                if self.arguments.len() != 2 {
+                if self.arguments.len() < 2 {
                     return Err(wrong_arg_count("SET"));
                 }
-                Ok(Command::Set(
-                    self.arguments[0].clone(),
-                    self.arguments[1].clone(),
-                ))
+
+                let key = self.arguments[0].clone();
+                let value = self.arguments[1..].join(" ");
+
+                Ok(Command::Set(key, value))
             }
+
             "GET" => {
                 if self.arguments.len() != 1 {
                     return Err(wrong_arg_count("GET"));
@@ -184,6 +187,18 @@ impl Instruction {
                 }
                 let amount = parse_int(&self.arguments[1], "amount for SPOP")?;
                 Ok(Command::Spop(self.arguments[0].clone(), amount))
+            }
+            "BGSAVE" => {
+                if self.arguments.len() != 0 {
+                    return Err(wrong_arg_count("BGSAVE"));
+                }
+                Ok(Command::BgSave)
+            }
+            "SAVE" => {
+                if self.arguments.len() != 0 {
+                    return Err(wrong_arg_count("SAVE"));
+                }
+                Ok(Command::Save)
             }
             "SUBSCRIBE" => {
                 if self.arguments.len() != 1 {

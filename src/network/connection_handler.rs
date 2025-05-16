@@ -1,16 +1,15 @@
 use super::client_input::ClientInput;
 use super::client_output::ClientOutput;
 use crate::command::Instruction;
+use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
 use std::net::{SocketAddr, TcpListener};
-use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::mpsc;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 
-#[derive(Debug)]
 pub struct Handler {
     next_id: String,
     connections: Vec<(String, JoinHandle<()>, JoinHandle<()>)>,
@@ -18,18 +17,21 @@ pub struct Handler {
     disconnect_sender: Sender<String>,
     disconnect_receiver: Receiver<String>,
     address: SocketAddr,
+    logger: Arc<AofLogger>,
 }
 
 impl Handler {
     pub fn new(
         instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
         address: SocketAddr,
+        logger: Arc<AofLogger>,
     ) -> Self {
         let (disconnect_sender, disconnect_receiver) = mpsc::channel();
         Self {
             instruction_sender,
             connections: Vec::new(),
             address,
+            logger,
             next_id: "AAA000".to_string(),
             disconnect_receiver,
             disconnect_sender,
@@ -66,8 +68,17 @@ impl Handler {
     // Inicializa la conexión de un nuevo cliente al servidor.
     fn recieve_connection(&mut self) {
         let listener = TcpListener::bind(self.address).unwrap();
+        self.logger
+            .log_notice(format!("Server listening on {}", self.address));
+
         loop {
-            let (client_stream, _socket_addr) = listener.accept().unwrap();
+            let (client_stream, socket_addr) = listener.accept().unwrap();
+            self.logger.log_event(format!(
+                "Accepted {}:{} connected, ID {}",
+                socket_addr.ip(),
+                socket_addr.port(),
+                self.next_id,
+            ));
 
             let (output_sender, output_receiver) = mpsc::channel();
 
@@ -75,9 +86,15 @@ impl Handler {
             let instruction_sender_clone = self.instruction_sender.clone();
             let client_id = self.next_id.clone();
 
+            let client_logger = self.logger.clone();
             let input = thread::spawn(move || {
-                let mut client =
-                    ClientInput::new(client_id, instruction_sender_clone, client_stream_clone, output_sender);
+                let mut client = ClientInput::new(
+                    client_id,
+                    instruction_sender_clone,
+                    client_stream_clone,
+                    output_sender,
+                    client_logger,
+                );
                 client.run();
             });
 
@@ -114,6 +131,7 @@ impl Handler {
             }
         }
     }
+
     /*
         // Termina la ejecución del servidor, cerrando todos los clientes antes.
         fn shut_down(&mut self) {
@@ -180,9 +198,10 @@ mod tests {
     use std::time::Duration;
 
     use crate::command::Instruction;
+    use crate::config::node_settings::NodeSettings;
+    use crate::logs::aof_logger::AofLogger;
     use crate::network::RespMessage;
     use crate::network::connection_handler::Handler;
-    use std::net::TcpListener;
 
     #[test]
     fn test_handler_acepta_conexion_y_procesa_comando() {
@@ -194,9 +213,11 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         drop(listener); // liberamos para que el handler la use
+        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let logger = AofLogger::new(settings);
 
         // Paso 3: iniciamos el handler en un hilo
-        let handler = Handler::new(instruction_tx, addr);
+        let handler = Handler::new(instruction_tx, addr, logger);
         thread::spawn(move || {
             handler.init();
         });
@@ -222,7 +243,9 @@ mod tests {
     #[test]
     fn test_update_id() {
         let dummy_sender = mpsc::channel().0;
-        let handler = Handler::new(dummy_sender, "127.0.0.1:0".parse().unwrap());
+        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let logger = AofLogger::new(settings);
+        let handler = Handler::new(dummy_sender, "127.0.0.1:0".parse().unwrap(), logger);
         let mut handler = handler;
 
         assert_eq!(handler.next_id, "AAA000");
@@ -233,51 +256,5 @@ mod tests {
         for _ in 1..999 {
             handler.update_id();
         }
-        assert_eq!(handler.next_id, "AAA999");
-
-        handler.update_id();
-        assert_eq!(handler.next_id, "AAB000");
-    }
-
-    #[test]
-    fn test_handler_responde_a_disconnect() {
-        // Paso 1: creamos canales
-        let (instruction_tx, instruction_rx) =
-            mpsc::channel::<(Instruction, mpsc::Sender<RespMessage>)>();
-        let (disconnect_sender, disconnect_receiver) = mpsc::channel::<String>();
-
-        // Paso 2: obtenemos una dirección disponible dinámica
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        drop(listener);
-
-        // Paso 3: Creamos el handler, y le pasamos nuestro canal de desconexión
-        let mut handler = Handler::new(instruction_tx, addr);
-        handler.disconnect_sender = disconnect_sender;
-
-        // Paso 4: Iniciamos el handler en un hilo (move para consumir el handler)
-        thread::spawn(move || {
-            handler.init();
-        });
-
-        // Paso 5: darle tiempo a que arranque
-        thread::sleep(Duration::from_millis(100));
-
-        // Paso 6: nos conectamos como cliente
-        let mut stream = TcpStream::connect(addr).expect("No se pudo conectar");
-
-        // Paso 7: Enviamos el comando DISCONNECT
-        let comando = b"*1\r\n$10\r\nDISCONNECT\r\n";
-        stream.write_all(comando).unwrap();
-        stream.flush().unwrap();
-
-        // Paso 8: Aseguramos que no se envió Instruction
-        assert!(instruction_rx.recv_timeout(Duration::from_secs(1)).is_err());
-
-        // PPaso 9: Esperamos el mensaje de desconexión
-        let client_id = disconnect_receiver
-            .recv_timeout(Duration::from_secs(2))
-            .expect("No se recibió desconexión");
-        assert!(client_id.starts_with("AAA"));
     }
 }

@@ -1,18 +1,19 @@
 use crate::command::Instruction;
 use crate::network::resp_parser::parse_resp_line;
 
+use super::resp_message::RespMessage;
+use crate::logs::aof_logger::AofLogger;
 use std::io::BufReader;
 use std::net::TcpStream;
-use std::sync::mpsc;
 use std::sync::mpsc::Sender;
-
-use super::resp_message::RespMessage;
+use std::sync::{Arc, mpsc};
 
 pub struct ClientInput {
     client_id: String,
-    conection: TcpStream,
+    connection: TcpStream,
     instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
-    output_sender: mpsc::Sender<RespMessage>,
+    output_sender: Sender<RespMessage>,
+    logger: Arc<AofLogger>,
 }
 
 impl ClientInput {
@@ -21,23 +22,27 @@ impl ClientInput {
         instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
         conection: TcpStream,
         output_sender: mpsc::Sender<RespMessage>,
+        logger: Arc<AofLogger>,
     ) -> Self {
         Self {
             client_id,
             instruction_sender,
-            conection,
+            connection: conection,
             output_sender,
+            logger,
         }
     }
 
     pub fn run(&mut self) {
-        let mut reader = BufReader::new(&self.conection);
+        let mut reader = BufReader::new(&self.connection);
 
         loop {
             // Llama a resp_parser para parsear el mensaje -> devuelve RespMessage
             let parsed = match parse_resp_line(&mut reader) {
                 Some(msg) => msg,
                 None => {
+                    self.logger
+                        .log_notice(format!("Client {} disconnected", self.client_id));
                     eprintln!("Error al parsear el mensaje RESP o conexión cerrada.");
                     break;
                 }
@@ -45,7 +50,13 @@ impl ClientInput {
 
             // Llama a try_from para convertir RespMessage en instruccioón -> devuelve Instruction
             let instruction = match Instruction::try_from(parsed) {
-                Ok(inst) => inst,
+                Ok(inst) => {
+                    self.logger.log_debug(format!(
+                        "Client {} issued {} with {:?}",
+                        self.client_id, inst.instruction_type, inst.arguments
+                    ));
+                    inst
+                }
                 Err(e) => {
                     eprintln!("Error al convertir RespMessage a Instruction: {}", e);
                     let error_response = RespMessage::Error(format!("Error: {}", e));
@@ -77,6 +88,7 @@ impl ClientInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::node_settings::NodeSettings;
     use crate::network::resp_message::RespMessage;
     use std::io::Write;
     use std::net::{TcpListener, TcpStream};
@@ -102,10 +114,18 @@ mod tests {
         let ping_command = b"*1\r\n$4\r\nPING\r\n";
         client.write_all(ping_command).unwrap();
         client.flush().unwrap();
-
+        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let logger = AofLogger::new(settings);
+        // TODO: Revisar client ID
         // Hilo que corre el ClientInput
         thread::spawn(move || {
-            let mut client_input = ClientInput::new(instruction_tx, server_socket, output_tx);
+            let mut client_input = ClientInput::new(
+                "AA000".to_string(),
+                instruction_tx,
+                server_socket,
+                output_tx,
+                logger,
+            );
             client_input.run();
         });
 
@@ -137,10 +157,17 @@ mod tests {
         let disconnect_command = b"*1\r\n$10\r\nDISCONNECT\r\n";
         client.write_all(disconnect_command).unwrap();
         client.flush().unwrap();
-
-        // Ejecutar ClientInput
+        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let logger = AofLogger::new(settings);
+        // Ejecutar ClientInput TODO: Revisar client ID
         thread::spawn(move || {
-            let mut client_input = ClientInput::new(instruction_tx, server_socket, output_tx);
+            let mut client_input = ClientInput::new(
+                "AA000".to_string(),
+                instruction_tx,
+                server_socket,
+                output_tx,
+                logger,
+            );
             client_input.run();
         });
 
