@@ -207,7 +207,7 @@ mod tests {
     fn test_handler_acepta_conexion_y_procesa_comando() {
         // Paso 1: creamos canal para recibir el Instruction desde ClientInput
         let (instruction_tx, instruction_rx) =
-            mpsc::channel::<(Instruction, mpsc::Sender<RespMessage>)>();
+            mpsc::channel::<(String, Instruction, mpsc::Sender<RespMessage>)>();
 
         // Paso 2: obtenemos una dirección disponible dinámica
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -232,7 +232,7 @@ mod tests {
         stream.flush().unwrap();
 
         // Paso 6: verificamos que el Instruction llegue
-        let (received_instruction, _response_sender) = instruction_rx
+        let (_, received_instruction, _response_sender) = instruction_rx
             .recv_timeout(Duration::from_secs(2))
             .expect("No se recibió Instruction");
 

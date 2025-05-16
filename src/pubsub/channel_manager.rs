@@ -1,17 +1,16 @@
+use crate::command::types::Command;
 use crate::network::resp_message::RespMessage;
 use std::collections::HashMap;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
-use crate::command::types::Command;
 
 // Si se hace SUSCRIBE de un canal que no exite, se crea
 // Un cliente puede hacer PUBLISH aunque no se encuentre suscripto a un canal
 // Si un canal se queda sus suscriptores, se elimina.
 
-
 pub struct ChannelManager {
     receiver: Receiver<(String, Command, Sender<String>, Sender<RespMessage>)>, // (client_id, Command, response_sender, client_sender)
-    channels: HashMap<String, HashMap<String, Sender<RespMessage>>> // channel_id -> { client_id -> sender al cliente }
+    channels: HashMap<String, HashMap<String, Sender<RespMessage>>>, // channel_id -> { client_id -> sender al cliente }
 }
 
 impl ChannelManager {
@@ -51,7 +50,8 @@ impl ChannelManager {
                             }
                             let _ = response_sender.send("".to_string());
                         } else {
-                            let _ = response_sender.send("No estabas suscripto a ese canal.".to_string());
+                            let _ = response_sender
+                                .send("No estabas suscripto a ese canal.".to_string());
                         }
                     } else {
                         let _ = response_sender.send("El canal no existe".to_string());
@@ -70,7 +70,8 @@ impl ChannelManager {
                 }
 
                 _ => {
-                    let _ = response_sender.send("Comando no soportado en ChannelManager".to_string());
+                    let _ =
+                        response_sender.send("Comando no soportado en ChannelManager".to_string());
                 }
             }
         }

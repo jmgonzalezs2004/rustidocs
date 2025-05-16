@@ -1,6 +1,6 @@
-//use std::collections::HashSet;
+use std::collections::HashSet;
 
-/*fn format_resp_message(command: &str) -> String {
+pub fn format_resp_message(command: &str) -> String {
     let parts: Vec<&str> = command.split_whitespace().collect();
     let mut resp = format!("*{}\r\n", parts.len());
     for part in parts {
@@ -11,11 +11,7 @@
     resp
 }
 
-pub fn format_set(resp: &str) -> Result<HashSet<String>, String> {
-    if !resp.starts_with("*") {
-        return Err("Formato inválido".to_string());
-    }
-
+pub fn parse_set(resp: &str) -> HashSet<String> {
     let lineas: Vec<&str> = resp.split("\r\n").collect();
     let mut set = HashSet::new();
 
@@ -25,22 +21,40 @@ pub fn format_set(resp: &str) -> Result<HashSet<String>, String> {
         }
         set.insert(lineas[i].to_string());
     }
-    Ok(set)
+    set
+}
+
+fn display_set(set: HashSet<String>) -> String {
+    let aux = set.iter().cloned().collect();
+    display_list(aux)
 }
 
 pub fn parse_list(resp: &str) -> Vec<String> {
     let parts: Vec<&str> = resp.split_whitespace().collect();
     let mut list = Vec::new();
     for part in parts {
-        if part.starts_with("$") {
-            let value = part[1..].to_string();
+        if !part.starts_with("$") {
+            let value = part.to_string();
             list.push(value);
         }
     }
     list
 }
 
-//Quiero la palabra que esta asociada a la clave
+fn display_list(list: Vec<String>) -> String {
+    let floor = 1;
+    let start = 1;
+    let roof = list.len();
+    let mut i = floor;
+    let mut buffer = Vec::new();
+    for value in &list[floor..roof] {
+        buffer.push(format!("{}) \"{}\"", i + 1 - start, value));
+        i += 1;
+    }
+    buffer.join("\n")
+}
+
+//Quiero la palabra que está asociada a la clave
 pub fn parse_string(resp: &str) -> String {
     let parts: Vec<&str> = resp.split("\r\n").collect();
     for (i, part) in parts.iter().enumerate() {
@@ -53,15 +67,31 @@ pub fn parse_string(resp: &str) -> String {
 
 pub fn parse_int(key: &str) -> i64 {
     let content = key.trim_end_matches("\r\n");
-    content.split(":")
+    content
+        .split(":")
         .nth(1)
         .and_then(|s| s.parse::<i64>().ok())
         .unwrap_or(0)
 }
 
+fn display_int(n: i64) -> String {
+    n.to_string()
+}
+
 pub fn parse_null(resp: &str) -> Option<String> {
     if resp.starts_with("_") {
-        return Some("None".to_string());
+        return Some("(nil)".to_string());
     }
     Some(resp.to_string())
-}*/
+}
+
+pub fn parse_client_res(res: String) -> String {
+    match res.chars().nth(0).unwrap() {
+        '+' => parse_string(res.as_str()),
+        ':' => display_int(parse_int(res.as_str())),
+        '*' => display_list(parse_list(res.as_str())),
+        '~' => display_set(parse_set(res.as_str())),
+        '_' => parse_null(res.as_str()).unwrap(),
+        _ => "Error".to_string(),
+    }
+}

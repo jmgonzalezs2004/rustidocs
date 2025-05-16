@@ -216,7 +216,10 @@ impl Instruction {
                 if self.arguments.len() != 2 {
                     return Err("Wrong number of arguments for PUBLISH".to_string());
                 }
-                Ok(Command::Publish(self.arguments[0].clone(), network::resp_message::RespMessage::SimpleString(self.arguments[1].clone())))
+                Ok(Command::Publish(
+                    self.arguments[0].clone(),
+                    network::resp_message::RespMessage::SimpleString(self.arguments[1].clone()),
+                ))
             }
             _ => Err(format!("Unknown command: {}", self.instruction_type)),
         }

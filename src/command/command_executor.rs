@@ -2,18 +2,21 @@
 //! y los comandos en sí.
 
 // IMPORTS
-use crate::command::Instruction;
-use crate::command::ResponseType;
-use crate::command::commands::*;
-use crate::command::types::Command;
-use crate::config::node_settings::NodeSettings;
-use crate::logs::aof_logger::AofLogger;
-use crate::network::resp_message::RespMessage;
-use crate::storage::data_store::DataStore;
-use crate::storage::snapshot_manager::create_dump;
-use std::sync::mpsc::Receiver;
-use std::sync::mpsc::Sender;
-use std::sync::{Arc, RwLock};
+use crate::{
+    command::{
+        Instruction, ResponseType,
+        commands::*,
+        types::{Command, PubSubContext},
+    },
+    config::node_settings::NodeSettings,
+    logs::aof_logger::AofLogger,
+    network::resp_message::RespMessage,
+    storage::{data_store::DataStore, snapshot_manager::create_dump},
+};
+use std::sync::{
+    Arc, RwLock,
+    mpsc::{Receiver, Sender},
+};
 
 // CÓDIGO
 /// Estructura ejecutora de comandos, responsabilidades:
@@ -49,7 +52,8 @@ impl CommandExecutor {
     pub fn run(&mut self) {
         while let Ok((client_id, instruction, response_sender)) = self.instruction_receiver.recv() {
             let pubsub_sender = self.pubsub_sender.clone();
-            let response = self.execute_instruction(client_id, instruction, &pubsub_sender, &response_sender);
+            let response =
+                self.execute_instruction(client_id, instruction, &pubsub_sender, &response_sender);
             let _ = response_sender.send(response);
         }
     }
@@ -71,7 +75,7 @@ impl CommandExecutor {
         command: Command,
         client_id: String,
         pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
-        response_sender: &Sender<RespMessage>
+        response_sender: &Sender<RespMessage>,
     ) -> Result<RespMessage, String> {
         let guard = self.ds_guard.read().map_err(|e| {
             Self::format_reading_error(
@@ -85,9 +89,11 @@ impl CommandExecutor {
                 &guard,
                 Some(self.settings.clone()),
                 Some(self.logger.clone()),
-                client_id,
-                pubsub_sender,
-                response_sender
+                Some(PubSubContext::new(
+                    client_id,
+                    pubsub_sender,
+                    response_sender,
+                )),
             )
             .map_err(|e| {
                 Self::format_op_error(&instruction.instruction_type, &instruction.arguments, e)
@@ -116,7 +122,13 @@ impl CommandExecutor {
         Ok(RespMessage::from_response(response))
     }
 
-    fn try_execute(&mut self, client_id: String, instruction: Instruction, pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>, response_sender: &Sender<RespMessage>) -> Result<RespMessage, String> {
+    fn try_execute(
+        &mut self,
+        client_id: String,
+        instruction: Instruction,
+        pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+        response_sender: &Sender<RespMessage>,
+    ) -> Result<RespMessage, String> {
         let command = instruction.to_command().map_err(|e| {
             Self::format_op_error(&instruction.instruction_type, &instruction.arguments, e)
         })?;
@@ -124,21 +136,39 @@ impl CommandExecutor {
         if command.writes_on_db() {
             return self.execute_write_command(instruction, command);
         }
-        self.execute_read_command(instruction, command, client_id, pubsub_sender, &response_sender)
+        self.execute_read_command(
+            instruction,
+            command,
+            client_id,
+            pubsub_sender,
+            &response_sender,
+        )
     }
 
-    pub fn execute_instruction(&mut self, client_id: String, instruction: Instruction, pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>, response_sender: &Sender<RespMessage>) -> RespMessage {
-        if self.counter % self.settings.get_snapshot_k_changes() == 0 {
-            let guard = self.ds_guard.read().unwrap();
-            let dst = &self.settings.get_snapshot_dst();
-            if let Err(e) = create_dump(&guard, dst) {
-                self.logger.log_error(format!("{}", e.to_string()));
+    pub fn execute_instruction(
+        &mut self,
+        client_id: String,
+        instruction: Instruction,
+        pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+        response_sender: &Sender<RespMessage>,
+    ) -> RespMessage {
+        if self.counter > 0 && self.counter % self.settings.get_snapshot_k_changes() == 0 {
+            let guard = self.ds_guard.read();
+            if let Ok(guard) = guard {
+                let dst = &self.settings.get_snapshot_dst();
+                if let Err(e) = create_dump(&guard, dst) {
+                    self.logger.log_error(format!("{}", e.to_string()));
+                }
+            } else {
+                self.logger
+                    .log_error("Lock error when trying to auto-save db".to_string());
             }
         }
-        self.try_execute(client_id, instruction, pubsub_sender, response_sender).unwrap_or_else(|e| {
-            self.logger.log_debug(format!("{}", e.to_string()));
-            RespMessage::Error(e)
-        })
+        self.try_execute(client_id, instruction, pubsub_sender, response_sender)
+            .unwrap_or_else(|e| {
+                self.logger.log_debug(format!("{}", e.to_string()));
+                RespMessage::Error(e)
+            })
     }
 }
 
@@ -190,9 +220,7 @@ impl Command {
         store: &DataStore,
         settings: Option<Arc<NodeSettings>>,
         logger: Option<Arc<AofLogger>>,
-        client_id: String,
-        pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
-        response_sender: &Sender<RespMessage>
+        pub_sub_context: Option<PubSubContext>,
     ) -> Result<ResponseType, String> {
         match self {
             // STRING COMMANDS
@@ -214,20 +242,39 @@ impl Command {
 
             // PERSISTENCE COMMANDS
             Command::BgSave => {
-                let settings = unwrap_or_fail(settings, "settings")?;
-                let logger = unwrap_or_fail(logger, "logger")?;
+                let settings = unwrap_or_fail_arc(settings, "settings")?;
+                let logger = unwrap_or_fail_arc(logger, "logger")?;
                 backup_ds(store, logger, settings, true)
             }
             Command::Save => {
-                let settings = unwrap_or_fail(settings, "settings")?;
-                let logger = unwrap_or_fail(logger, "logger")?;
+                let settings = unwrap_or_fail_arc(settings, "settings")?;
+                let logger = unwrap_or_fail_arc(logger, "logger")?;
                 backup_ds(store, logger, settings, false)
             }
 
             // PUBSUB COMMANDS
-            Command::Subscribe(channel_id) => subscribe(client_id, channel_id.clone(), pubsub_sender, &response_sender),
-            Command::Unsubscribe(channel_id) => unsubscribe(client_id, channel_id.clone(), pubsub_sender),
-            Command::Publish(channel_id, message) => publish(client_id, channel_id.to_string(), pubsub_sender, message),
+            Command::Subscribe(channel_id) => {
+                let context = pub_sub_context.unwrap();
+                subscribe(
+                    context.get_cid(),
+                    channel_id.clone(),
+                    context.get_sender(),
+                    &context.get_res_sender(),
+                )
+            }
+            Command::Unsubscribe(channel_id) => {
+                let context = pub_sub_context.unwrap();
+                unsubscribe(context.get_cid(), channel_id.clone(), context.get_sender())
+            }
+            Command::Publish(channel_id, message) => {
+                let context = pub_sub_context.unwrap();
+                publish(
+                    context.get_cid(),
+                    channel_id.to_string(),
+                    context.get_sender(),
+                    message,
+                )
+            }
             _ => Err("Error non only-read command".to_string()),
         }
     }
@@ -250,6 +297,6 @@ impl Command {
     }
 }
 
-fn unwrap_or_fail<T>(opt: Option<Arc<T>>, name: &str) -> Result<Arc<T>, String> {
+fn unwrap_or_fail_arc<T>(opt: Option<Arc<T>>, name: &str) -> Result<Arc<T>, String> {
     opt.ok_or_else(|| format!("Missing required dependency: {}", name))
 }

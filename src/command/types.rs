@@ -3,9 +3,10 @@
 
 // IMPORTS
 use crate::logs::aof_logger::AofLogger;
+use crate::network::RespMessage;
 use std::collections::HashSet;
 use std::sync::Arc;
-use crate::network::RespMessage;
+use std::sync::mpsc::Sender;
 
 // TIPOS
 
@@ -59,9 +60,9 @@ pub enum Command {
     Save,
 
     // PUBSUB COMMANDS
-    Subscribe(String),             // Subscribe a un canal
-    Unsubscribe(String),           // Unsubscribe a un canal
-    Publish(String, RespMessage),  // Publica un mensaje en un canal
+    Subscribe(String),            // Subscribe a un canal
+    Unsubscribe(String),          // Unsubscribe a un canal
+    Publish(String, RespMessage), // Publica un mensaje en un canal
 }
 
 pub struct Context {
@@ -88,5 +89,39 @@ impl Context {
 
     pub fn log_debug(&self, msg: String) {
         self.logger.log_debug(msg);
+    }
+}
+
+pub struct PubSubContext<'a> {
+    client_id: String,
+    sender: &'a Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+    res_sender: &'a Sender<RespMessage>,
+}
+
+impl<'a> PubSubContext<'a> {
+    pub(crate) fn new(
+        client_id: String,
+        sender: &'a Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+        res_sender: &'a Sender<RespMessage>,
+    ) -> Self {
+        Self {
+            client_id,
+            sender,
+            res_sender,
+        }
+    }
+
+    pub(crate) fn get_cid(&self) -> String {
+        self.client_id.clone()
+    }
+
+    pub(crate) fn get_sender(
+        &self,
+    ) -> &'a Sender<(String, Command, Sender<String>, Sender<RespMessage>)> {
+        self.sender
+    }
+
+    pub(crate) fn get_res_sender(&self) -> &'a Sender<RespMessage> {
+        self.res_sender
     }
 }

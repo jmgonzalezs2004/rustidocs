@@ -1,15 +1,15 @@
 use rustidocs::{
+    command::types::Command,
     command::{Instruction, command_executor::CommandExecutor},
     config::node_settings::NodeSettings,
     logs::aof_logger::AofLogger,
     network::{RespMessage, connection_handler::Handler},
-    storage::{DataStore, DiskLoader, SnapshotManager},
-    command::types::Command,
     pubsub::channel_manager::ChannelManager,
+    storage::{DataStore, DiskLoader, SnapshotManager},
 };
 use std::{
     io::{self, Error, Write},
-    sync::{Arc, RwLock, mpsc, mpsc::Sender, mpsc::Receiver},
+    sync::{Arc, RwLock, mpsc, mpsc::Receiver, mpsc::Sender},
     {env, thread},
 };
 
@@ -102,7 +102,7 @@ fn start_cmd_executor(
         let mut channel_manager = ChannelManager::new(pubsub_receiver);
         channel_manager.run();
     });
-    
+
     instruction_sender
 }
 

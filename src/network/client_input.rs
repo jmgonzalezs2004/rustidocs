@@ -77,7 +77,11 @@ impl ClientInput {
             }
 
             // Enviar la instruccion y el canal de respeusta al command executor
-            if let Err(e) = self.instruction_sender.send((self.client_id.clone(), instruction, self.output_sender.clone())) {
+            if let Err(e) = self.instruction_sender.send((
+                self.client_id.clone(),
+                instruction,
+                self.output_sender.clone(),
+            )) {
                 eprintln!("Error al enviar la instrucción al ejecutor: {}", e);
                 break;
             }
@@ -130,7 +134,7 @@ mod tests {
         });
 
         // Ejecutar el mock del command_executor
-        let (instr, responder) = instruction_rx.recv().unwrap();
+        let (_, instr, responder) = instruction_rx.recv().unwrap();
         assert_eq!(instr.instruction_type, "PING");
 
         responder
