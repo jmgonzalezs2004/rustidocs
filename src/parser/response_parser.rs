@@ -14,7 +14,6 @@ pub fn format_resp_message(command: &str) -> String {
 pub fn parse_set(resp: &str) -> HashSet<String> {
     let lineas: Vec<&str> = resp.split("\r\n").collect();
     let mut set = HashSet::new();
-
     for i in 2..lineas.len() {
         if i % 2 != 0 {
             continue;
@@ -54,14 +53,23 @@ fn display_list(list: Vec<String>) -> String {
     buffer.join("\n")
 }
 
-//Quiero la palabra que está asociada a la clave
 pub fn parse_string(resp: &str) -> String {
+    if resp.starts_with('+') {
+        // Maneja SimpleString como +OK\r\n
+        return resp
+            .trim_start_matches('+')
+            .trim_end_matches("\r\n")
+            .to_string();
+    }
+
+    // Maneja BulkString como $2\r\nOK\r\n
     let parts: Vec<&str> = resp.split("\r\n").collect();
     for (i, part) in parts.iter().enumerate() {
-        if part.starts_with("$") && i + 1 < parts.len() {
+        if part.starts_with('$') && i + 1 < parts.len() {
             return parts[i + 1].to_string();
         }
     }
+
     String::new()
 }
 
@@ -86,12 +94,12 @@ pub fn parse_null(resp: &str) -> Option<String> {
 }
 
 pub fn parse_client_res(res: String) -> String {
-    match res.chars().nth(0).unwrap() {
-        '+' => parse_string(res.as_str()),
-        ':' => display_int(parse_int(res.as_str())),
-        '*' => display_list(parse_list(res.as_str())),
-        '~' => display_set(parse_set(res.as_str())),
-        '_' => parse_null(res.as_str()).unwrap(),
-        _ => "Error".to_string(),
+    match res.chars().next().unwrap_or_default() {
+        '+' => parse_string(&res),
+        ':' => display_int(parse_int(&res)),
+        '*' => display_list(parse_list(&res)),
+        '~' => display_set(parse_set(&res)),
+        '_' => parse_null(&res).unwrap_or_else(|| "(nil)".to_string()),
+        _ => res, // default: devolver la respuesta sin parsear
     }
 }
