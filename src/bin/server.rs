@@ -8,25 +8,37 @@ use rustidocs::{
     storage::{DataStore, DiskLoader, SnapshotManager},
 };
 use std::{
+    env,
     io::{self, Error, Write},
-    sync::{Arc, RwLock, mpsc, mpsc::Receiver, mpsc::Sender},
-    {env, thread},
+    sync::{
+        Arc, RwLock,
+        mpsc::{self, Receiver, Sender},
+    },
+    thread::{self, JoinHandle},
 };
 
+struct ServerHandler {
+    //creo los handler que despues voy a usar para cerrar los hilos(guardo esa conexion, el handler)
+    instruction_handler: thread::JoinHandle<()>,
+    pubsub_handler: thread::JoinHandle<()>,
+}
 fn main() -> Result<(), Error> {
     let args: Vec<String> = env::args().collect();
     start_server(args)
 }
 
 fn start_server(args: Vec<String>) -> Result<(), Error> {
-    // TODO: Si las settings van a quedar estáticas hasta el reinicio del sv -> Sacar Arc de las settings.
     let (settings, logger) = parse_config(args)?;
     let ds = load_ds(settings.clone(), logger.clone())?;
 
     start_ds_snapshot_manager(ds.clone(), settings.clone(), logger.clone());
-    start_server_cli(settings.clone(), logger.clone()); // TODO: debe cerrar todos los demás hilos. y client handler lo bloquea...
-    let instruction_sender = start_cmd_executor(ds.clone(), settings.clone(), logger.clone());
+
+    let (instruction_sender, handles) =
+        start_cmd_executor(ds.clone(), settings.clone(), logger.clone());
+
     start_client_handler(settings.clone(), logger.clone(), instruction_sender);
+    start_server_cli(settings.clone(), logger.clone(), handles); //recive los handlers
+
     Ok(())
 }
 
@@ -72,38 +84,42 @@ fn start_cmd_executor(
     ds: Arc<RwLock<DataStore>>,
     settings: Arc<NodeSettings>,
     logger: Arc<AofLogger>,
-) -> Sender<(String, Instruction, Sender<RespMessage>)> {
+) -> (
+    Sender<(String, Instruction, Sender<RespMessage>)>,
+    ServerHandler,
+) {
     let (instruction_sender, instruction_receiver) =
         mpsc::channel::<(String, Instruction, Sender<RespMessage>)>();
 
-    let (pubsub_sender, pubsub_receiver): (
-        Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
-        Receiver<(String, Command, Sender<String>, Sender<RespMessage>)>,
-    ) = mpsc::channel();
+    let (pubsub_sender, pubsub_receiver) = mpsc::channel();
 
     let instruction_logger = logger.clone();
     let instruction_ds = ds.clone();
     let instruction_settings = settings.clone();
-    let _ = thread::Builder::new()
-        .name("Command executor".to_string())
-        .spawn(move || {
-            let mut executor = CommandExecutor::new(
-                instruction_ds,
-                instruction_receiver,
-                instruction_settings,
-                instruction_logger,
-                pubsub_sender,
-            );
-            executor.run();
-        });
 
-    // Inicializar y ejecutar el channel_manager en un hilo separado
-    thread::spawn(move || {
+    let instruction_handler = thread::spawn(move || {
+        let mut executor = CommandExecutor::new(
+            instruction_ds,
+            instruction_receiver,
+            instruction_settings,
+            instruction_logger,
+            pubsub_sender,
+        );
+        executor.run();
+    });
+
+    let pubsub_handler = thread::spawn(move || {
         let mut channel_manager = ChannelManager::new(pubsub_receiver);
         channel_manager.run();
     });
 
-    instruction_sender
+    (
+        instruction_sender,
+        ServerHandler {
+            instruction_handler,
+            pubsub_handler,
+        },
+    )
 }
 
 fn start_client_handler(
@@ -116,23 +132,31 @@ fn start_client_handler(
     handler.init();
 }
 
-fn start_server_cli(settings: Arc<NodeSettings>, logger: Arc<AofLogger>) {
+fn start_server_cli(settings: Arc<NodeSettings>, logger: Arc<AofLogger>, handles: ServerHandler) {
     println!("server-cli alpha");
-    let _ = thread::Builder::new()
-        .name("server-cli".to_string())
-        .spawn(move || {
-            loop {
-                print!("> ");
-                io::stdout().flush().unwrap();
-                let mut input = String::new();
-                if io::stdin().read_line(&mut input).is_ok() {
-                    match process_cli_input(input, &settings, &logger) {
-                        Ok(_) => {}
-                        Err(_) => break,
+
+    thread::spawn(move || {
+        loop {
+            print!("> ");
+            io::stdout().flush().unwrap();
+            let mut input = String::new();
+            if io::stdin().read_line(&mut input).is_ok() {
+                match process_cli_input(input, &settings, &logger) {
+                    Ok(_) => {}
+                    Err(_) => {
+                        logger.shutdown();
+                        println!("Shutting down... waiting for threads");
+
+                        let _ = handles.instruction_handler.join();
+                        let _ = handles.pubsub_handler.join();
+
+                        println!("All threads joined. Bye!");
+                        break;
                     }
                 }
             }
-        });
+        }
+    });
 }
 
 fn process_cli_input(
