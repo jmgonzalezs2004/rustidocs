@@ -1,5 +1,4 @@
 use rustidocs::{
-    command::types::Command,
     command::{Instruction, command_executor::CommandExecutor},
     config::node_settings::NodeSettings,
     logs::aof_logger::AofLogger,
@@ -12,16 +11,18 @@ use std::{
     io::{self, Error, Write},
     sync::{
         Arc, RwLock,
-        mpsc::{self, Receiver, Sender},
+        mpsc::{self, Sender},
     },
-    thread::{self, JoinHandle},
+    thread::{self},
 };
 
 struct ServerHandler {
     //creo los handler que despues voy a usar para cerrar los hilos(guardo esa conexion, el handler)
     instruction_handler: thread::JoinHandle<()>,
+    instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
     pubsub_handler: thread::JoinHandle<()>,
 }
+
 fn main() -> Result<(), Error> {
     let args: Vec<String> = env::args().collect();
     start_server(args)
@@ -36,8 +37,16 @@ fn start_server(args: Vec<String>) -> Result<(), Error> {
     let (instruction_sender, handles) =
         start_cmd_executor(ds.clone(), settings.clone(), logger.clone());
 
-    start_client_handler(settings.clone(), logger.clone(), instruction_sender);
-    start_server_cli(settings.clone(), logger.clone(), handles); //recive los handlers
+    // Lanzar el handler de clientes en un hilo
+    let client_settings = settings.clone();
+    let client_logger = logger.clone();
+    let client_instruction_sender = instruction_sender.clone();
+    thread::spawn(move || {
+        start_client_handler(client_settings, client_logger, client_instruction_sender);
+    });
+
+    // Lanzar el CLI en otro hilo
+    start_server_cli(settings.clone(), logger.clone(), handles);
 
     Ok(())
 }
@@ -114,9 +123,10 @@ fn start_cmd_executor(
     });
 
     (
-        instruction_sender,
+        instruction_sender.clone(),
         ServerHandler {
             instruction_handler,
+            instruction_sender: instruction_sender,
             pubsub_handler,
         },
     )
@@ -132,47 +142,35 @@ fn start_client_handler(
     handler.init();
 }
 
-fn start_server_cli(settings: Arc<NodeSettings>, logger: Arc<AofLogger>, handles: ServerHandler) {
+fn start_server_cli(_: Arc<NodeSettings>, logger: Arc<AofLogger>, handles: ServerHandler) {
     println!("server-cli alpha");
 
-    thread::spawn(move || {
-        loop {
-            print!("> ");
-            io::stdout().flush().unwrap();
-            let mut input = String::new();
-            if io::stdin().read_line(&mut input).is_ok() {
-                match process_cli_input(input, &settings, &logger) {
-                    Ok(_) => {}
-                    Err(_) => {
-                        logger.shutdown();
-                        println!("Shutting down... waiting for threads");
-
-                        let _ = handles.instruction_handler.join();
-                        let _ = handles.pubsub_handler.join();
-
-                        println!("All threads joined. Bye!");
-                        break;
-                    }
-                }
+    loop {
+        print!("> ");
+        io::stdout().flush().unwrap();
+        let mut input = String::new();
+        if io::stdin().read_line(&mut input).is_ok() {
+            if input.trim() == "shutdown".to_string() {
+                println!("Shutting down... waiting for threads");
+                
+                // Genero comandos auxiliar que no se van a usar, solo para poder mandar msg.
+                let ins_aux = Instruction::try_from(RespMessage::Array(vec![
+                    RespMessage::SimpleString("GET".to_string()),
+                    RespMessage::SimpleString("none".to_string()),
+                ]))
+                .unwrap();
+                let (tx_aux, _) = mpsc::channel::<RespMessage>();
+                handles
+                    .instruction_sender
+                    .send(("".to_string(), ins_aux, tx_aux))
+                    .expect("TODO: panic message");
+                let _ = handles.instruction_handler.join();
+                println!("intento pubsub");
+                let _ = handles.pubsub_handler.join();
+                logger.shutdown();
+                println!("All threads joined. Bye!");
+                break;
             }
-        }
-    });
-}
-
-fn process_cli_input(
-    input: String,
-    _: &Arc<NodeSettings>,
-    logger: &Arc<AofLogger>,
-) -> Result<(), ()> {
-    let input = input.trim();
-    match input {
-        "shutdown" => {
-            logger.shutdown();
-            Err(())
-        }
-        _ => {
-            println!("Command {} not recognized", input);
-            Ok(())
         }
     }
 }

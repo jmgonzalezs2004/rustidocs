@@ -51,6 +51,10 @@ impl CommandExecutor {
 
     pub fn run(&mut self) {
         while let Ok((client_id, instruction, response_sender)) = self.instruction_receiver.recv() {
+            if client_id.is_empty() {
+                self.logger.log_debug("Closing executor thread".to_string());
+                break;
+            }
             let pubsub_sender = self.pubsub_sender.clone();
             let response =
                 self.execute_instruction(client_id, instruction, &pubsub_sender, &response_sender);
