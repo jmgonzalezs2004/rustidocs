@@ -152,7 +152,7 @@ fn start_server_cli(_: Arc<NodeSettings>, logger: Arc<AofLogger>, handles: Serve
         if io::stdin().read_line(&mut input).is_ok() {
             if input.trim() == "shutdown".to_string() {
                 println!("Shutting down... waiting for threads");
-                
+
                 // Genero comandos auxiliar que no se van a usar, solo para poder mandar msg.
                 let ins_aux = Instruction::try_from(RespMessage::Array(vec![
                     RespMessage::SimpleString("GET".to_string()),
