@@ -1,0 +1,15 @@
+1887:M 19 May 2025 16:50:38.236 * AOF Logger started
+1887:M 19 May 2025 16:50:38.236 * Server listening on 127.0.0.1:12345
+12297:M 19 May 2025 20:05:27.093 * AOF Logger started
+12297:M 19 May 2025 20:05:27.094 * Server listening on 127.0.0.1:12345
+12297:M 19 May 2025 20:48:32.953 * DB saved on disk
+12297:M 19 May 2025 21:02:57.143 * Client AAA001 disconnected
+12297:M 19 May 2025 21:02:57.143 * Client AAA000 disconnected
+12297:M 19 May 2025 21:02:58.319 * Client AAA003 disconnected
+12297:M 19 May 2025 21:02:58.319 * Client AAA002 disconnected
+17437:M 19 May 2025 21:04:14.301 * AOF Logger started
+17437:M 19 May 2025 21:04:14.301 * Server listening on 127.0.0.1:12345
+17437:M 19 May 2025 21:19:14.310 * DB saved on disk
+17437:M 19 May 2025 21:28:05.527 * Client AAA001 disconnected
+17437:M 19 May 2025 21:28:07.390 * Client AAA002 disconnected
+17437:M 19 May 2025 21:28:07.436 * Client AAA003 disconnected

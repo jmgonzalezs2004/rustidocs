@@ -14,3 +14,5 @@ name = "server"  # Nombre del binario
 
 [[bin]]
 name = "interfaz"
+
+crc16 = "0.4"

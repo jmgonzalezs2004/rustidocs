@@ -1,63 +1,112 @@
-use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::fs::{File, OpenOptions};
+use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct NodeSettings {
-    // TODO: Add settings props
     ip: String,
     port: String,
-    role: String, // Por ahora todos son masters, "M".
+    role: String,
     clients_limit: i64,
-    //size_limit: i64,
     snapshot_interval: i64,
     snapshot_k_changes: i64,
     snapshot_file: String,
     snapshot_path: String,
     log_file: String,
     log_level: String,
+    node_id: String,
+    hash_slots: Vec<usize>,
 }
 
 impl NodeSettings {
-    pub fn new(path: &String) -> Result<Arc<Self>, std::io::Error> {
-        let config_file = File::open(path)?;
+    pub fn new(file_path: &str) -> Result<Arc<Self>, std::io::Error> {
+        let config_file = File::open(file_path)?;
         let reader = BufReader::new(config_file);
 
-        // Default settings
-        let mut ip = "127.0.0.1".to_string();
-        let mut port = "6379".to_string();
-        let role = "M".to_string();
-        let mut clients_limit = 5; // TODO: Cambiar después de probar
-        //let mut size_limit = 1024 * 1024 * 1024;
+        let mut ip = String::new();
+        let mut port = String::new();
+        let mut role = "M".to_string();
+        let mut clients_limit = 1000;
         let mut snapshot_interval = 900;
         let mut snapshot_k_changes = 15;
         let mut snapshot_file = "dump.rdb".to_string();
         let mut snapshot_path = "./".to_string();
         let mut log_file = "redis.log".to_string();
         let mut log_level = "notice".to_string();
+        let mut node_id: Option<String> = None;
+        let mut hash_slots: Vec<usize> = vec![];
+
+        let mut lines: Vec<String> = vec![];
 
         for line in reader.lines() {
             let line = line?;
-            if line.trim().is_empty() {
+            let trimmed = line.trim().to_string();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                lines.push(trimmed.clone());
                 continue;
             }
-            let setting = line.split_whitespace().collect::<Vec<&str>>();
-            match setting[0] {
-                "bind" => ip = setting[1].to_string(),
-                "port" => port = setting[1].to_string(),
-                "maxclients" => clients_limit = setting[1].parse::<i64>().unwrap(),
-                //"maxmemory" => size_limit = setting[1].parse::<i64>().unwrap(),
+
+            let parts: Vec<&str> = trimmed.split_whitespace().collect();
+            if parts.len() < 2 {
+                lines.push(trimmed.clone());
+                continue;
+            }
+
+            match parts[0] {
+                "bind" => ip = parts[1].to_string(),
+                "port" => port = parts[1].to_string(),
+                "role" => role = parts[1].to_string(),
+                "maxclients" => clients_limit = parts[1].parse().unwrap_or(clients_limit),
                 "save" => {
-                    snapshot_interval = setting[1].parse::<i64>().unwrap();
-                    snapshot_k_changes = setting[2].parse::<i64>().unwrap();
+                    if parts.len() >= 3 {
+                        snapshot_interval = parts[1].parse().unwrap_or(snapshot_interval);
+                        snapshot_k_changes = parts[2].parse().unwrap_or(snapshot_k_changes);
+                    }
                 }
-                "dbfilename" => snapshot_file = setting[1].to_string(),
-                "dir" => snapshot_path = setting[1].to_string(),
-                "logfile" => log_file = setting[1].to_string(),
-                "loglevel" => log_level = setting[1].to_string(),
-                _ => continue,
-            };
+                "dbfilename" => snapshot_file = parts[1].to_string(),
+                "dir" => snapshot_path = parts[1].to_string(),
+                "logfile" => log_file = parts[1].to_string(),
+                "loglevel" => log_level = parts[1].to_string(),
+                "node-id" => node_id = Some(parts[1].to_string()),
+                "hash-slots" => {
+                    let ranges: Vec<&str> = parts[1].split(',').collect();
+                    for range in ranges {
+                        if let Some((start, end)) = range.split_once('-') {
+                            let start: usize = start.trim().parse().unwrap_or(0);
+                            let end: usize = end.trim().parse().unwrap_or(0);
+                            for slot in start..=end {
+                                hash_slots.push(slot);
+                            }
+                        } else if let Ok(slot) = range.trim().parse() {
+                            hash_slots.push(slot);
+                        }
+                    }
+                }
+                _ => {}
+            }
+
+            lines.push(trimmed);
+        }
+
+        if node_id.is_none() {
+            let new_id = Uuid::new_v4().to_string();
+            lines.push(format!("node-id {}", new_id));
+            node_id = Some(new_id);
+
+            let mut file = OpenOptions::new()
+                .write(true)
+                .append(false)
+                .truncate(true)
+                .open(file_path)?;
+            for line in lines {
+                writeln!(file, "{}", line)?;
+            }
+        }
+
+        if ip.is_empty() || port.is_empty() {
+            panic!("Faltan 'bind' o 'port' en la configuración.");
         }
 
         Ok(Arc::new(Self {
@@ -65,13 +114,14 @@ impl NodeSettings {
             port,
             role,
             clients_limit,
-            //size_limit,
             snapshot_interval,
             snapshot_k_changes,
             snapshot_file,
             snapshot_path,
             log_file,
             log_level,
+            node_id: node_id.unwrap(),
+            hash_slots,
         }))
     }
 
@@ -116,6 +166,10 @@ impl NodeSettings {
 
     pub fn get_log_level(&self) -> String {
         self.log_level.clone()
+    }
+
+    pub fn get_hash_slots(&self) -> Vec<usize> {
+        self.hash_slots.clone()
     }
 }
 

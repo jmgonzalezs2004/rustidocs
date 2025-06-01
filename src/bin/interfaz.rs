@@ -1,3 +1,6 @@
+
+// TODO: Manjear el caso en que le respondan con -MOVED 12543 127.0.0.1:7003
+
 use eframe::egui::{self, Visuals};
 use rustidocs::parser::response_parser::{format_resp_message, parse_client_res};
 use std::io::{Read, Write};
