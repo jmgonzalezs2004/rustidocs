@@ -171,6 +171,22 @@ impl NodeSettings {
     pub fn get_hash_slots(&self) -> Vec<usize> {
         self.hash_slots.clone()
     }
+
+    pub fn owns_slot(&self, slot: usize) -> bool {
+        self.get_hash_slots().contains(&slot)
+    }
+
+    pub fn get_node_ip_for_slot(&self, slot: usize) -> Option<String> {
+        // Este método debería mirar alguna tabla interna de nodos conocidos
+        // Ejemplo básico -> si tuviesemos un HashMap<usize, String> donde el slot mapea a la IP
+        // self.get_known_nodes().get(&slot).cloned()
+    }
+
+    /*
+    pub fn get_known_nodes(&self) -> &HashMap<usize, String> {
+        &self.known_nodes
+    }
+    */
 }
 
 #[derive(Clone)]

@@ -55,7 +55,7 @@ impl ClusterNode {
         });
 
         // Handler
-        let connection_handler = Handler::new(instruction_sender.clone(), self.settings.get_addr(), self.logger.clone());
+        let connection_handler = Handler::new(instruction_sender.clone(), self.settings.clone(), self.logger.clone());
         thread::spawn(move || {
             connection_handler.init();
         });

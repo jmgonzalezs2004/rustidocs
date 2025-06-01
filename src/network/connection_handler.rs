@@ -16,21 +16,21 @@ pub struct Handler {
     instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
     disconnect_sender: Sender<String>,
     disconnect_receiver: Receiver<String>,
-    address: SocketAddr,
+    settings: Arc<NodeSettings>, 
     logger: Arc<AofLogger>,
 }
 
 impl Handler {
     pub fn new(
         instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
-        address: SocketAddr,
+        asettings: Arc<NodeSettings>,
         logger: Arc<AofLogger>,
     ) -> Self {
         let (disconnect_sender, disconnect_receiver) = mpsc::channel();
         Self {
             instruction_sender,
             connections: Vec::new(),
-            address,
+            settings,
             logger,
             next_id: "AAA000".to_string(),
             disconnect_receiver,
@@ -67,9 +67,9 @@ impl Handler {
 
     // Inicializa la conexión de un nuevo cliente al servidor.
     fn recieve_connection(&mut self) {
-        let listener = TcpListener::bind(self.address).unwrap();
+        let listener = TcpListener::bind(self.settings.get_addr()).unwrap();
         self.logger
-            .log_notice(format!("Server listening on {}", self.address));
+            .log_notice(format!("Server listening on {}", self.settings.get_addr()));
 
         loop {
             let (client_stream, socket_addr) = listener.accept().unwrap();

@@ -137,15 +137,29 @@ impl CommandExecutor {
             Self::format_op_error(&instruction.instruction_type, &instruction.arguments, e)
         })?;
 
+        if let Some(key) = get_key_for_command(&command) {
+            let slot = hash_slot(&key);
+
+            if !self.settings.owns_slot(slot) {
+                // El nodo no maneja este slot, se debe redirigir
+                if let Some(redirect_ip) = self.settings.get_node_ip_for_slot(slot) {
+                    return Ok(RespMessage::Error(format!("MOVED {} {}", slot, redirect_ip)));
+                } else {
+                    return Ok(RespMessage::Error(format!("Slot {} not handled and no known owner", slot)));
+                }
+            }
+        }
+
         if command.writes_on_db() {
             return self.execute_write_command(instruction, command);
         }
+
         self.execute_read_command(
             instruction,
             command,
             client_id,
             pubsub_sender,
-            &response_sender,
+            response_sender,
         )
     }
 
@@ -303,4 +317,46 @@ impl Command {
 
 fn unwrap_or_fail_arc<T>(opt: Option<Arc<T>>, name: &str) -> Result<Arc<T>, String> {
     opt.ok_or_else(|| format!("Missing required dependency: {}", name))
+}
+
+/// Extrae la clave principal del comando si aplica (para hash slot).
+fn get_key_for_command(cmd: &Command) -> Option<String> {
+    match cmd {
+        Command::Append(key, _)
+        | Command::Get(key)
+        | Command::Getdel(key)
+        | Command::Set(key, _)
+        | Command::Strlen(key)
+        | Command::Substr(key, _, _)
+        | Command::Getrange(key, _, _)
+        | Command::Del(keys)
+        | Command::Llen(key)
+        | Command::Lpop(key, _)
+        | Command::Rpop(key, _)
+        | Command::Lpush(key, _)
+        | Command::Rpush(key, _)
+        | Command::Lrange(key, _, _)
+        | Command::Scard(key)
+        | Command::Sismember(key, _)
+        | Command::Smembers(key)
+        | Command::Sadd(key, _)
+        | Command::Spop(key, _) => Some(key.clone()),
+
+        Command::Smove { source, destination, .. } => {
+            // Requiere que ambos estén en el mismo slot
+            let slot_src = hash_slot(source);
+            let slot_dst = hash_slot(destination);
+            if slot_src != slot_dst {
+                return RespMessage::Error(format!(
+                    "CROSSSLOT Keys {} and {} hash to different slots",
+                    source, destination
+                ));
+            }
+            Some(source.clone()) // Usamos una para comprobar si el nodo lo maneja
+        }
+
+         // Comandos sin clave (como PING, QUIT, SUBSCRIBE, etc.)
+        _ => None,
+    }
+
 }
