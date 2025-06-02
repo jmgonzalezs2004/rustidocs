@@ -6,11 +6,10 @@ pub const HANDSHAKE:  u16 = 0b0001_0000;
 pub const NOADDR:     u16 = 0b0010_0000;
 pub const ME:         u16 = 0b0100_0000;
 
-
+/// Flags de los nodos del cluster incluye.
+/// MASTER, SLAVE, PFAIL, FAIL, HANDSHAKE, NOADDR y ME.
 pub struct NodeFlags(u16);
 
-
-/// Flags de los nodos utilizando un bitmap con u16.
 impl NodeFlags {
 
     /// Devuelve un nuevo conjunto con todas las flags desactivadas.
@@ -52,7 +51,7 @@ mod tests {
     #[test]
     fn test_unset_flags() {
         let mut flags = NodeFlags::new(); 
-        
+
         flags.set(FAIL);
         assert!(flags.is_set(MASTER));
         
