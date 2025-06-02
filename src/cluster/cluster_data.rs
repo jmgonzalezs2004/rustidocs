@@ -6,15 +6,15 @@ use std::collections::HashMap;
 
 /// Mapa de nodos en el cluster, guarda informacion de cada nodo
 pub struct ClusterData{
-    me: NodeId, // Id del nodo actual
+    local_node: NodeId, // Id del nodo actual
     cluster_data: HashMap<NodeId, NodeData>, 
 }
 
 
 impl ClusterData {
-    pub fn new(me: NodeId) -> Self {
+    pub fn new(local_node: NodeId) -> Self {
         ClusterData {
-            me,
+            local_node,
             cluster_data: HashMap::new(),
         }
     }
@@ -34,12 +34,12 @@ impl ClusterData {
     /// Devuelve None si no se encuentra el nodo.
     pub fn get_hashslot_range(&self, node_id: &NodeId) -> Option<SlotRange> {
         let node_data = self.cluster_data.get(node_id)?;
-        Some(node_data.hash_slot_range.clone())
+        Some(node_data.slot_range)
     }
 
     /// Devuelve el rango de hash slot del nodo actual.
     pub fn get_local_hashslot_range(&self) -> SlotRange {
-        self.cluster_data.get(&self.me).unwrap().slot_range // siempre existe nodo local por definicion
+        self.cluster_data.get(&self.local_node).unwrap().slot_range // siempre existe nodo local por definicion
     }
 
 
