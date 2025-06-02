@@ -45,12 +45,14 @@ impl NodeData {
         data
     }
 
+    /// Define el nodo como replica, y asigna a su master.
     pub fn set_as_slave(&mut self, master_id: NodeId) {
-        self.node_flags.set(SLAVE); // Marca este nodo como master
+        self.node_flags.set(SLAVE); // Marca este nodo como replica (slave)
         self.node_flags.unset(MASTER); 
         self.master_id = Some(master_id);
     }
 
+    // Marca este nodo como master
     pub fn set_as_master(&mut self) {
         self.node_flags.set(MASTER); // Marca este nodo como master
         self.node_flags.unset(SLAVE); 
