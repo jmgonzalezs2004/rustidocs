@@ -31,9 +31,13 @@ impl NodeData {
 
         data
     }
-    
+
     pub fn set_hash_slot(&mut self, start: u16, end: u16) {
         self.slot_range = (start, end);
+    }
+
+    pub fn get_hash_slot(&self) -> SlotRange {
+        self.slot_range.clone()
     }
 
     pub fn set_as_slave(&mut self, master_id: NodeId) {
