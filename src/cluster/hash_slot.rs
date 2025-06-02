@@ -2,7 +2,6 @@ use crc16::*;
 
 pub const MAX_HASH_SLOTS: usize = 16384;
 
-pub type SlotRange = (u16, u16);
 
 
 fn hash_slot(key: &str) -> u16 {
