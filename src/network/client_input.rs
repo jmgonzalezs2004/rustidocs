@@ -6,7 +6,7 @@ use crate::logs::aof_logger::AofLogger;
 use std::io::BufReader;
 use std::net::TcpStream;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc};
 
 pub struct ClientInput {
     client_id: String,
@@ -98,6 +98,7 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
     use std::thread;
     use std::time::Duration;
+    use std::sync::mpsc;
 
     fn setup_listener_and_client() -> (TcpStream, TcpStream) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

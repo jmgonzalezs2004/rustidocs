@@ -10,9 +10,15 @@ fn main() -> Result<(), Error> {
 }
 
 fn start_node(args: Vec<String>) -> Result<(), Error> {
+    let known_node = if args.len() > 2 {
+        Some(args[2].clone())
+    } else {
+        None
+    };
     let initial_settings = parse_config(args);
+    
     let mut node = ClusterNode::new(initial_settings?);
-    node.start(None).map_err(|e| {
+    node.start(known_node).map_err(|e| {
         Error::new(io::ErrorKind::Other, format!("{}", e))
     })?;
     Ok(())

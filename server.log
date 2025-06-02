@@ -124,3 +124,88 @@
 69593:M 02 Jun 2025 05:24:12.167 * Client AAA001 disconnected
 69273:M 02 Jun 2025 05:24:14.389 * Client AAA000 disconnected
 69273:M 02 Jun 2025 05:24:14.411 * Client AAA001 disconnected
+23273:M 02 Jun 2025 15:22:30.699 * AOF Logger started
+23273:M 02 Jun 2025 15:22:30.702 . Client AA000 issued DISCONNECT with []
+23273:M 02 Jun 2025 15:22:30.702 * AOF Logger started
+23273:M 02 Jun 2025 15:22:30.702 . Client AA000 issued PING with []
+23273:M 02 Jun 2025 15:22:30.702 * Client AA000 disconnected
+23273:M 02 Jun 2025 15:22:30.703 * AOF Logger started
+23273:M 02 Jun 2025 15:22:30.704 * AOF Logger started
+23273:M 02 Jun 2025 15:22:30.704 * Server listening on 127.0.0.1:7001
+23273:M 02 Jun 2025 15:22:31.002 - Accepted 127.0.0.1:51482 connected, ID AAA000
+23273:M 02 Jun 2025 15:22:31.002 . Client AAA000 issued GET with ["foo"]
+23273:M 02 Jun 2025 15:22:31.002 * Client AAA000 disconnected
+25752:M 02 Jun 2025 15:32:56.556 * AOF Logger started
+25752:M 02 Jun 2025 15:32:56.557 . Client AA000 issued DISCONNECT with []
+25752:M 02 Jun 2025 15:32:56.560 * AOF Logger started
+25752:M 02 Jun 2025 15:32:56.560 . Client AA000 issued PING with []
+25752:M 02 Jun 2025 15:32:56.560 * AOF Logger started
+25752:M 02 Jun 2025 15:32:56.561 * Server listening on 127.0.0.1:7001
+25752:M 02 Jun 2025 15:32:56.562 * AOF Logger started
+25752:M 02 Jun 2025 15:32:56.563 * Client AA000 disconnected
+25752:M 02 Jun 2025 15:32:56.862 - Accepted 127.0.0.1:50830 connected, ID AAA000
+25752:M 02 Jun 2025 15:32:56.862 . Client AAA000 issued GET with ["foo"]
+25752:M 02 Jun 2025 15:32:56.862 * Client AAA000 disconnected
+26810:M 02 Jun 2025 15:33:37.284 * AOF Logger started
+26810:M 02 Jun 2025 15:33:37.285 * AOF Logger started
+26810:M 02 Jun 2025 15:33:37.286 . Client AA000 issued DISCONNECT with []
+26810:M 02 Jun 2025 15:33:37.288 * AOF Logger started
+26810:M 02 Jun 2025 15:33:37.289 . Client AA000 issued PING with []
+26810:M 02 Jun 2025 15:33:37.290 * Server listening on 127.0.0.1:7001
+26810:M 02 Jun 2025 15:33:37.295 * AOF Logger started
+26810:M 02 Jun 2025 15:33:37.295 * Client AA000 disconnected
+26810:M 02 Jun 2025 15:33:37.590 - Accepted 127.0.0.1:52238 connected, ID AAA000
+26810:M 02 Jun 2025 15:33:37.592 . Client AAA000 issued GET with ["foo"]
+26810:M 02 Jun 2025 15:33:37.593 * Client AAA000 disconnected
+27354:M 02 Jun 2025 15:36:43.277 * AOF Logger started
+27354:M 02 Jun 2025 15:36:43.277 - Starting DB retrieve from ./dump.rdb
+27354:M 02 Jun 2025 15:36:43.277 - DB retrieve from ./dump.rdb finished with 7 items
+27354:M 02 Jun 2025 15:36:43.278 * Server listening on 127.0.0.1:7001
+27354:M 02 Jun 2025 15:36:48.268 - Accepted 127.0.0.1:44312 connected, ID AAA000
+27354:M 02 Jun 2025 15:36:48.268 - Accepted 127.0.0.1:44316 connected, ID AAA001
+27354:M 02 Jun 2025 15:37:00.721 . Client AAA000 issued SET with ["125", "1265++"]
+27354:M 02 Jun 2025 15:37:05.134 . Client AAA000 issued GET with ["125"]
+27354:M 02 Jun 2025 15:37:08.418 . Client AAA000 issued GET with ["sdfsf"]
+27354:M 02 Jun 2025 15:37:14.490 * Client AAA000 disconnected
+27354:M 02 Jun 2025 15:37:14.511 * Client AAA001 disconnected
+28069:M 02 Jun 2025 15:40:35.613 * AOF Logger started
+28069:M 02 Jun 2025 15:40:35.614 . Client AA000 issued DISCONNECT with []
+28069:M 02 Jun 2025 15:40:35.615 * AOF Logger started
+28069:M 02 Jun 2025 15:40:35.617 * AOF Logger started
+28069:M 02 Jun 2025 15:40:35.618 . Client AA000 issued PING with []
+28069:M 02 Jun 2025 15:40:35.618 * Client AA000 disconnected
+28069:M 02 Jun 2025 15:40:35.623 * AOF Logger started
+27354:M 02 Jun 2025 15:40:35.918 - Accepted 127.0.0.1:40350 connected, ID AAA002
+27354:M 02 Jun 2025 15:40:35.922 . Client AAA002 issued GET with ["foo"]
+27354:M 02 Jun 2025 15:40:35.936 * Client AAA002 disconnected
+28299:M 02 Jun 2025 15:40:48.601 * AOF Logger started
+28299:M 02 Jun 2025 15:40:48.602 * AOF Logger started
+28299:M 02 Jun 2025 15:40:48.602 . Client AA000 issued PING with []
+28299:M 02 Jun 2025 15:40:48.602 * Client AA000 disconnected
+28299:M 02 Jun 2025 15:40:48.603 . Client AA000 issued DISCONNECT with []
+28299:M 02 Jun 2025 15:40:48.603 * AOF Logger started
+28299:M 02 Jun 2025 15:40:48.604 * AOF Logger started
+27354:M 02 Jun 2025 15:40:48.903 - Accepted 127.0.0.1:40024 connected, ID AAA003
+27354:M 02 Jun 2025 15:40:48.903 . Client AAA003 issued GET with ["foo"]
+27354:M 02 Jun 2025 15:40:48.904 * Client AAA003 disconnected
+28557:M 02 Jun 2025 15:41:30.311 * AOF Logger started
+28557:M 02 Jun 2025 15:41:30.312 * AOF Logger started
+28557:M 02 Jun 2025 15:41:30.312 . Client AA000 issued PING with []
+28557:M 02 Jun 2025 15:41:30.312 * Client AA000 disconnected
+28557:M 02 Jun 2025 15:41:30.313 * AOF Logger started
+28557:M 02 Jun 2025 15:41:30.313 . Client AA000 issued DISCONNECT with []
+28557:M 02 Jun 2025 15:41:30.314 * AOF Logger started
+27354:M 02 Jun 2025 15:41:30.612 - Accepted 127.0.0.1:53062 connected, ID AAA004
+27354:M 02 Jun 2025 15:41:30.613 . Client AAA004 issued GET with ["foo"]
+27354:M 02 Jun 2025 15:41:30.613 * Client AAA004 disconnected
+28803:M 02 Jun 2025 15:41:57.708 * AOF Logger started
+28803:M 02 Jun 2025 15:41:57.710 * AOF Logger started
+28803:M 02 Jun 2025 15:41:57.710 . Client AA000 issued DISCONNECT with []
+28803:M 02 Jun 2025 15:41:57.711 . Client AA000 issued PING with []
+28803:M 02 Jun 2025 15:41:57.711 * Client AA000 disconnected
+28803:M 02 Jun 2025 15:41:57.714 * AOF Logger started
+28803:M 02 Jun 2025 15:41:57.715 * AOF Logger started
+28803:M 02 Jun 2025 15:41:57.716 * Server listening on 127.0.0.1:7001
+28803:M 02 Jun 2025 15:41:58.014 - Accepted 127.0.0.1:37762 connected, ID AAA000
+28803:M 02 Jun 2025 15:41:58.015 . Client AAA000 issued GET with ["foo"]
+28803:M 02 Jun 2025 15:41:58.015 * Client AAA000 disconnected

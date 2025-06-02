@@ -50,13 +50,13 @@ impl ClusterData {
 mod tests {
     use super::*;
     use crate::cluster::node_data::NodeData;
- 
+    use crate::config::node_settings::NodeSettings;
 
     #[test]
     fn test_set(){
         let mut cluster_data = ClusterData::new("node1".to_string());
-
-        let node_data = NodeData::new("node2".to_string());
+        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let node_data = NodeData::new(settings, "node2".to_string());
         cluster_data.set_node_data("node2".to_string(), node_data);
 
         assert!(cluster_data.get_node_data(&"node2".to_string()).is_some());
@@ -66,8 +66,8 @@ mod tests {
     #[test]
     fn test_get(){
         let mut cluster_data = ClusterData::new("node1".to_string());
-
-        let node_data = NodeData::new("node2".to_string());
+        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let node_data = NodeData::new(settings, "node2".to_string());
         cluster_data.set_node_data("node2".to_string(), node_data);
 
         let retrieved_data = cluster_data.get_node_data(&"node2".to_string());

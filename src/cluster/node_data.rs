@@ -63,6 +63,7 @@ impl NodeData {
         self.node_flags.set(MASTER); // Marca este nodo como master
         self.node_flags.unset(SLAVE);
         self.master_id = None;
+    }
 
     pub fn get_slots(&self) -> Vec<u16> {
         self.slots.clone()
@@ -71,6 +72,7 @@ impl NodeData {
     //Esto ocurre cuando se crea un nuev nodo
     pub fn set_epoch(&mut self) {
         self.current_epoch = 0;
+    }
 
     pub fn get_addr(&self) -> SocketAddr {
         self.addr.clone()
