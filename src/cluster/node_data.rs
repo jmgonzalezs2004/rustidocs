@@ -4,11 +4,11 @@ use super::types::NodeId;
 use super::types::SlotRange;
 
 pub struct NodeData{
-    node_id:NodeId, // Id del nodo
+    pub node_id:NodeId, // Id del nodo
     current_epoch:u64, // Epoch global del cluster
     config_epoch:u64, // Epoch de la configuración del nodo
     node_flags: NodeFlags, // Bitmap de flags del nodo (ej: replica, master, etc)
-    slot_range: SlotRange, // Rango de slots asignados al nodo (ej: 0-16383)
+    pub slot_range: SlotRange, // Rango de slots asignados al nodo (ej: 0-16383)
     //Sender Tcp(Puerto para recibir info del cluster)
     cluster_state:bool, // Estado del nodo en el cluster (activo/inactivo)
     master_id:Option<NodeId>, // Id del nodo master, si es que existe
@@ -30,14 +30,6 @@ impl NodeData {
         data.node_flags.set(ME); // Marca este nodo como "ME"
 
         data
-    }
-
-    pub fn set_hash_slot(&mut self, start: u16, end: u16) {
-        self.slot_range = (start, end);
-    }
-
-    pub fn get_hash_slot(&self) -> SlotRange {
-        self.slot_range.clone()
     }
 
     pub fn set_as_slave(&mut self, master_id: NodeId) {
