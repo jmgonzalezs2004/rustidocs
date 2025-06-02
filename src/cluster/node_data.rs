@@ -1,25 +1,28 @@
 use super::flags::*;
 
+use super::types::NodeId;
+use super::types::SlotRange;
 
 pub struct NodeData{
-    node_id:String, // Id del nodo
+    node_id:NodeId, // Id del nodo
     current_epoch:u64, // Epoch global del cluster
     config_epoch:u64, // Epoch de la configuración del nodo
     node_flags: NodeFlags, // Bitmap de flags del nodo (ej: replica, master, etc)
-    //Hashslots asociados (Utilizando un bitmap)
+    slot_range: SlotRange, // Rango de slots asignados al nodo (ej: 0-16383)
     //Sender Tcp(Puerto para recibir info del cluster)
     cluster_state:bool, // Estado del nodo en el cluster (activo/inactivo)
-    master_id:Option<String>, // Id del nodo master, si es que existe
+    master_id:Option<NodeId>, // Id del nodo master, si es que existe
 }
 
 
 impl NodeData {
-    pub fn new(node_id: String) -> Self {
+    pub fn new(node_id: NodeId) -> Self {
         let mut data = NodeData {
             node_id,
             current_epoch: 0,
             config_epoch: 0,
             node_flags: NodeFlags::new(),
+            slot_range: (0,0), // Rango vacio
             cluster_state: false,
             master_id: None,
         };
@@ -28,8 +31,12 @@ impl NodeData {
 
         data
     }
+    
+    pub fn set_hash_slot(&mut self, start: u16, end: u16) {
+        self.slot_range = (start, end);
+    }
 
-    pub fn set_as_slave(&mut self, master_id: String) {
+    pub fn set_as_slave(&mut self, master_id: NodeId) {
         self.node_flags.set(SLAVE); // Marca este nodo como master
         self.node_flags.unset(MASTER); 
         self.master_id = Some(master_id);
