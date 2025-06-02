@@ -18,31 +18,34 @@ pub fn start_listening(settings: Arc<NodeSettings>) {
     let listener = TcpListener::bind(node_addr).unwrap();
     println!("Listening node communication on: {}", node_addr);
     
-    for stream in listener.incoming() {
-        match stream {
-            Ok(stream) => {
-                // Ejemplo de posible llagada: let bytes: &[u8, len] = b"......";
-                // Van a llegar cosas diferentes -> Si o si tiene que armarse todo como un array
-                // Resp message -> array de strings
-                let mut buffer = BufReader::new(&stream);
-                let parsed = parse_resp_line(&mut buffer).unwrap_or_else(|| {
-                    RespMessage::Null(None)
-                });
-                
-                // TODO: Modularizar
-                match parsed {
-                    RespMessage::Array(array) => {
-                        match array[0] {
-                            RespMessage::SimpleString(_) => {},
-                            RespMessage::Integer(_) => {},
-                            _ => {},
-                        }
-                    },
-                    _ => {},
+    loop {
+        for stream in listener.incoming() {
+            match stream {
+                Ok(stream) => {
+                    // Ejemplo de posible llagada: let bytes: &[u8, len] = b"......";
+                    // Van a llegar cosas diferentes -> Si o si tiene que armarse todo como un array
+                    // Resp message -> array de strings
+                    let mut buffer = BufReader::new(&stream);
+                    let parsed = parse_resp_line(&mut buffer).unwrap_or_else(|| {
+                        RespMessage::Null(None)
+                    });
+                    println!("Recibido {:?} desde {:?}", parsed, stream.peer_addr());
+                    // TODO: Modularizar
+                    match parsed {
+                        RespMessage::Array(array) => {
+                            match array[0] {
+                                RespMessage::SimpleString(_) => {
+                                },
+                                RespMessage::Integer(_) => {},
+                                _ => {},
+                            }
+                        },
+                        _ => {},
+                    }
                 }
-            }
-            Err(_) => {
-                println!("Something happened while receiving data from node!");
+                Err(_) => {
+                    println!("Something happened while receiving data from node!");
+                }
             }
         }
     }

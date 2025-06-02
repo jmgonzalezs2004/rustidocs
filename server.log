@@ -209,3 +209,79 @@
 28803:M 02 Jun 2025 15:41:58.014 - Accepted 127.0.0.1:37762 connected, ID AAA000
 28803:M 02 Jun 2025 15:41:58.015 . Client AAA000 issued GET with ["foo"]
 28803:M 02 Jun 2025 15:41:58.015 * Client AAA000 disconnected
+41744:M 02 Jun 2025 16:25:00.382 * AOF Logger started
+41744:M 02 Jun 2025 16:25:00.383 - Starting DB retrieve from ./dump.rdb
+41744:M 02 Jun 2025 16:25:00.383 - DB retrieve from ./dump.rdb finished with 7 items
+41744:M 02 Jun 2025 16:25:00.383 * Server listening on 127.0.0.1:7001
+42048:M 02 Jun 2025 16:25:09.522 * AOF Logger started
+42048:M 02 Jun 2025 16:25:09.522 - Starting DB retrieve from ./dump.rdb
+42048:M 02 Jun 2025 16:25:09.522 - DB retrieve from ./dump.rdb finished with 7 items
+42048:M 02 Jun 2025 16:25:09.524 * Server listening on 127.0.0.1:7002
+42048:M 02 Jun 2025 16:25:10.384 - Accepted 127.0.0.1:35804 connected, ID AAA000
+42048:M 02 Jun 2025 16:25:10.385 * Client AAA000 disconnected
+42048:M 02 Jun 2025 16:25:11.524 - Accepted 127.0.0.1:35818 connected, ID AAA001
+42048:M 02 Jun 2025 16:25:11.524 * Client AAA001 disconnected
+42048:M 02 Jun 2025 16:25:12.385 - Accepted 127.0.0.1:35832 connected, ID AAA002
+42048:M 02 Jun 2025 16:25:12.385 * Client AAA002 disconnected
+42048:M 02 Jun 2025 16:25:13.524 - Accepted 127.0.0.1:35844 connected, ID AAA003
+42048:M 02 Jun 2025 16:25:13.525 * Client AAA003 disconnected
+42048:M 02 Jun 2025 16:25:14.385 - Accepted 127.0.0.1:35848 connected, ID AAA004
+42048:M 02 Jun 2025 16:25:14.385 * Client AAA004 disconnected
+42048:M 02 Jun 2025 16:25:15.524 - Accepted 127.0.0.1:35850 connected, ID AAA005
+42048:M 02 Jun 2025 16:25:15.525 * Client AAA005 disconnected
+42048:M 02 Jun 2025 16:25:16.385 - Accepted 127.0.0.1:33106 connected, ID AAA006
+42048:M 02 Jun 2025 16:25:16.385 * Client AAA006 disconnected
+42048:M 02 Jun 2025 16:25:17.525 - Accepted 127.0.0.1:33116 connected, ID AAA007
+42048:M 02 Jun 2025 16:25:17.525 * Client AAA007 disconnected
+42048:M 02 Jun 2025 16:25:18.385 - Accepted 127.0.0.1:33132 connected, ID AAA008
+42048:M 02 Jun 2025 16:25:18.386 * Client AAA008 disconnected
+42048:M 02 Jun 2025 16:25:19.525 - Accepted 127.0.0.1:33140 connected, ID AAA009
+42048:M 02 Jun 2025 16:25:19.525 * Client AAA009 disconnected
+42048:M 02 Jun 2025 16:25:20.386 - Accepted 127.0.0.1:33152 connected, ID AAA010
+42048:M 02 Jun 2025 16:25:20.387 * Client AAA010 disconnected
+42842:M 02 Jun 2025 16:26:16.175 * AOF Logger started
+42842:M 02 Jun 2025 16:26:16.175 - Starting DB retrieve from ./dump.rdb
+42842:M 02 Jun 2025 16:26:16.176 - DB retrieve from ./dump.rdb finished with 7 items
+42842:M 02 Jun 2025 16:26:16.176 * Server listening on 127.0.0.1:7001
+43093:M 02 Jun 2025 16:26:16.793 * AOF Logger started
+43093:M 02 Jun 2025 16:26:16.793 - Starting DB retrieve from ./dump.rdb
+43093:M 02 Jun 2025 16:26:16.793 - DB retrieve from ./dump.rdb finished with 7 items
+43093:M 02 Jun 2025 16:26:16.794 * Server listening on 127.0.0.1:7002
+43093:M 02 Jun 2025 16:26:18.176 - Accepted 127.0.0.1:49114 connected, ID AAA000
+43093:M 02 Jun 2025 16:26:18.176 * Client AAA000 disconnected
+43093:M 02 Jun 2025 16:26:20.177 - Accepted 127.0.0.1:49118 connected, ID AAA001
+43093:M 02 Jun 2025 16:26:20.177 * Client AAA001 disconnected
+43093:M 02 Jun 2025 16:26:22.177 - Accepted 127.0.0.1:49130 connected, ID AAA002
+43093:M 02 Jun 2025 16:26:22.177 * Client AAA002 disconnected
+43093:M 02 Jun 2025 16:26:24.177 - Accepted 127.0.0.1:49146 connected, ID AAA003
+43093:M 02 Jun 2025 16:26:24.177 * Client AAA003 disconnected
+43093:M 02 Jun 2025 16:26:26.178 - Accepted 127.0.0.1:48410 connected, ID AAA004
+43093:M 02 Jun 2025 16:26:26.178 * Client AAA004 disconnected
+43093:M 02 Jun 2025 16:26:28.178 - Accepted 127.0.0.1:48424 connected, ID AAA005
+43093:M 02 Jun 2025 16:26:28.178 * Client AAA005 disconnected
+43093:M 02 Jun 2025 16:26:30.179 - Accepted 127.0.0.1:48440 connected, ID AAA006
+43093:M 02 Jun 2025 16:26:30.179 * Client AAA006 disconnected
+43093:M 02 Jun 2025 16:26:32.179 - Accepted 127.0.0.1:48442 connected, ID AAA007
+43093:M 02 Jun 2025 16:26:32.179 * Client AAA007 disconnected
+43093:M 02 Jun 2025 16:26:34.179 - Accepted 127.0.0.1:48444 connected, ID AAA008
+43093:M 02 Jun 2025 16:26:34.179 * Client AAA008 disconnected
+43093:M 02 Jun 2025 16:26:36.179 - Accepted 127.0.0.1:37426 connected, ID AAA009
+43093:M 02 Jun 2025 16:26:36.180 * Client AAA009 disconnected
+43093:M 02 Jun 2025 16:26:38.180 - Accepted 127.0.0.1:37442 connected, ID AAA010
+43093:M 02 Jun 2025 16:26:38.180 * Client AAA010 disconnected
+43093:M 02 Jun 2025 16:26:40.180 - Accepted 127.0.0.1:37450 connected, ID AAA011
+43093:M 02 Jun 2025 16:26:40.180 * Client AAA011 disconnected
+43093:M 02 Jun 2025 16:26:42.181 - Accepted 127.0.0.1:37464 connected, ID AAA012
+43093:M 02 Jun 2025 16:26:42.181 * Client AAA012 disconnected
+43093:M 02 Jun 2025 16:26:44.188 - Accepted 127.0.0.1:37478 connected, ID AAA013
+43093:M 02 Jun 2025 16:26:44.188 * Client AAA013 disconnected
+43093:M 02 Jun 2025 16:26:46.183 - Accepted 127.0.0.1:45600 connected, ID AAA014
+43093:M 02 Jun 2025 16:26:46.183 * Client AAA014 disconnected
+43093:M 02 Jun 2025 16:26:48.183 - Accepted 127.0.0.1:45604 connected, ID AAA015
+43093:M 02 Jun 2025 16:26:48.184 * Client AAA015 disconnected
+43093:M 02 Jun 2025 16:26:50.184 - Accepted 127.0.0.1:45612 connected, ID AAA016
+43093:M 02 Jun 2025 16:26:50.184 * Client AAA016 disconnected
+43093:M 02 Jun 2025 16:26:52.184 - Accepted 127.0.0.1:45622 connected, ID AAA017
+43093:M 02 Jun 2025 16:26:52.184 * Client AAA017 disconnected
+43093:M 02 Jun 2025 16:26:54.184 - Accepted 127.0.0.1:45628 connected, ID AAA018
+43093:M 02 Jun 2025 16:26:54.184 * Client AAA018 disconnected

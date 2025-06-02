@@ -1,4 +1,5 @@
 use std::io::Write;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use crate::cluster::node_data::NodeData;
 use crate::config::node_settings::NodeSettings;
@@ -18,3 +19,16 @@ pub fn send_ev_known_node(_: Arc<NodeSettings>, neighbour_nodes: Arc<Vec<NodeDat
 }
 
 // TODO: Función para enviar datos a un único nodo
+// Idealmente mando todo a un nodo a un nodo que conozco
+//pub fn send_data(settings: Arc<NodeSettings>, node_data: Arc<NodeData>, data: &[u8]) {
+pub fn send_data(settings: &Arc<NodeSettings>, node_addr: String, data: &[u8]) {
+    //let addr = node_data.get_addr();
+    let addr: SocketAddr = node_addr.parse().unwrap();
+    if let Ok(mut stream) = std::net::TcpStream::connect(addr) {
+        let _ = stream.write_all(data);
+        println!("Data sent to {:?}", addr);
+    } else {
+        // TODO: implementar algo más para la lógica del nodo desconectado
+        println!("Un nodo está desconectado!");
+    }
+}
