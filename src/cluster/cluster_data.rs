@@ -20,11 +20,14 @@ impl ClusterData {
     }
 
     /// Busca un nodo en el cluster por su id.
-    fn get(&self, node_id: &NodeId) -> Option<&NodeData> {
-        if self.cluster_data.contains_key(node_id) {
-            return self.cluster_data.get(node_id);
-        }
-        None
+    pub fn get_node_data(&self, node_id: &NodeId) -> Option<&NodeData> {
+        self.cluster_data.get(node_id)
+    }
+
+    /// Setea la información de un nodo en el cluster.
+    /// Si el nodo ya existe, lo actualiza.
+    pub fn set_node_data(&mut self, node_id: NodeId, data: NodeData) {
+        self.cluster_data.insert(node_id, data);
     }
    
     /// Devuelve el rango del hash slot de un nodo.
@@ -39,5 +42,12 @@ impl ClusterData {
         self.cluster_data.get(&self.me).unwrap().get_hash_slot() // siempre existe nodo local por definicion
     }
 
-    
+
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
 }
