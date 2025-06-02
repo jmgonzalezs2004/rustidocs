@@ -6,14 +6,15 @@ use rustidocs::parser::response_parser::{format_resp_message, parse_client_res};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::{env, thread};
 
 fn main() -> Result<(), eframe::Error> {
+    let args: Vec<String> = env::args().collect();
     let options = eframe::NativeOptions::default();
     eframe::run_native(
         "Redis Cluster",
         options,
-        Box::new(|_cc| Box::new(RedisApp::new())),
+        Box::new(|_cc| Box::new(RedisApp::new(args))),
     )
 }
 
@@ -27,12 +28,13 @@ struct RedisApp {
 }
 
 impl RedisApp {
-    fn new() -> Self {
+    fn new(args: Vec<String>) -> Self {
         let incoming_messages = Arc::new(Mutex::new(String::new()));
         let sub_active = Arc::new(Mutex::new(false));
-
-        let main_stream = TcpStream::connect("127.0.0.1:12345").ok();
-        let sub_stream = TcpStream::connect("127.0.0.1:12345").ok();
+        
+        let address = format!("127.0.0.1:{}", args[1]);
+        let main_stream = TcpStream::connect(address.clone()).ok();
+        let sub_stream = TcpStream::connect(address).ok();
 
         if let Some(mut sub_stream_clone) = sub_stream.as_ref().map(|s| s.try_clone().unwrap()) {
             let messages_arc = Arc::clone(&incoming_messages);

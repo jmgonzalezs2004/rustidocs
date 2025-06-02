@@ -13,3 +13,114 @@
 17437:M 19 May 2025 21:28:05.527 * Client AAA001 disconnected
 17437:M 19 May 2025 21:28:07.390 * Client AAA002 disconnected
 17437:M 19 May 2025 21:28:07.436 * Client AAA003 disconnected
+60425:M 02 Jun 2025 04:46:10.304 * AOF Logger started
+60425:M 02 Jun 2025 04:46:10.304 * AOF Logger started
+60425:M 02 Jun 2025 04:46:10.304 . Client AA000 issued PING with []
+60425:M 02 Jun 2025 04:46:10.304 . Client AA000 issued DISCONNECT with []
+60425:M 02 Jun 2025 04:46:10.305 * Client AA000 disconnected
+60425:M 02 Jun 2025 04:46:10.305 * AOF Logger started
+60425:M 02 Jun 2025 04:46:10.305 * AOF Logger started
+60425:M 02 Jun 2025 04:46:10.306 * Server listening on 127.0.0.1:7001
+62145:M 02 Jun 2025 04:51:01.844 * AOF Logger started
+62145:M 02 Jun 2025 04:51:01.845 * AOF Logger started
+62145:M 02 Jun 2025 04:51:01.845 . Client AA000 issued DISCONNECT with []
+62145:M 02 Jun 2025 04:51:01.846 . Client AA000 issued PING with []
+62145:M 02 Jun 2025 04:51:01.847 * Client AA000 disconnected
+62145:M 02 Jun 2025 04:51:01.851 * AOF Logger started
+62145:M 02 Jun 2025 04:51:01.851 * Server listening on 127.0.0.1:7001
+62145:M 02 Jun 2025 04:51:01.852 * AOF Logger started
+62432:M 02 Jun 2025 04:51:12.411 * AOF Logger started
+62432:M 02 Jun 2025 04:51:12.411 * AOF Logger started
+62432:M 02 Jun 2025 04:51:12.413 . Client AA000 issued PING with []
+62432:M 02 Jun 2025 04:51:12.413 . Client AA000 issued DISCONNECT with []
+62432:M 02 Jun 2025 04:51:12.414 * Client AA000 disconnected
+62432:M 02 Jun 2025 04:51:12.419 * AOF Logger started
+62432:M 02 Jun 2025 04:51:12.419 * AOF Logger started
+62432:M 02 Jun 2025 04:51:12.420 * Server listening on 127.0.0.1:7001
+63288:M 02 Jun 2025 04:52:02.026 * AOF Logger started
+63288:M 02 Jun 2025 04:52:02.027 . Client AA000 issued DISCONNECT with []
+63288:M 02 Jun 2025 04:52:02.028 * AOF Logger started
+63288:M 02 Jun 2025 04:52:02.031 . Client AA000 issued PING with []
+63288:M 02 Jun 2025 04:52:02.031 * Client AA000 disconnected
+63288:M 02 Jun 2025 04:52:02.031 * AOF Logger started
+63288:M 02 Jun 2025 04:52:02.033 * AOF Logger started
+65009:M 02 Jun 2025 04:55:44.224 * AOF Logger started
+65009:M 02 Jun 2025 04:55:44.225 * AOF Logger started
+65009:M 02 Jun 2025 04:55:44.225 . Client AA000 issued PING with []
+65009:M 02 Jun 2025 04:55:44.226 . Client AA000 issued DISCONNECT with []
+65009:M 02 Jun 2025 04:55:44.229 * AOF Logger started
+65009:M 02 Jun 2025 04:55:44.230 * Server listening on 127.0.0.1:7001
+65009:M 02 Jun 2025 04:55:44.231 * AOF Logger started
+65009:M 02 Jun 2025 04:55:44.231 * Client AA000 disconnected
+65009:M 02 Jun 2025 04:55:44.529 - Accepted 127.0.0.1:33672 connected, ID AAA000
+65009:M 02 Jun 2025 04:55:44.529 . Client AAA000 issued GET with ["foo"]
+65009:M 02 Jun 2025 04:55:44.529 * Client AAA000 disconnected
+65822:M 02 Jun 2025 04:55:57.765 * AOF Logger started
+65822:M 02 Jun 2025 04:55:57.766 * AOF Logger started
+65822:M 02 Jun 2025 04:55:57.768 . Client AA000 issued PING with []
+65822:M 02 Jun 2025 04:55:57.768 . Client AA000 issued DISCONNECT with []
+65822:M 02 Jun 2025 04:55:57.768 * Client AA000 disconnected
+65822:M 02 Jun 2025 04:55:57.769 * AOF Logger started
+65822:M 02 Jun 2025 04:55:57.770 * Server listening on 127.0.0.1:7001
+65822:M 02 Jun 2025 04:55:57.770 * AOF Logger started
+65822:M 02 Jun 2025 04:55:58.069 - Accepted 127.0.0.1:36354 connected, ID AAA000
+65822:M 02 Jun 2025 04:55:58.069 . Client AAA000 issued GET with ["foo"]
+65822:M 02 Jun 2025 04:55:58.069 * Client AAA000 disconnected
+66421:M 02 Jun 2025 04:58:45.373 * AOF Logger started
+66421:M 02 Jun 2025 04:58:45.374 - Starting DB retrieve from ./dump.rdb
+66421:M 02 Jun 2025 04:58:45.374 - DB retrieve from ./dump.rdb finished with 7 items
+66421:M 02 Jun 2025 04:58:45.374 * Server listening on 127.0.0.1:7001
+66421:M 02 Jun 2025 04:59:18.184 - Accepted 127.0.0.1:45442 connected, ID AAA000
+66421:M 02 Jun 2025 04:59:18.184 - Accepted 127.0.0.1:45456 connected, ID AAA001
+66421:M 02 Jun 2025 04:59:24.220 . Client AAA000 issued SET with ["hola", "a"]
+66421:M 02 Jun 2025 04:59:33.849 . Client AAA000 issued SET with ["bye", "a"]
+66421:M 02 Jun 2025 04:59:38.215 . Client AAA000 issued SET with ["dsdasd", "a"]
+66421:M 02 Jun 2025 04:59:41.348 . Client AAA000 issued SET with ["dsadsd", "a"]
+66421:M 02 Jun 2025 04:59:45.320 * Client AAA000 disconnected
+66421:M 02 Jun 2025 04:59:45.340 * Client AAA001 disconnected
+67714:M 02 Jun 2025 05:04:38.291 * AOF Logger started
+67714:M 02 Jun 2025 05:04:38.292 - Starting DB retrieve from ./dump.rdb
+67714:M 02 Jun 2025 05:04:38.292 - DB retrieve from ./dump.rdb finished with 7 items
+67714:M 02 Jun 2025 05:04:38.292 * Server listening on 127.0.0.1:7001
+67714:M 02 Jun 2025 05:04:55.427 - Accepted 127.0.0.1:36776 connected, ID AAA000
+67714:M 02 Jun 2025 05:04:55.428 - Accepted 127.0.0.1:36784 connected, ID AAA001
+67714:M 02 Jun 2025 05:05:03.992 . Client AAA000 issued SET with ["hola", "2"]
+67714:M 02 Jun 2025 05:05:09.258 . Client AAA000 issued SET with ["ola", "2"]
+67714:M 02 Jun 2025 05:05:15.390 . Client AAA000 issued GET with ["ola", "2"]
+67714:M 02 Jun 2025 05:05:15.390 . ERROR on GET with ["ola", "2"], Wrong number of arguments for GET command
+67714:M 02 Jun 2025 05:05:20.090 . Client AAA000 issued GET with ["ola"]
+69273:M 02 Jun 2025 05:09:33.397 * AOF Logger started
+69273:M 02 Jun 2025 05:09:33.397 - Starting DB retrieve from ./dump.rdb
+69273:M 02 Jun 2025 05:09:33.397 - DB retrieve from ./dump.rdb finished with 7 items
+69273:M 02 Jun 2025 05:09:33.397 * Server listening on 127.0.0.1:7001
+69273:M 02 Jun 2025 05:09:49.577 - Accepted 127.0.0.1:37726 connected, ID AAA000
+69273:M 02 Jun 2025 05:09:49.577 - Accepted 127.0.0.1:37742 connected, ID AAA001
+69273:M 02 Jun 2025 05:10:16.422 . Client AAA000 issued SET with ["ola", "1aloh"]
+69273:M 02 Jun 2025 05:10:24.308 . Client AAA000 issued GET with ["ola"]
+69593:M 02 Jun 2025 05:10:44.828 * AOF Logger started
+69593:M 02 Jun 2025 05:10:44.828 - Starting DB retrieve from ./dump.rdb
+69593:M 02 Jun 2025 05:10:44.828 - DB retrieve from ./dump.rdb finished with 7 items
+69593:M 02 Jun 2025 05:10:44.829 * Server listening on 127.0.0.1:7002
+69593:M 02 Jun 2025 05:11:17.331 - Accepted 127.0.0.1:54546 connected, ID AAA000
+69593:M 02 Jun 2025 05:11:17.331 - Accepted 127.0.0.1:54552 connected, ID AAA001
+69593:M 02 Jun 2025 05:11:22.096 . Client AAA000 issued GET with ["ola"]
+69593:M 02 Jun 2025 05:11:31.929 . Client AAA000 issued SET with ["hola", "nodo2"]
+69273:M 02 Jun 2025 05:11:39.450 . Client AAA000 issued GET with ["hola"]
+69273:M 02 Jun 2025 05:11:51.293 . Client AAA000 issued GET with ["error"]
+69593:M 02 Jun 2025 05:12:09.509 . Client AAA000 issued GET with ["peon"]
+69593:M 02 Jun 2025 05:12:16.258 . Client AAA000 issued GET with ["pedro"]
+69593:M 02 Jun 2025 05:12:27.890 . Client AAA000 issued GET with ["zetta"]
+69593:M 02 Jun 2025 05:12:31.188 . Client AAA000 issued GET with ["lol"]
+69593:M 02 Jun 2025 05:12:34.506 . Client AAA000 issued GET with ["nieve"]
+69593:M 02 Jun 2025 05:12:39.071 . Client AAA000 issued GET with ["eternauta"]
+69593:M 02 Jun 2025 05:12:42.688 . Client AAA000 issued GET with ["hash"]
+69593:M 02 Jun 2025 05:12:45.003 . Client AAA000 issued GET with ["sdasdasdas"]
+69593:M 02 Jun 2025 05:12:47.504 . Client AAA000 issued GET with ["asdasdsadsadsa"]
+69593:M 02 Jun 2025 05:12:53.587 . Client AAA000 issued GET with ["12"]
+69593:M 02 Jun 2025 05:12:55.953 . Client AAA000 issued GET with ["125"]
+69593:M 02 Jun 2025 05:18:40.603 . Client AAA000 issued GET with ["clover"]
+69593:M 02 Jun 2025 05:18:45.261 . Client AAA000 issued GET with ["clover"]
+69593:M 02 Jun 2025 05:24:12.141 * Client AAA000 disconnected
+69593:M 02 Jun 2025 05:24:12.167 * Client AAA001 disconnected
+69273:M 02 Jun 2025 05:24:14.389 * Client AAA000 disconnected
+69273:M 02 Jun 2025 05:24:14.411 * Client AAA001 disconnected

@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, RwLock, mpsc},
     thread,
 };
-
+use std::sync::mpsc::Sender;
 use crate::{
     command::command_executor::CommandExecutor,
     config::node_settings::NodeSettings,
@@ -12,16 +12,20 @@ use crate::{
     pubsub::channel_manager::ChannelManager,
     storage::{DataStore, DiskLoader, SnapshotManager},
 };
+use crate::cluster::node_data::NodeData;
+use crate::command::Instruction;
 
 pub struct ClusterNode {
     settings: Arc<NodeSettings>,
     logger: Arc<AofLogger>,
+    known_nodes: Arc<Vec<NodeData>>
 }
 
 impl ClusterNode {
     pub fn new(settings: Arc<NodeSettings>) -> Self {
-        let logger = Arc::new(AofLogger::new(settings.clone()));
-        ClusterNode { settings, logger }
+        let logger = AofLogger::new(settings.clone());
+        let known_nodes = Arc::new(Vec::<NodeData>::new());
+        ClusterNode { settings, logger, known_nodes, }
     }
 
     pub fn start(&mut self, known_node: Option<String>) -> Result<(), Box<dyn Error>> {
@@ -35,6 +39,7 @@ impl ClusterNode {
         let logger_clone = self.logger.clone();
         let ds_clone = ds.clone();
         let settings_clone = self.settings.clone();
+        let known_nodes_clone = self.known_nodes.clone();
 
         // Executor
         thread::spawn(move || {
@@ -44,6 +49,7 @@ impl ClusterNode {
                 settings_clone,
                 logger_clone,
                 pubsub_sender,
+                known_nodes_clone,
             );
             executor.run();
         });

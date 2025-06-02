@@ -12,11 +12,13 @@ use crate::{
     logs::aof_logger::AofLogger,
     network::resp_message::RespMessage,
     storage::{data_store::DataStore, snapshot_manager::create_dump},
+    cluster::hash_slot::hash_slot,
 };
 use std::sync::{
     Arc, RwLock,
     mpsc::{Receiver, Sender},
 };
+use crate::cluster::node_data::NodeData;
 
 // CÓDIGO
 /// Estructura ejecutora de comandos, responsabilidades:
@@ -29,6 +31,7 @@ pub struct CommandExecutor {
     settings: Arc<NodeSettings>,
     logger: Arc<AofLogger>,
     pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+    nodes_list: Arc<Vec<NodeData>>,
 }
 
 impl CommandExecutor {
@@ -38,6 +41,7 @@ impl CommandExecutor {
         settings: Arc<NodeSettings>,
         logger: Arc<AofLogger>,
         pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+        nodes_list: Arc<Vec<NodeData>>,
     ) -> Self {
         Self {
             ds_guard,
@@ -46,6 +50,7 @@ impl CommandExecutor {
             counter: 0,
             settings,
             pubsub_sender,
+            nodes_list,
         }
     }
 
@@ -142,7 +147,7 @@ impl CommandExecutor {
 
             if !self.settings.owns_slot(slot) {
                 // El nodo no maneja este slot, se debe redirigir
-                if let Some(redirect_ip) = self.settings.get_node_ip_for_slot(slot) {
+                if let Some(redirect_ip) = self.settings.get_node_ip_for_slot(slot, &self.nodes_list) {
                     return Ok(RespMessage::Error(format!("MOVED {} {}", slot, redirect_ip)));
                 } else {
                     return Ok(RespMessage::Error(format!("Slot {} not handled and no known owner", slot)));
@@ -329,7 +334,6 @@ fn get_key_for_command(cmd: &Command) -> Option<String> {
         | Command::Strlen(key)
         | Command::Substr(key, _, _)
         | Command::Getrange(key, _, _)
-        | Command::Del(keys)
         | Command::Llen(key)
         | Command::Lpop(key, _)
         | Command::Rpop(key, _)
@@ -341,13 +345,15 @@ fn get_key_for_command(cmd: &Command) -> Option<String> {
         | Command::Smembers(key)
         | Command::Sadd(key, _)
         | Command::Spop(key, _) => Some(key.clone()),
+        
+        //Command::Del(keys) => Some(keys), TODO: Caso especial porque debería haber un return por cada key
 
-        Command::Smove { source, destination, .. } => {
+        Command::SMove ( source, destination, .. ) => {
             // Requiere que ambos estén en el mismo slot
             let slot_src = hash_slot(source);
             let slot_dst = hash_slot(destination);
             if slot_src != slot_dst {
-                return RespMessage::Error(format!(
+                return Some(format!(
                     "CROSSSLOT Keys {} and {} hash to different slots",
                     source, destination
                 ));

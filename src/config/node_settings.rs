@@ -2,7 +2,8 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddr;
 use std::sync::Arc;
-use uuid::Uuid;
+use rand::RngCore;
+use crate::cluster::node_data::NodeData;
 
 #[derive(Clone)]
 pub struct NodeSettings {
@@ -91,7 +92,7 @@ impl NodeSettings {
         }
 
         if node_id.is_none() {
-            let new_id = Uuid::new_v4().to_string();
+            let new_id = random_32bit_id();
             lines.push(format!("node-id {}", new_id));
             node_id = Some(new_id);
 
@@ -129,6 +130,10 @@ impl NodeSettings {
         (self.ip.clone() + ":" + &self.port.clone())
             .parse()
             .unwrap()
+    }
+
+    pub fn get_node_id(&self) -> String {
+        self.node_id.clone()
     }
 
     pub fn get_role(&self) -> String {
@@ -172,14 +177,20 @@ impl NodeSettings {
         self.hash_slots.clone()
     }
 
-    pub fn owns_slot(&self, slot: usize) -> bool {
-        self.get_hash_slots().contains(&slot)
+    pub fn owns_slot(&self, slot: u16) -> bool {
+        self.hash_slots.contains(&(slot as usize))
     }
 
-    pub fn get_node_ip_for_slot(&self, slot: usize) -> Option<String> {
+    pub fn get_node_ip_for_slot(&self, slot: u16, known_nodes: &Arc<Vec<NodeData>>) -> Option<SocketAddr> {
         // Este método debería mirar alguna tabla interna de nodos conocidos
         // Ejemplo básico -> si tuviesemos un HashMap<usize, String> donde el slot mapea a la IP
         // self.get_known_nodes().get(&slot).cloned()
+        for neighbor in known_nodes.iter() {
+            if neighbor.get_slots().contains(&slot) {
+                return Some(neighbor.get_addr())
+            }
+        }
+        None
     }
 
     /*
@@ -204,4 +215,9 @@ impl SnapshotData {
             k_changes,
         }
     }
+}
+
+pub fn random_32bit_id() -> String {
+    let id: u32 = RngCore::next_u32(&mut rand::thread_rng());
+    id.to_string()
 }

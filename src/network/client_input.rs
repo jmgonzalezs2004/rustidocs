@@ -11,7 +11,7 @@ use std::sync::{Arc, mpsc};
 pub struct ClientInput {
     client_id: String,
     connection: TcpStream,
-    instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
+    instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
     output_sender: Sender<RespMessage>,
     logger: Arc<AofLogger>,
 }
@@ -19,9 +19,9 @@ pub struct ClientInput {
 impl ClientInput {
     pub fn new(
         client_id: String,
-        instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
+        instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
         conection: TcpStream,
-        output_sender: mpsc::Sender<RespMessage>,
+        output_sender: Sender<RespMessage>,
         logger: Arc<AofLogger>,
     ) -> Self {
         Self {

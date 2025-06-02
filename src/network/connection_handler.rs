@@ -3,12 +3,13 @@ use super::client_output::ClientOutput;
 use crate::command::Instruction;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
-use std::net::{SocketAddr, TcpListener};
+use std::net::{TcpListener};
 use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
+use crate::config::node_settings::NodeSettings;
 
 pub struct Handler {
     next_id: String,
@@ -22,8 +23,8 @@ pub struct Handler {
 
 impl Handler {
     pub fn new(
-        instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
-        asettings: Arc<NodeSettings>,
+        instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
+        settings: Arc<NodeSettings>,
         logger: Arc<AofLogger>,
     ) -> Self {
         let (disconnect_sender, disconnect_receiver) = mpsc::channel();
@@ -211,13 +212,12 @@ mod tests {
 
         // Paso 2: obtenemos una dirección disponible dinámica
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
         drop(listener); // liberamos para que el handler la use
         let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
-        let logger = AofLogger::new(settings);
+        let logger = AofLogger::new(settings.clone());
 
         // Paso 3: iniciamos el handler en un hilo
-        let handler = Handler::new(instruction_tx, addr, logger);
+        let handler = Handler::new(instruction_tx, settings.clone(), logger);
         thread::spawn(move || {
             handler.init();
         });
@@ -226,7 +226,7 @@ mod tests {
         thread::sleep(Duration::from_millis(300)); // tiempo para que se inicie el handler
 
         // Paso 5: conectarse como cliente y mandar comando RESP
-        let mut stream = TcpStream::connect(addr).expect("No se pudo conectar al servidor");
+        let mut stream = TcpStream::connect(settings.get_addr()).expect("No se pudo conectar al servidor");
         let comando = b"*2\r\n$3\r\nGET\r\n$3\r\nfoo\r\n";
         stream.write_all(comando).unwrap();
         stream.flush().unwrap();
@@ -244,8 +244,8 @@ mod tests {
     fn test_update_id() {
         let dummy_sender = mpsc::channel().0;
         let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
-        let logger = AofLogger::new(settings);
-        let handler = Handler::new(dummy_sender, "127.0.0.1:0".parse().unwrap(), logger);
+        let logger = AofLogger::new(settings.clone());
+        let handler = Handler::new(dummy_sender, settings, logger);
         let mut handler = handler;
 
         assert_eq!(handler.next_id, "AAA000");

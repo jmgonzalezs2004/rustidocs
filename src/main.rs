@@ -2,7 +2,7 @@ use rustidocs::{
     cluster::cluster_node::ClusterNode,
     config::node_settings::NodeSettings,
 };
-use std::{env, error::Error, sync::Arc};
+use std::{env, error::Error};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().collect();
@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         None
     };
 
-    let mut cluster_node = ClusterNode::new(Arc::new(settings));
+    let mut cluster_node = ClusterNode::new(settings);
     cluster_node.start(known_node)?;
 
     Ok(())
