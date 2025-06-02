@@ -4,6 +4,8 @@ use super::types::NodeId;
 use super::types::SlotRange;
 use super::types::TimeStamp;
 
+
+#[derive(Debug, Clone)]
 pub struct NodeData{
     pub node_id:NodeId, // Id del nodo
     pub slot_range: SlotRange, // Rango de slots asignados al nodo (ej: 0-16383)

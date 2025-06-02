@@ -8,6 +8,7 @@ pub const ME:         u16 = 0b0100_0000;
 
 /// Flags de los nodos del cluster incluye.
 /// MASTER, SLAVE, PFAIL, FAIL, HANDSHAKE, NOADDR y ME.
+#[derive(Debug, Clone)]
 pub struct NodeFlags(u16);
 
 impl NodeFlags {
