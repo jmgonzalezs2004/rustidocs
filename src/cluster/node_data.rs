@@ -1,17 +1,25 @@
 use super::flags::*;
-
+use super::types::Epoch;
 use super::types::NodeId;
 use super::types::SlotRange;
+use super::types::TimeStamp;
 
 pub struct NodeData{
     pub node_id:NodeId, // Id del nodo
-    current_epoch:u64, // Epoch global del cluster
-    config_epoch:u64, // Epoch de la configuración del nodo
-    node_flags: NodeFlags, // Bitmap de flags del nodo (ej: replica, master, etc)
     pub slot_range: SlotRange, // Rango de slots asignados al nodo (ej: 0-16383)
+
+    current_epoch:Epoch, // Epoch global del cluster
+    config_epoch:Epoch, // Epoch de la configuración del nodo
+    node_flags: NodeFlags, // Bitmap de flags del nodo (ej: replica, master, etc)
     //Sender Tcp(Puerto para recibir info del cluster)
     cluster_state:bool, // Estado del nodo en el cluster (activo/inactivo)
     master_id:Option<NodeId>, // Id del nodo master, si es que existe
+
+
+    //Aca los campos relacionados al ping pong
+    ping_send: Option<TimeStamp>, 
+    pong_received: Option<TimeStamp>, 
+    fail_time: Option<TimeStamp>, 
 }
 
 
@@ -25,6 +33,9 @@ impl NodeData {
             slot_range: (0,0), // Rango vacio
             cluster_state: false,
             master_id: None,
+            ping_send: None,
+            pong_received: None,
+            fail_time: None,
         };
 
         data.node_flags.set(ME); // Marca este nodo como "ME"
