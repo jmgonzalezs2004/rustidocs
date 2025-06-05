@@ -1,10 +1,7 @@
-use std::{
-    error::Error,
-    sync::{Arc, RwLock, mpsc},
-    thread,
-};
-use std::sync::mpsc::Sender;
-use std::time::Duration;
+use crate::cluster::node_data::NodeData;
+use crate::cluster::node_input::start_listening;
+use crate::cluster::node_output::send_data;
+use crate::command::Instruction;
 use crate::{
     command::command_executor::CommandExecutor,
     config::node_settings::NodeSettings,
@@ -13,22 +10,29 @@ use crate::{
     pubsub::channel_manager::ChannelManager,
     storage::{DataStore, DiskLoader, SnapshotManager},
 };
-use crate::cluster::node_data::NodeData;
-use crate::cluster::node_input::start_listening;
-use crate::cluster::node_output::send_data;
-use crate::command::Instruction;
+use std::sync::mpsc::Sender;
+use std::time::Duration;
+use std::{
+    error::Error,
+    sync::{Arc, RwLock, mpsc},
+    thread,
+};
 
 pub struct ClusterNode {
     settings: Arc<NodeSettings>,
     logger: Arc<AofLogger>,
-    known_nodes: Arc<Vec<NodeData>>
+    known_nodes: Arc<Vec<NodeData>>,
 }
 
 impl ClusterNode {
     pub fn new(settings: Arc<NodeSettings>) -> Self {
         let logger = AofLogger::new(settings.clone());
         let known_nodes = Arc::new(Vec::<NodeData>::new());
-        ClusterNode { settings, logger, known_nodes, }
+        ClusterNode {
+            settings,
+            logger,
+            known_nodes,
+        }
     }
 
     pub fn start(&mut self, known_node: Option<String>) -> Result<(), Box<dyn Error>> {
@@ -36,7 +40,8 @@ impl ClusterNode {
 
         self.start_snapshot(ds.clone());
 
-        let (instruction_sender, instruction_receiver) = mpsc::channel::<(String, Instruction, Sender<RespMessage>)>();
+        let (instruction_sender, instruction_receiver) =
+            mpsc::channel::<(String, Instruction, Sender<RespMessage>)>();
         let (pubsub_sender, pubsub_receiver) = mpsc::channel();
 
         let logger_clone = self.logger.clone();
@@ -64,7 +69,11 @@ impl ClusterNode {
         });
 
         // Handler
-        let connection_handler = Handler::new(instruction_sender.clone(), self.settings.clone(), self.logger.clone());
+        let connection_handler = Handler::new(
+            instruction_sender.clone(),
+            self.settings.clone(),
+            self.logger.clone(),
+        );
         thread::spawn(move || {
             connection_handler.init();
         });
@@ -80,27 +89,35 @@ impl ClusterNode {
             self.settings.get_addr(),
             self.settings.get_node_id()
         );
-        
+
         //Listener - nodo a nodo
         let settings_listener_clone = self.settings.clone();
-        let _ = thread::Builder::new().name("node_listener".to_string()).spawn(move || {
-            start_listening(settings_listener_clone);
-        });
-        
+        let _ = thread::Builder::new()
+            .name("node_listener".to_string())
+            .spawn(move || {
+                start_listening(settings_listener_clone);
+            });
+
         // PRUEBA! NO VA ACÁ!!!
         if self.settings.get_addr() != "127.0.0.1:7002".parse().unwrap() {
             let settings_ping_clone = self.settings.clone();
-            let _ = thread::Builder::new().name("ping".to_string()).spawn(move || {
-                let mut i = 0;
-                loop {
-                    thread::sleep(Duration::from_secs(2));
-
-                    send_data(&settings_ping_clone, "127.0.0.1:7002".to_string(), format!("ping nro: {}", i).as_bytes());
-                    i += 1;
-                }
-            });
+            let _ = thread::Builder::new()
+                .name("ping".to_string())
+                .spawn(move || {
+                    let mut i = 0;
+                    loop {
+                        thread::sleep(Duration::from_secs(2));
+                        // Enviar al puerto de cluster (17002)
+                        let cluster_addr = "127.0.0.1:17002".to_string();
+                        send_data(
+                            &settings_ping_clone,
+                            cluster_addr,
+                            format!("ping nro: {}", i).as_bytes(),
+                        );
+                        i += 1;
+                    }
+                });
         }
-        
 
         loop {
             thread::park(); // o usar otra estrategia para mantener el hilo principal vivo
