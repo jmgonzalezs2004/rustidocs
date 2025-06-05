@@ -20,6 +20,14 @@ pub struct NodeMessage {
     pub long_data: u16, // Opcional, para enviar datos adicionales, son bits
 }
 
+pub struct GossipMessage {
+    // Aca irian los atributos del gossip message
+    pub sender_id: NodeId,
+    pub entries: Vec<GossipEntry>,
+    pub timestamp: TimeStamp,
+    pub epoch: Epoch,
+}
+
 pub struct GossipEntry {
     // Aca irian los gossip Entry
     pub node_id: NodeId,
