@@ -1,5 +1,6 @@
 use eframe::egui::accesskit::Node;
 
+use crate::cluster::types::GossipEntry;
 use crate::cluster::types::NodeMessage;
 use crate::config::node_settings::NodeSettings;
 use crate::network::RespMessage;
@@ -61,5 +62,76 @@ pub fn handle_node_message(message: NodeMessage) {
     match message.requestType {
         GOSSIPTYPE => println!("Received ping with data: {:?}", message.data),
         _ => println!("Unknown request type"),
+    }
+}
+
+pub fn save_data_from_vector(vec: Vec<u8>) -> Vec<u8> {
+    let mut vec_serialized: Vec<u8> = Vec::new();
+
+    // Paso la longitud total del vector en bits (u16, 2 bytes)
+    let len_bits = (vec.len() * 8) as u8;
+    let len_bits_bytes = len_bits.to_be_bytes();
+    vec_serialized.extend_from_slice(&len_bits_bytes);
+
+    // Itero en el vector, para cada elemento:
+    for &element in &vec {
+        // Guardo la longitud en bits del elemento (siempre 8 para u8)
+        let elem_len_bits = 8u8;
+        vec_serialized.push(elem_len_bits);
+
+        // Guardo el elemento serializado (ya es un byte)
+        vec_serialized.push(element);
+    }
+
+    // Retorno el vector serializado en bytes
+    vec_serialized
+}
+
+//recivo el vec en bytes y lo reconstruyo
+// Aquí se puede implementar la lógica para reconstruir el vector a partir de los bytes
+pub fn reconstruct_vector(vec_serialized: Vec<u8>) -> Vec<u8> {
+    let mut vec_reconstructed: Vec<u8> = Vec::new();
+
+    if vec_serialized.len() < 2 {
+        return vec_reconstructed;
+    }
+
+    // Tomo la longitud total en bits del primer byte
+    let total_bits = vec_serialized[0] as usize;
+    let len = total_bits / 8;
+
+    // Empiezo a leer desde el índice 1
+    let mut index = 1;
+    for _ in 0..len {
+        if index + 1 >= vec_serialized.len() {
+            break;
+        }
+        let _elem_len_bits = vec_serialized[index]; // normalmente 8
+        let elem = vec_serialized[index + 1];
+        vec_reconstructed.push(elem);
+        index += 2;
+    }
+
+    vec_reconstructed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_save_data_from_vector() {
+        let data = vec![1, 2, 3, 4, 5];
+        let serialized = save_data_from_vector(data.clone());
+        println!("Serialized data: {:?}", serialized);
+    }
+
+    #[test]
+    fn test_reconstruct_vector() {
+        let data = vec![1, 2, 3, 4, 59, 7];
+        let serialized = save_data_from_vector(data.clone());
+        let reconstructed = reconstruct_vector(serialized.clone());
+        println!("Reconstructed data: {:?}", reconstructed);
+        println!("Original data: {:?}", serialized);
     }
 }
