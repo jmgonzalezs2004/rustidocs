@@ -1,6 +1,6 @@
 use eframe::egui::accesskit::Node;
 
-use crate::cluster::types::GossipEntry;
+use crate::cluster::types::GossipMessage;
 use crate::cluster::types::NodeMessage;
 use crate::config::node_settings::NodeSettings;
 use crate::network::RespMessage;
@@ -12,8 +12,6 @@ use std::sync::Arc;
 const GOSSIPTYPE: u8 = 0; // Tipo de mensaje para gossip
 
 pub fn start_listening(settings: Arc<NodeSettings>) {
-    // TODO: La idea es que se llame desde el nodo y se quede escuchando todo lo
-    // que se envíe al nodo en sí (comunicación nodo a nodo solo)
     let addr = settings.get_addr();
     let port = addr.port();
     let ip = addr.ip();
@@ -38,13 +36,28 @@ pub fn start_listening(settings: Arc<NodeSettings>) {
                     // Leer 2 bytes (16 bits)
                     let mut large_data = [0u8; 2];
                     buffer.read_exact(&mut large_data).unwrap();
-                    let raw_bytes_large_data = u16::from_be_bytes(large_data); // o from_le_bytes según tu protocolo
+                    let raw_bytes_large_data = u16::from_be_bytes(large_data);
 
                     // Leer el resto de los datos, cuyo tamaño es raw_bytes_large_data
                     let mut data = vec![0u8; raw_bytes_large_data as usize];
                     buffer.read_exact(&mut data).unwrap();
 
-                    let aux = NodeMessage::new(request_type, data, raw_bytes_large_data);
+                    if request_type == GOSSIPTYPE {
+                        // Aquí deserializas el GossipMessage desde los datos recibidos
+                        match GossipMessage::from_bytes(&data) {
+                            Ok(gossip_msg) => {
+                                println!("GossipMessage recibido: {:?}", gossip_msg);
+                                // Aquí puedes llamar a una función para manejar el GossipMessage
+                            }
+                            Err(e) => {
+                                println!("Error al deserializar GossipMessage: {}", e);
+                            }
+                        }
+                    } else {
+                        // NodeMessage normal
+                        let aux = NodeMessage::new(request_type, data, raw_bytes_large_data);
+                        handle_node_message(aux);
+                    }
                 }
                 Err(_) => {
                     println!("Something happened while receiving data from node!");
