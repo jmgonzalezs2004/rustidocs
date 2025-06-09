@@ -1,3 +1,4 @@
+use crate::cluster::join_message::JoinMessage;
 use crate::cluster::node_data::NodeData;
 use crate::cluster::node_input::start_listening;
 use crate::command::Instruction;
@@ -9,18 +10,24 @@ use crate::{
     pubsub::channel_manager::ChannelManager,
     storage::{DataStore, DiskLoader, SnapshotManager},
 };
+use std::io::Write;
 use std::sync::mpsc::Sender;
-use std::time::Duration;
 use std::{
     error::Error,
     sync::{Arc, RwLock, mpsc},
     thread,
 };
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, TcpStream};
 use crate::cluster::gossip_sender::GossipSender;
 use crate::cluster::node_output::NodeOutput;
 use crate::cluster::types::{KnownNode, NodeId};
+
+// TODO: sacar esto de acá y ponerlo en un archivo de constantes
+// o en el archivo de types.rs
+const GOSSIPTYPE: u8 = 0; // Tipo de mensaje para gossip
+const JOINTYPE: u8 = 1;
+pub(crate) const REHASHTYPE: u8 = 2;
 
 pub struct ClusterNode {
     settings: Arc<NodeSettings>, // TODO: ya no necesita más el arc!!
@@ -88,7 +95,29 @@ impl ClusterNode {
         // Inicializar conexión con otro nodo si se pasa
         if let Some(addr) = known_node {
             println!("Intentando conectar con nodo conocido: {}", addr);
-            // TODO: enviar mensaje de join via TCP a ese nodo
+            let addr_clone = addr.clone();
+            if let Ok(mut stream) = TcpStream::connect(addr) {
+                let join_msg = JoinMessage::new(
+                    self.settings.get_node_id(),
+                    self.settings.get_node_ip().to_string(),
+                    self.settings.get_node_port().to_string(),
+                );
+                let data = join_msg.to_bytes();
+                let length = data.len() as u16;
+
+                // Armamos el paquete completo: tipo (1 byte), largo (2 bytes), data
+                let mut msg = vec![JOINTYPE];
+                msg.extend_from_slice(&length.to_be_bytes());
+                msg.extend_from_slice(&data);
+
+                stream.write_all(&msg).unwrap();
+                println!("JoinMessage enviado a {}", addr_clone);
+            } else {
+                println!("No se pudo conectar con {}", addr_clone);
+            }
+        } else {
+            // por default el nodo se inicia con todos los slots disponibles
+            println!("Soy el primer nodo, me quedo con todos los slots disponibles");
         }
 
         println!(
@@ -99,7 +128,7 @@ impl ClusterNode {
 
         //Listener - nodo a nodo
         let (output_sender, output_receiver) = mpsc::channel::<(NodeId, SocketAddr)>();
-        let settings_listener_clone = self.settings.clone();
+        let settings_listener_clone = Arc::new(RwLock::new((*self.settings).clone()));
         let nodes_ref_clone = self.known_nodes.clone();
         let _ = thread::Builder::new()
             .name("node_listener".to_string())

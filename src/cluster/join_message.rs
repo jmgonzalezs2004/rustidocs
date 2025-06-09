@@ -1,0 +1,121 @@
+use std::collections::HashMap;
+use std::io::Write;
+use std::net::SocketAddr;
+use std::str::FromStr;
+use std::sync::{Arc, RwLock};
+use std::sync::mpsc::Sender;
+
+use crate::cluster::rehash_message::RehashMessage;
+use crate::cluster::types::{KnownNode, NodeId};
+use crate::config::node_settings::NodeSettings;
+use crate::cluster::cluster_node::REHASHTYPE;
+
+#[derive(Debug, Clone)]
+pub struct JoinMessage {
+    pub node_id: NodeId,
+    pub ip: String,
+    pub port: String,
+}
+
+impl JoinMessage {
+    pub fn new(node_id: NodeId, ip: String, port: String) -> Self {
+        Self { node_id, ip, port }
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        // Serialización básica
+        let mut result = Vec::new();
+        result.extend_from_slice(self.node_id.as_bytes());
+        result.push(0); // Separador
+        result.extend_from_slice(self.ip.as_bytes());
+        result.push(0);
+        result.extend_from_slice(self.port.as_bytes());
+        result
+    }
+
+    pub fn from_bytes(data: &[u8]) -> Result<Self, String> {
+        let parts: Vec<&[u8]> = data.split(|b| *b == 0).collect();
+        if parts.len() != 3 {
+            return Err("JoinMessage: expected 3 parts".to_string());
+        }
+
+        let node_id = String::from_utf8(parts[0].to_vec()).map_err(|e| e.to_string())?;
+        let ip = String::from_utf8(parts[1].to_vec()).map_err(|e| e.to_string())?;
+        let port = String::from_utf8(parts[2].to_vec()).map_err(|e| e.to_string())?;
+
+        Ok(Self { node_id, ip, port })
+    }
+}
+
+pub fn handle_join_message(
+    join_msg: JoinMessage,
+    output_sender: &Sender<(NodeId, SocketAddr)>,
+    known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    settings: &Arc<RwLock<NodeSettings>>,
+){
+    let mut nodes = known_nodes.write().unwrap();
+
+    // Si el nodo ya está, ignoramos
+    if nodes.contains_key(&join_msg.node_id) {
+        println!("Nodo {} ya estaba en known_nodes", join_msg.node_id);
+        return;
+    }
+
+    // Insertar nuevo nodo
+    let new_node = KnownNode::new(join_msg.node_id.clone(), join_msg.ip.clone(), join_msg.port.clone());
+    let addr_str = format!("{}:{}", join_msg.ip, join_msg.port.parse::<usize>().unwrap() + 10000);
+    let socket_addr = SocketAddr::from_str(&addr_str).unwrap();
+    output_sender.send((new_node.get_id(), socket_addr)).unwrap();
+
+    nodes.insert(join_msg.node_id.clone(), new_node);
+    println!("Nuevo nodo agregado: {}", join_msg.node_id);
+
+    // Rehashing muy simple: dividir los slots del nodo actual
+    let my_id = settings.read().unwrap().get_node_id();
+    if let Some(myself) = nodes.get_mut(&my_id) {
+        let mut my_slots = myself.get_slots().clone();
+        let half = my_slots.len() / 2;
+        let new_node_slots: Vec<u16> = my_slots.drain(..half).collect();
+
+        // Update my own slots
+        myself.set_hash_slots(my_slots);
+
+        // Asignar al nuevo nodo
+        if let Some(new_node) = nodes.get_mut(&join_msg.node_id) {
+            new_node.set_hash_slots(new_node_slots.clone());
+        }
+
+        println!("Rehashing: asigné {} slots a {}", new_node_slots.len(), join_msg.node_id);        
+
+        if !new_node_slots.is_empty() {
+            let start = *new_node_slots.first().unwrap();
+            let end = *new_node_slots.last().unwrap();
+
+            let rehash_msg = RehashMessage::new(
+                join_msg.node_id.clone(),
+                start,
+                end,
+            );
+            let rehash_bytes = rehash_msg.to_bytes();
+
+            // Enviar tipo + tamaño + mensaje
+            let mut full_msg = vec![REHASHTYPE];
+            let len = rehash_bytes.len() as u16;
+            full_msg.extend_from_slice(&len.to_be_bytes());
+            full_msg.extend_from_slice(&rehash_bytes);
+
+            // TCP al nuevo nodo
+            if let Ok(mut stream) = std::net::TcpStream::connect(socket_addr) {
+                if let Err(e) = stream.write_all(&full_msg) {
+                    println!("Error enviando RehashMessage a {}: {}", join_msg.node_id, e);
+                } else {
+                    println!("RehashMessage enviado a {}: {:?}", join_msg.node_id, rehash_msg);
+                }
+            } else {
+                println!("No se pudo conectar con el nuevo nodo {} para enviar RehashMessage", join_msg.node_id);
+            }
+        } else {
+            println!("No hay slots para asignar al nuevo nodo {}", join_msg.node_id);
+        }
+    }
+}

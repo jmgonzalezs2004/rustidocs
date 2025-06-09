@@ -1,14 +1,12 @@
 use std::collections::HashMap;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, RwLock};
 use std::sync::mpsc::Receiver;
 use std::thread;
 use std::time::Duration;
-use eframe::egui::accesskit::Node;
-use crate::cluster::node_data::NodeData;
-use super::types::{GossipEntry, KnownNode, NodeId};
-use super::types::{GossipMessage, NodeMessage};
+use super::types::NodeId;
+use super::types::NodeMessage;
 
 
 /// Recibe un paquete de datos y a que nodo enviarselo

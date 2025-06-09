@@ -177,8 +177,16 @@ impl NodeSettings {
         (aux + 10000).to_string()
     }
 
+    pub fn get_node_ip(&self) -> String {
+        self.ip.clone()
+    }
+
     pub fn get_hash_slots(&self) -> SlotRange {
         self.slots_range.clone()
+    }
+
+    pub fn set_hash_slots(&mut self, slots: SlotRange) {
+        self.slots_range = slots;
     }
 
     pub fn owns_slot(&self, slot: u16) -> bool {

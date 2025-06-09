@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use crate::cluster::join_message::{handle_join_message, JoinMessage};
+use crate::cluster::rehash_message::RehashMessage;
 use crate::cluster::types::{GossipMessage, KnownNode, NodeId};
 use crate::cluster::types::NodeMessage;
 use crate::config::node_settings::NodeSettings;
@@ -7,12 +9,17 @@ use std::net::{SocketAddr, TcpListener};
 use std::str::FromStr;
 use std::sync::{Arc, RwLock};
 use std::sync::mpsc::Sender;
-use crate::cluster::node_output::NodeOutput;
+
+// TODO: estaría bueno poner la lógica de cada tipo de mensaje en una estructura 
+// separada, para que node_input.rs no tenga toda la implementación de los mensajes,
+// sino que solo se encargue de recibirlos y despacharlos a la estructura correspondiente.
 
 const GOSSIPTYPE: u8 = 0; // Tipo de mensaje para gossip
+const JOINTYPE: u8 = 1;
+const REHASHTYPE: u8 = 2;
 
-pub fn start_listening(settings: Arc<NodeSettings>, output_sender: Sender<(NodeId, SocketAddr)>, known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>) {
-    let addr = settings.get_addr();
+pub fn start_listening(settings: Arc<RwLock<NodeSettings>>, output_sender: Sender<(NodeId, SocketAddr)>, known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>) {
+    let addr = settings.read().unwrap().get_addr();
     let port = addr.port();
     let ip = addr.ip();
 
@@ -42,36 +49,73 @@ pub fn start_listening(settings: Arc<NodeSettings>, output_sender: Sender<(NodeI
                     let mut data = vec![0u8; raw_bytes_large_data as usize];
                     buffer.read_exact(&mut data).unwrap();
 
-                    if request_type == GOSSIPTYPE {
-                        match GossipMessage::from_bytes(&data) {
-                            Ok(gossip_msg) => {
-                                println!("GossipMessage recibido: {:?}", gossip_msg);
-                                let entries = gossip_msg.get_entries();
-                                {
-                                    let mut known_nodes_aux = known_nodes.write().unwrap();
-                                    for entry in entries {
-                                        known_nodes_aux
-                                            .entry(entry.get_id())
-                                            .or_insert_with(|| {
-                                                println!("inserte nuevo nodo {:?}", entry.get_id());
-                                                let aux = KnownNode::new(entry.get_id(), entry.get_ip(), entry.get_port());
-                                                let node_addr = format!("{}:{}", entry.get_ip(), (usize::from_str(&*entry.get_port()).unwrap())+10000);
-                                                output_sender.send((aux.get_id(), node_addr.parse().unwrap())).unwrap();
-                                                aux
-                                            });
-                                        // TODO: Update fields si algo cambio
+                    match request_type {
+                        GOSSIPTYPE => {
+                            match GossipMessage::from_bytes(&data) {
+                                Ok(gossip_msg) => {
+                                    println!("GossipMessage recibido: {:?}", gossip_msg);
+                                    let entries = gossip_msg.get_entries();
+                                    {
+                                        let mut known_nodes_aux = known_nodes.write().unwrap();
+                                        for entry in entries {
+                                            known_nodes_aux
+                                                .entry(entry.get_id())
+                                                .or_insert_with(|| {
+                                                    println!("inserte nuevo nodo {:?}", entry.get_id());
+                                                    let aux = KnownNode::new(entry.get_id(), entry.get_ip(), entry.get_port());
+                                                    let node_addr = format!("{}:{}", entry.get_ip(), (usize::from_str(&*entry.get_port()).unwrap())+10000);
+                                                    output_sender.send((aux.get_id(), node_addr.parse().unwrap())).unwrap();
+                                                    aux
+                                                });
+                                            // TODO: Update fields si algo cambio
+                                        }
+                                        println!("after : {:?}", known_nodes_aux);
                                     }
-                                    println!("after : {:?}", known_nodes_aux);
+                                }
+                                Err(e) => {
+                                    println!("Error al deserializar GossipMessage: {}", e);
                                 }
                             }
-                            Err(e) => {
-                                println!("Error al deserializar GossipMessage: {}", e);
+                        },
+                        JOINTYPE => {
+                            match JoinMessage::from_bytes(&data) {
+                                Ok(join_msg) => {
+                                    println!("JoinMessage recibido: {:?}", join_msg);
+                                    handle_join_message(join_msg, &output_sender, &known_nodes, &settings);
+                                }
+                                Err(e) => {
+                                    println!("Error al deserializar JoinMessage: {}", e);
+                                }
                             }
-                        }
-                    } else {
+                        },
+                        REHASHTYPE => {
+                            match RehashMessage::from_bytes(&data) {
+                                Ok(rehash_msg) => {
+                                    println!("RehashMessage recibido: {:?}", rehash_msg);
+                                    if rehash_msg.node_id == settings.read().unwrap().get_node_id() {
+                                        {
+                                            let mut settings_guard = settings.write().unwrap();
+                                            settings_guard.set_hash_slots((rehash_msg.start_slot, rehash_msg.end_slot));
+                                            println!(
+                                                "Actualizado hash_slots del nodo {}: {:?}",
+                                                rehash_msg.node_id,
+                                                settings_guard.get_hash_slots()
+                                            );
+                                        }
+                                    } else {
+                                        println!("RehashMessage no era para este nodo ({})", settings.read().unwrap().get_node_id());
+                                    }
+                                }
+                                Err(e) => {
+                                    println!("Error al deserializar RehashMessage: {}", e);
+                                }
+                            }
+                        },
+                        _ => {
                         // NodeMessage normal
                         let aux = NodeMessage::new(request_type, raw_bytes_large_data, data);
                         handle_node_message(aux);
+                        }
                     }
                     // TODO: Canal al output para triggerear? Hay que responder con el pong/gossip de nuevo!
                 }

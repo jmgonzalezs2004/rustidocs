@@ -7,6 +7,7 @@ pub type SlotRange = (u16, u16);
 
 pub type TimeStamp = i64;
 pub type Epoch = u64;
+
 // PARA ESTOS DOS STRUCTS HAY QUE IMPLEMENTAR UN PARSEO A BINARIO
 // QUE ES EL PROTOCOLO DE ENVIO DE INFORMACION INTER NODAL
 // NO SE USA EL PROTOCOLO RESP, SE USA PROTOCOLO BINARIO PROPIO
@@ -350,4 +351,8 @@ impl KnownNode {
         let aux = format!("{}:{}", self.node_ip, self.node_port);
         aux.parse().unwrap()
     }
+
+    pub fn set_hash_slots(&mut self, slots: Vec<u16>) {
+        self.slots = slots;
+    }    
 }

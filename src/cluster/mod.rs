@@ -4,6 +4,8 @@ pub mod hash_slot;
 
 pub mod node_data;
 pub mod node_input;
+pub mod join_message;
+pub mod rehash_message;
 
 pub mod types;
 pub mod cluster_data;
