@@ -1,34 +1,79 @@
+use std::collections::HashMap;
 use std::io::Write;
-use std::net::SocketAddr;
-use std::sync::Arc;
+use std::net::{SocketAddr, TcpStream};
+use std::sync::{Arc, Mutex, RwLock};
+use std::sync::mpsc::Receiver;
+use std::thread;
+use std::time::Duration;
+use eframe::egui::accesskit::Node;
 use crate::cluster::node_data::NodeData;
-use crate::config::node_settings::NodeSettings;
+use super::types::{GossipEntry, KnownNode, NodeId};
+use super::types::{GossipMessage, NodeMessage};
 
-pub fn send_ev_known_node(_: Arc<NodeSettings>, neighbour_nodes: Arc<Vec<NodeData>>, data: &[u8]) {
-    // La idea es usar esta función para enviar a cada nodo conocido el array de bytes
-    // Todo: El mensaje tiene que estar serializado antes -> Redis no usa serialización estándar entre nodos -> Propia
-    for neighbour in neighbour_nodes.iter() {
-        let neighbor_addr = neighbour.get_addr();
-        if let Ok(mut stream) = std::net::TcpStream::connect(neighbor_addr) {
-            let _ = stream.write_all(data);
-        } else {
-            // TODO: implementar algo más para la lógica del nodo desconectado
-            println!("Un nodo está desconectado!");
-        }
-    }
+
+/// Recibe un paquete de datos y a que nodo enviarselo
+/// a diferencia de ClientOutput que cada instancia contenia la salida de un solo cliente.
+/// node output contiene el socket de todos los nodos del cluster.
+pub struct NodeOutput {
+    node_sockets: Arc<RwLock<HashMap<NodeId, TcpStream>>>,
 }
 
-// TODO: Función para enviar datos a un único nodo
-// Idealmente mando todo a un nodo a un nodo que conozco
-//pub fn send_data(settings: Arc<NodeSettings>, node_data: Arc<NodeData>, data: &[u8]) {
-pub fn send_data(settings: &Arc<NodeSettings>, node_addr: String, data: &[u8]) {
-    //let addr = node_data.get_addr();
-    let addr: SocketAddr = node_addr.parse().unwrap();
-    if let Ok(mut stream) = std::net::TcpStream::connect(addr) {
-        let _ = stream.write_all(data);
-        println!("Data sent to {:?}", addr);
-    } else {
-        // TODO: implementar algo más para la lógica del nodo desconectado
-        println!("Un nodo está desconectado!");
+impl NodeOutput {
+    pub fn new(node_receiver: Receiver<(NodeId, SocketAddr)>) -> Self {
+        
+        
+        let mut res = NodeOutput {
+            node_sockets: Arc::new(RwLock::new(HashMap::new())),
+        };
+        res.run(node_receiver);
+        res
     }
+
+    pub fn run(&mut self, node_receiver: Receiver<(NodeId, SocketAddr)>) {
+        let aux = self.node_sockets.clone();
+        thread::spawn(move || {
+            loop {
+                match node_receiver.try_recv() {
+                    Ok(data) => {
+                        // TODO: Shutwdown msg o Drop!
+                        NodeOutput::add_node_socket(aux.clone(), data.0, data.1);
+                    }
+                    Err(_) => {
+                        thread::sleep(Duration::from_secs(2));
+                    }
+                }
+            }
+        });
+    }
+
+
+
+    /// Agrega un socket para un nodo específico.
+    fn add_node_socket(map: Arc<RwLock<HashMap<NodeId, TcpStream>>>, node_id: NodeId, node_addr: SocketAddr) {
+        // TODO: Usar cuando llega al input nodeentries nuevas!!!"
+        match TcpStream::connect(node_addr) {
+            Ok(stream) => {
+                let mut sockets = map.write().unwrap();
+                sockets.insert(node_id, stream);
+            },
+            Err(e) => {
+                println!("Error al guardar stream: {}", e);
+            }
+        }
+    }
+
+    /// Envía un mensaje a un nodo específico.
+    pub(crate) fn send_to_node(&mut self, node_id: &NodeId, data: NodeMessage) {
+        //data.to_binary();
+        let map = self.node_sockets.read().unwrap();
+        if let Some(mut stream) = map.get(node_id) {
+            match stream.write_all(&*data.serialize()) {
+                Ok(_) => {},
+                Err(e) => {
+                    println!("Error al enviar stream desde output: {}", e);
+                }
+            }
+        }
+    }
+
 }

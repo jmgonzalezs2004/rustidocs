@@ -1,6 +1,5 @@
 use crate::cluster::node_data::NodeData;
 use crate::cluster::node_input::start_listening;
-use crate::cluster::node_output::send_data;
 use crate::command::Instruction;
 use crate::{
     command::command_executor::CommandExecutor,
@@ -17,19 +16,27 @@ use std::{
     sync::{Arc, RwLock, mpsc},
     thread,
 };
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use crate::cluster::gossip_sender::GossipSender;
+use crate::cluster::node_output::NodeOutput;
+use crate::cluster::types::{KnownNode, NodeId};
 
 pub struct ClusterNode {
-    settings: Arc<NodeSettings>,
+    settings: Arc<NodeSettings>, // TODO: ya no necesita más el arc!!
+    node_data: Arc<RwLock<NodeData>>,
     logger: Arc<AofLogger>,
-    known_nodes: Arc<Vec<NodeData>>,
+    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
 }
 
 impl ClusterNode {
     pub fn new(settings: Arc<NodeSettings>) -> Self {
         let logger = AofLogger::new(settings.clone());
-        let known_nodes = Arc::new(Vec::<NodeData>::new());
+        let node_data = Arc::new(RwLock::new(NodeData::new(settings.clone(), settings.get_node_id())));
+        let known_nodes = Arc::new(RwLock::new(HashMap::<NodeId, KnownNode>::new()));
         ClusterNode {
             settings,
+            node_data,
             logger,
             known_nodes,
         }
@@ -91,15 +98,17 @@ impl ClusterNode {
         );
 
         //Listener - nodo a nodo
+        let (output_sender, output_receiver) = mpsc::channel::<(NodeId, SocketAddr)>();
         let settings_listener_clone = self.settings.clone();
+        let nodes_ref_clone = self.known_nodes.clone();
         let _ = thread::Builder::new()
             .name("node_listener".to_string())
             .spawn(move || {
-                start_listening(settings_listener_clone);
+                start_listening(settings_listener_clone, output_sender, nodes_ref_clone);
             });
 
         // PRUEBA! NO VA ACÁ!!!
-        if self.settings.get_addr() != "127.0.0.1:7002".parse().unwrap() {
+        /*if self.settings.get_addr() != "127.0.0.1:7002".parse().unwrap() {
             let settings_ping_clone = self.settings.clone();
             let _ = thread::Builder::new()
                 .name("ping".to_string())
@@ -117,10 +126,15 @@ impl ClusterNode {
                         i += 1;
                     }
                 });
-        }
+        }*/
+        
+        let node_output = NodeOutput::new(output_receiver, );
+        
+        let mut gossip_sender = GossipSender::new(node_output);
+        gossip_sender.ping(&self.node_data.clone(), &self.known_nodes.clone(), 3);
 
         loop {
-            thread::park(); // o usar otra estrategia para mantener el hilo principal vivo
+            thread::park();  // o usar otra estrategia para mantener el hilo principal vivo
         }
     }
 
@@ -136,3 +150,4 @@ impl ClusterNode {
         snapshotter.start();
     }
 }
+

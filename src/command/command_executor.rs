@@ -1,6 +1,7 @@
 //! Implementación de la estructura ejecutora de comandos
 //! y los comandos en sí.
 
+use std::collections::HashMap;
 // IMPORTS
 use crate::{
     command::{
@@ -19,6 +20,7 @@ use std::sync::{
     mpsc::{Receiver, Sender},
 };
 use crate::cluster::node_data::NodeData;
+use crate::cluster::types::{KnownNode, NodeId};
 
 // CÓDIGO
 /// Estructura ejecutora de comandos, responsabilidades:
@@ -31,7 +33,7 @@ pub struct CommandExecutor {
     settings: Arc<NodeSettings>,
     logger: Arc<AofLogger>,
     pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
-    nodes_list: Arc<Vec<NodeData>>,
+    nodes_list: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
 }
 
 impl CommandExecutor {
@@ -41,7 +43,7 @@ impl CommandExecutor {
         settings: Arc<NodeSettings>,
         logger: Arc<AofLogger>,
         pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
-        nodes_list: Arc<Vec<NodeData>>,
+        nodes_list: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     ) -> Self {
         Self {
             ds_guard,
@@ -298,6 +300,10 @@ impl Command {
                     message,
                 )
             }
+            Command::Meet(ip) => {
+                let settings = settings.clone().unwrap();
+                send_first_ping(ip, settings)
+            },
             _ => Err("Error non only-read command".to_string()),
         }
     }

@@ -63,6 +63,9 @@ pub enum Command {
     Subscribe(String),            // Subscribe a un canal
     Unsubscribe(String),          // Unsubscribe a un canal
     Publish(String, RespMessage), // Publica un mensaje en un canal
+    
+    // CLUSTER COMMANDS
+    Meet(String),
 }
 
 pub struct Context {

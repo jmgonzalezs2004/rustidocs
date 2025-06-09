@@ -10,10 +10,14 @@ use crate::network::RespMessage;
 use crate::storage::DataStore;
 use crate::storage::snapshot_manager::create_dump;
 use std::collections::HashSet;
+use std::io::Write;
+use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::sync::mpsc::Sender;
 use std::thread;
+use eframe::egui::Response;
+use crate::cluster::types::{GossipEntry, GossipMessage, KnownNode, NodeMessage};
 
 // MENSAJES DE ERROR
 static ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
@@ -462,5 +466,33 @@ pub fn publish(
         Ok(ResponseType::Str("Successfully published".to_string()))
     } else {
         Err(response)
+    }
+}
+
+pub fn send_first_ping(ip: &String, settings: Arc<NodeSettings>,) -> Result<ResponseType, String> {
+    match TcpStream::connect(ip) {
+        Ok(mut stream) => {
+            let addr = settings.get_addr();
+            let entry = vec![GossipEntry::new(settings.get_node_id(), addr.ip().to_string(), addr.port().to_string())];
+            // TODO: Los campos de gossip message son los del header común, no van ahí.
+            // TODO: Epoch sale del NodeData!
+            let gossip_msg = GossipMessage::new(settings.get_node_id(), 0, [0, 0], addr.port().to_string(), entry);
+            let aux = gossip_msg.serialize();
+            let message = NodeMessage::new(0, aux.len() as u16, aux);
+            
+            match stream.write_all(&message.serialize()).map_err(|_| "Error {}") {
+                Ok(_) => {
+                    Ok(ResponseType::Str("Ok".to_string()))
+                }
+                Err(_) => {
+                    Err("Error sending data".to_string())
+                }
+            }
+            
+        }
+        Err(e) => {
+            println!("Failed to connect: {}", e);
+            Err("Failed to connect to server".to_string())
+        }
     }
 }

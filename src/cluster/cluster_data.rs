@@ -7,7 +7,7 @@ use std::collections::HashMap;
 /// Mapa de nodos en el cluster, guarda informacion de cada nodo
 pub struct ClusterData{
     local_node: NodeId, // Id del nodo actual
-    cluster_data: HashMap<NodeId, NodeData>, 
+    cluster_data: HashMap<NodeId, NodeData>,
 }
 
 

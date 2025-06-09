@@ -1,17 +1,16 @@
-use eframe::egui::accesskit::Node;
-
-use crate::cluster::types::GossipMessage;
+use std::collections::HashMap;
+use crate::cluster::types::{GossipMessage, KnownNode, NodeId};
 use crate::cluster::types::NodeMessage;
 use crate::config::node_settings::NodeSettings;
-use crate::network::RespMessage;
-use crate::network::resp_parser::parse_resp_line;
 use std::io::{BufReader, Read};
 use std::net::{SocketAddr, TcpListener};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
+use std::sync::mpsc::Sender;
+use crate::cluster::node_output::NodeOutput;
 
 const GOSSIPTYPE: u8 = 0; // Tipo de mensaje para gossip
 
-pub fn start_listening(settings: Arc<NodeSettings>) {
+pub fn start_listening(settings: Arc<NodeSettings>, output_sender: Sender<(NodeId, SocketAddr)>, known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>) {
     let addr = settings.get_addr();
     let port = addr.port();
     let ip = addr.ip();
@@ -31,7 +30,7 @@ pub fn start_listening(settings: Arc<NodeSettings>) {
                     // Leer 1 byte (8 bits)
                     let mut raw_bytes = [0u8; 1];
                     buffer.read_exact(&mut raw_bytes).unwrap();
-                    let request_type = raw_bytes[0];
+                    let request_type = u8::from_be_bytes(raw_bytes);
 
                     // Leer 2 bytes (16 bits)
                     let mut large_data = [0u8; 2];
@@ -43,11 +42,22 @@ pub fn start_listening(settings: Arc<NodeSettings>) {
                     buffer.read_exact(&mut data).unwrap();
 
                     if request_type == GOSSIPTYPE {
-                        // Aquí deserializas el GossipMessage desde los datos recibidos
                         match GossipMessage::from_bytes(&data) {
                             Ok(gossip_msg) => {
                                 println!("GossipMessage recibido: {:?}", gossip_msg);
-                                // Aquí puedes llamar a una función para manejar el GossipMessage
+                                let entries = gossip_msg.get_entries();
+                                let mut known_nodes_aux = known_nodes.write().unwrap();
+                                for entry in entries {
+                                    known_nodes_aux
+                                        .entry(entry.get_id())
+                                        .or_insert_with(|| {
+                                            
+                                            let aux = KnownNode::new(entry.get_id(), entry.get_ip(), entry.get_port());
+                                            output_sender.send((aux.get_id(), aux.get_addr())).unwrap();
+                                            aux
+                                        });
+                                    // TODO: Update fields si algo cambio
+                                }
                             }
                             Err(e) => {
                                 println!("Error al deserializar GossipMessage: {}", e);
@@ -55,9 +65,10 @@ pub fn start_listening(settings: Arc<NodeSettings>) {
                         }
                     } else {
                         // NodeMessage normal
-                        let aux = NodeMessage::new(request_type, data, raw_bytes_large_data);
+                        let aux = NodeMessage::new(request_type, raw_bytes_large_data, data);
                         handle_node_message(aux);
                     }
+                    // TODO: Canal al output para triggerear? Hay que responder con el pong/gossip de nuevo!
                 }
                 Err(_) => {
                     println!("Something happened while receiving data from node!");
@@ -72,7 +83,7 @@ pub fn handle_node_message(message: NodeMessage) {
     // Aquí se puede implementar la lógica para manejar el mensaje del nodo
     // Por ejemplo, procesar el tipo de solicitud y los datos asociados
 
-    match message.requestType {
+    match message.request_type {
         GOSSIPTYPE => println!("Received ping with data: {:?}", message.data),
         _ => println!("Unknown request type"),
     }

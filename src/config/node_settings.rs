@@ -1,9 +1,10 @@
+use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use rand::RngCore;
-use crate::cluster::node_data::NodeData;
+use crate::cluster::types::{KnownNode, NodeId, SlotRange};
 
 #[derive(Clone)]
 pub struct NodeSettings {
@@ -18,7 +19,7 @@ pub struct NodeSettings {
     log_file: String,
     log_level: String,
     node_id: String,
-    hash_slots: Vec<usize>,
+    slots_range: SlotRange,
 }
 
 impl NodeSettings {
@@ -37,7 +38,7 @@ impl NodeSettings {
         let mut log_file = "redis.log".to_string();
         let mut log_level = "notice".to_string();
         let mut node_id: Option<String> = None;
-        let mut hash_slots: Vec<usize> = vec![];
+        let mut slots_range: SlotRange = (0, 0);
 
         let mut lines: Vec<String> = vec![];
 
@@ -75,13 +76,11 @@ impl NodeSettings {
                     let ranges: Vec<&str> = parts[1].split(',').collect();
                     for range in ranges {
                         if let Some((start, end)) = range.split_once('-') {
-                            let start: usize = start.trim().parse().unwrap_or(0);
-                            let end: usize = end.trim().parse().unwrap_or(0);
-                            for slot in start..=end {
-                                hash_slots.push(slot);
-                            }
+                            let start: u16 = start.trim().parse().unwrap_or(0);
+                            let end: u16 = end.trim().parse().unwrap_or(0);
+                            slots_range = (start, end);
                         } else if let Ok(slot) = range.trim().parse() {
-                            hash_slots.push(slot);
+                            slots_range = (slot, slot);
                         }
                     }
                 }
@@ -122,7 +121,7 @@ impl NodeSettings {
             log_file,
             log_level,
             node_id: node_id.unwrap(),
-            hash_slots,
+            slots_range,
         }))
     }
 
@@ -172,22 +171,35 @@ impl NodeSettings {
     pub fn get_log_level(&self) -> String {
         self.log_level.clone()
     }
+    
+    pub fn get_node_port(&self) -> String {
+        let aux = self.port.parse::<usize>().unwrap_or(0);
+        (aux + 10000).to_string()
+    }
 
-    pub fn get_hash_slots(&self) -> Vec<usize> {
-        self.hash_slots.clone()
+    pub fn get_hash_slots(&self) -> SlotRange {
+        self.slots_range.clone()
     }
 
     pub fn owns_slot(&self, slot: u16) -> bool {
-        self.hash_slots.contains(&(slot as usize))
+        if slot > self.slots_range.0 && slot < self.slots_range.1 {
+            return true
+        };
+        false
     }
 
-    pub fn get_node_ip_for_slot(&self, slot: u16, known_nodes: &Arc<Vec<NodeData>>) -> Option<SocketAddr> {
+    pub fn get_node_ip_for_slot(&self, slot: u16, known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>) -> Option<SocketAddr> {
         // Este método debería mirar alguna tabla interna de nodos conocidos
         // Ejemplo básico -> si tuviesemos un HashMap<usize, String> donde el slot mapea a la IP
         // self.get_known_nodes().get(&slot).cloned()
-        for neighbor in known_nodes.iter() {
-            if neighbor.get_slots().contains(&slot) {
-                return Some(neighbor.get_addr())
+        let known_nodes_aux = known_nodes.read().unwrap();
+        for (_node_id, neighbor) in known_nodes_aux.iter() {
+            if neighbor.slots.contains(&slot) {
+                // Assuming KnownNode has `ip` and `port` fields similar to NodeSettings
+                let addr_str = format!("{}:{}", neighbor.node_ip, neighbor.node_port);
+                if let Ok(addr) = addr_str.parse() {
+                    return Some(addr);
+                }
             }
         }
         None
