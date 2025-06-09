@@ -54,6 +54,7 @@ impl NodeOutput {
         match TcpStream::connect(node_addr) {
             Ok(stream) => {
                 let mut sockets = map.write().unwrap();
+                println!("Neuva conexion con {:?} en {:?}", node_id, node_addr);
                 sockets.insert(node_id, stream);
             },
             Err(e) => {
@@ -68,7 +69,9 @@ impl NodeOutput {
         let map = self.node_sockets.read().unwrap();
         if let Some(mut stream) = map.get(node_id) {
             match stream.write_all(&*data.serialize()) {
-                Ok(_) => {},
+                Ok(_) => {
+                    
+                },
                 Err(e) => {
                     println!("Error al enviar stream desde output: {}", e);
                 }

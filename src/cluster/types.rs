@@ -308,12 +308,15 @@ impl GossipEntry {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct KnownNode {
     pub node_id: NodeId,
     pub node_ip: String,
     pub node_port: String,
     pub slots: Vec<u16>,
+    pub role: u8,
+    pub state: u8,
+    pub config_epoch: u64,
     // Otros campos como
     // slots
     // role
@@ -323,11 +326,15 @@ pub struct KnownNode {
 impl KnownNode {
 
     pub fn new(node_id: String, node_ip: String, node_port: String) -> Self {
+        // defaults, auxs
         KnownNode {
             node_id,
             node_ip,
             node_port,
             slots: vec![],
+            role: 0,
+            state: 0,
+            config_epoch: 0,
         }
     }
 

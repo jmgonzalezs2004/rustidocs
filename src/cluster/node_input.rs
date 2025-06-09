@@ -4,6 +4,7 @@ use crate::cluster::types::NodeMessage;
 use crate::config::node_settings::NodeSettings;
 use std::io::{BufReader, Read};
 use std::net::{SocketAddr, TcpListener};
+use std::str::FromStr;
 use std::sync::{Arc, RwLock};
 use std::sync::mpsc::Sender;
 use crate::cluster::node_output::NodeOutput;
@@ -46,17 +47,21 @@ pub fn start_listening(settings: Arc<NodeSettings>, output_sender: Sender<(NodeI
                             Ok(gossip_msg) => {
                                 println!("GossipMessage recibido: {:?}", gossip_msg);
                                 let entries = gossip_msg.get_entries();
-                                let mut known_nodes_aux = known_nodes.write().unwrap();
-                                for entry in entries {
-                                    known_nodes_aux
-                                        .entry(entry.get_id())
-                                        .or_insert_with(|| {
-                                            
-                                            let aux = KnownNode::new(entry.get_id(), entry.get_ip(), entry.get_port());
-                                            output_sender.send((aux.get_id(), aux.get_addr())).unwrap();
-                                            aux
-                                        });
-                                    // TODO: Update fields si algo cambio
+                                {
+                                    let mut known_nodes_aux = known_nodes.write().unwrap();
+                                    for entry in entries {
+                                        known_nodes_aux
+                                            .entry(entry.get_id())
+                                            .or_insert_with(|| {
+                                                println!("inserte nuevo nodo {:?}", entry.get_id());
+                                                let aux = KnownNode::new(entry.get_id(), entry.get_ip(), entry.get_port());
+                                                let node_addr = format!("{}:{}", entry.get_ip(), (usize::from_str(&*entry.get_port()).unwrap())+10000);
+                                                output_sender.send((aux.get_id(), node_addr.parse().unwrap())).unwrap();
+                                                aux
+                                            });
+                                        // TODO: Update fields si algo cambio
+                                    }
+                                    println!("after : {:?}", known_nodes_aux);
                                 }
                             }
                             Err(e) => {

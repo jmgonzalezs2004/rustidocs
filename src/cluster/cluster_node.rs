@@ -106,32 +106,11 @@ impl ClusterNode {
             .spawn(move || {
                 start_listening(settings_listener_clone, output_sender, nodes_ref_clone);
             });
-
-        // PRUEBA! NO VA ACÁ!!!
-        /*if self.settings.get_addr() != "127.0.0.1:7002".parse().unwrap() {
-            let settings_ping_clone = self.settings.clone();
-            let _ = thread::Builder::new()
-                .name("ping".to_string())
-                .spawn(move || {
-                    let mut i = 0;
-                    loop {
-                        thread::sleep(Duration::from_secs(2));
-                        // Enviar al puerto de cluster (17002)
-                        let cluster_addr = "127.0.0.1:17002".to_string();
-                        send_data(
-                            &settings_ping_clone,
-                            cluster_addr,
-                            format!("ping nro: {}", i).as_bytes(),
-                        );
-                        i += 1;
-                    }
-                });
-        }*/
         
         let node_output = NodeOutput::new(output_receiver, );
         
         let mut gossip_sender = GossipSender::new(node_output);
-        gossip_sender.ping(&self.node_data.clone(), &self.known_nodes.clone(), 3);
+        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 3);
 
         loop {
             thread::park();  // o usar otra estrategia para mantener el hilo principal vivo
