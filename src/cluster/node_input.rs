@@ -1,6 +1,5 @@
-use eframe::egui::accesskit::Node;
-
-use crate::cluster::types::GossipMessage;
+use std::collections::HashMap;
+use crate::cluster::types::{GossipMessage, KnownNode, NodeId};
 use crate::cluster::types::NodeMessage;
 use crate::config::node_settings::NodeSettings;
 use std::io::{BufReader, Read};
@@ -14,6 +13,8 @@ use std::sync::mpsc::Sender;
 // separada, para que node_input.rs no tenga toda la implementación de los mensajes,
 // sino que solo se encargue de recibirlos y despacharlos a la estructura correspondiente.
 use std::thread;
+use crate::cluster::join_message::{handle_join_message, JoinMessage};
+use crate::cluster::rehash_message::RehashMessage;
 
 const GOSSIPTYPE: u8 = 0; // Tipo de mensaje para gossip
 const JOINTYPE: u8 = 1;
@@ -33,9 +34,11 @@ pub fn start_listening(settings: Arc<RwLock<NodeSettings>>, output_sender: Sende
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
-                let _settings = Arc::clone(&settings);
+                let settings_aux =  settings.clone();
+                let output_sender_aux =  output_sender.clone();
+                let known_nodes_aux = known_nodes.clone();
                 thread::spawn(move || {
-                    handle_connection(stream);
+                    handle_connection(stream, settings_aux, output_sender_aux, known_nodes_aux);
                 });
             }
             Err(e) => {
@@ -45,15 +48,10 @@ pub fn start_listening(settings: Arc<RwLock<NodeSettings>>, output_sender: Sende
     }
 }
 
-fn handle_connection(stream: TcpStream) {
+fn handle_connection(stream: TcpStream, settings: Arc<RwLock<NodeSettings>>, output_sender: Sender<(NodeId, SocketAddr)>, known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>) {
     println!("Cliente conectado desde: {}", stream.peer_addr().unwrap());
 
     let mut buffer = BufReader::new(&stream);
-
-                    // Leer 1 byte (8 bits)
-                    let mut raw_bytes = [0u8; 1];
-                    buffer.read_exact(&mut raw_bytes).unwrap();
-                    let request_type = u8::from_be_bytes(raw_bytes);
     loop {
         // 🔍 Verificamos si hay al menos un byte antes de intentar leer
         let mut peek_buf = [0u8; 1];
@@ -96,107 +94,85 @@ fn handle_connection(stream: TcpStream) {
             println!("Error leyendo datos del stream: {}", e);
             break;
         }
-
-                    match request_type {
-                        GOSSIPTYPE => {
-                            match GossipMessage::from_bytes(&data) {
-                                Ok(gossip_msg) => {
-                                    println!("GossipMessage recibido: {:?}", gossip_msg);
-                                    let entries = gossip_msg.get_entries();
-                                    {
-                                        let mut known_nodes_aux = known_nodes.write().unwrap();
-                                        for entry in entries {
-                                            known_nodes_aux
-                                                .entry(entry.get_id())
-                                                .or_insert_with(|| {
-                                                    println!("inserte nuevo nodo {:?}", entry.get_id());
-                                                    let aux = KnownNode::new(entry.get_id(), entry.get_ip(), entry.get_port());
-                                                    let node_addr = format!("{}:{}", entry.get_ip(), (usize::from_str(&*entry.get_port()).unwrap())+10000);
-                                                    output_sender.send((aux.get_id(), node_addr.parse().unwrap())).unwrap();
-                                                    aux
-                                                });
-                                            // TODO: Update fields si algo cambio
-                                        }
-                                        println!("after : {:?}", known_nodes_aux);
-                                    }
-                                }
-                                Err(e) => {
-                                    println!("Error al deserializar GossipMessage: {}", e);
-                                }
+        match request_type {
+            GOSSIPTYPE => {
+                match GossipMessage::from_bytes(&data) {
+                    Ok(gossip_msg) => {
+                        println!("GossipMessage recibido: {:?}", gossip_msg);
+                        let entries = gossip_msg.get_entries();
+                        {
+                            let mut known_nodes_aux = known_nodes.write().unwrap();
+                            for entry in entries {
+                                known_nodes_aux
+                                    .entry(entry.get_id())
+                                    .or_insert_with(|| {
+                                        println!("inserte nuevo nodo {:?}", entry.get_id());
+                                        let aux = KnownNode::new(entry.get_id(), entry.get_ip(), entry.get_port());
+                                        let node_addr = format!("{}:{}", entry.get_ip(), (usize::from_str(&*entry.get_port()).unwrap()) + 10000);
+                                        output_sender.send((aux.get_id(), node_addr.parse().unwrap())).unwrap();
+                                        aux
+                                    });
+                                // TODO: Update fields si algo cambio
                             }
-                        },
-                        JOINTYPE => {
-                            match JoinMessage::from_bytes(&data) {
-                                Ok(join_msg) => {
-                                    println!("JoinMessage recibido: {:?}", join_msg);
-                                    handle_join_message(join_msg, &output_sender, &known_nodes, &settings);
-                                }
-                                Err(e) => {
-                                    println!("Error al deserializar JoinMessage: {}", e);
-                                }
-                            }
-                        },
-                        REHASHTYPE => {
-                            match RehashMessage::from_bytes(&data) {
-                                Ok(rehash_msg) => {
-                                    println!("RehashMessage recibido: {:?}", rehash_msg);
-                                    if rehash_msg.node_id == settings.read().unwrap().get_node_id() {
-                                        {
-                                            let mut settings_guard = settings.write().unwrap();
-                                            settings_guard.set_hash_slots((rehash_msg.start_slot, rehash_msg.end_slot));
-                                            println!(
-                                                "Actualizado hash_slots del nodo {}: {:?}",
-                                                rehash_msg.node_id,
-                                                settings_guard.get_hash_slots()
-                                            );
-                                        }
-                                    } else {
-                                        println!("RehashMessage no era para este nodo ({})", settings.read().unwrap().get_node_id());
-                                    }
-                                }
-                                Err(e) => {
-                                    println!("Error al deserializar RehashMessage: {}", e);
-                                }
-                            }
-                        },
-                        _ => {
-                        // NodeMessage normal
-                        let aux = NodeMessage::new(request_type, raw_bytes_large_data, data);
-                        handle_node_message(aux);
+                            println!("after : {:?}", known_nodes_aux);
                         }
                     }
-                    // TODO: Canal al output para triggerear? Hay que responder con el pong/gossip de nuevo!
+                    Err(e) => {
+                        println!("Error al deserializar GossipMessage: {}", e);
+                    }
                 }
-                Err(_) => {
-                    println!("Something happened while receiving data from node!");
+            },
+            JOINTYPE => {
+                match JoinMessage::from_bytes(&data) {
+                    Ok(join_msg) => {
+                        println!("JoinMessage recibido: {:?}", join_msg);
+                        handle_join_message(join_msg, &output_sender, &known_nodes, &settings);
+                    }
+                    Err(e) => {
+                        println!("Error al deserializar JoinMessage: {}", e);
+                    }
                 }
+            },
+            REHASHTYPE => {
+                match RehashMessage::from_bytes(&data) {
+                    Ok(rehash_msg) => {
+                        println!("RehashMessage recibido: {:?}", rehash_msg);
+                        if rehash_msg.node_id == settings.read().unwrap().get_node_id() {
+                            {
+                                let mut settings_guard = settings.write().unwrap();
+                                settings_guard.set_hash_slots((rehash_msg.start_slot, rehash_msg.end_slot));
+                                println!(
+                                    "Actualizado hash_slots del nodo {}: {:?}",
+                                    rehash_msg.node_id,
+                                    settings_guard.get_hash_slots()
+                                );
+                            }
+                        } else {
+                            println!("RehashMessage no era para este nodo ({})", settings.read().unwrap().get_node_id());
+                        }
+                    }
+                    Err(e) => {
+                        println!("Error al deserializar RehashMessage: {}", e);
+                    }
+                }
+            },
+            _ => {
+                // NodeMessage normal
+                let aux = NodeMessage::new(request_type, raw_bytes_large_data, data);
+                handle_node_message(aux);
             }
-        // Procesar mensaje
-        if request_type == GOSSIPTYPE {
-            match GossipMessage::from_bytes(&data) {
-                Ok(gossip_msg) => {
-                    println!("GossipMessage recibido: {:?}", gossip_msg);
-                    // Procesar el gossip
-                }
-                Err(e) => {
-                    println!("Error al deserializar GossipMessage: {}", e);
-                }
-            }
-        } else {
-            let aux = NodeMessage::new(request_type, data, raw_bytes_large_data);
-            handle_node_message(aux);
         }
     }
-
-    println!("Cerrando conexión con el cliente.");
-}
+     // TODO: Canal al output para triggerear? Hay que responder con el pong/gossip de nuevo!
+    println!("Cerrando conexión con el cliente.");          
+    }
 
 //funcion para ver que hacer con la data del NodeMessage
 pub fn handle_node_message(message: NodeMessage) {
     // Aquí se puede implementar la lógica para manejar el mensaje del nodo
     // Por ejemplo, procesar el tipo de solicitud y los datos asociados
 
-    match message.requestType {
+    match message.request_type {
         GOSSIPTYPE => println!("Received ping with data: {:?}", message.data),
         _ => println!("Unknown request type"),
     }
