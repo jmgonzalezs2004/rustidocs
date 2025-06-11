@@ -1,8 +1,8 @@
+use crate::cluster::node_data::NodeData;
+use crate::config::node_settings::NodeSettings;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use crate::cluster::node_data::NodeData;
-use crate::config::node_settings::NodeSettings;
 
 pub fn send_ev_known_node(_: Arc<NodeSettings>, neighbour_nodes: Arc<Vec<NodeData>>, data: &[u8]) {
     // La idea es usar esta función para enviar a cada nodo conocido el array de bytes
@@ -27,6 +27,8 @@ pub fn send_data(settings: &Arc<NodeSettings>, node_addr: String, data: &[u8]) {
     if let Ok(mut stream) = std::net::TcpStream::connect(addr) {
         let _ = stream.write_all(data);
         println!("Data sent to {:?}", addr);
+        //largo del data en bytes
+        println!("Data length: {}", data.len());
     } else {
         // TODO: implementar algo más para la lógica del nodo desconectado
         println!("Un nodo está desconectado!");

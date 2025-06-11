@@ -6,8 +6,10 @@ use crate::config::node_settings::NodeSettings;
 use crate::network::RespMessage;
 use crate::network::resp_parser::parse_resp_line;
 use std::io::{BufReader, Read};
+use std::net::TcpStream;
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
+use std::thread;
 
 const GOSSIPTYPE: u8 = 0; // Tipo de mensaje para gossip
 
@@ -22,49 +24,87 @@ pub fn start_listening(settings: Arc<NodeSettings>) {
     let listener = TcpListener::bind(node_addr).unwrap();
     println!("Listening node communication on: {}", node_addr);
 
-    loop {
-        for stream in listener.incoming() {
-            match stream {
-                Ok(stream) => {
-                    let mut buffer = BufReader::new(&stream);
-
-                    // Leer 1 byte (8 bits)
-                    let mut raw_bytes = [0u8; 1];
-                    buffer.read_exact(&mut raw_bytes).unwrap();
-                    let request_type = raw_bytes[0];
-
-                    // Leer 2 bytes (16 bits)
-                    let mut large_data = [0u8; 2];
-                    buffer.read_exact(&mut large_data).unwrap();
-                    let raw_bytes_large_data = u16::from_be_bytes(large_data);
-
-                    // Leer el resto de los datos, cuyo tamaño es raw_bytes_large_data
-                    let mut data = vec![0u8; raw_bytes_large_data as usize];
-                    buffer.read_exact(&mut data).unwrap();
-
-                    if request_type == GOSSIPTYPE {
-                        // Aquí deserializas el GossipMessage desde los datos recibidos
-                        match GossipMessage::from_bytes(&data) {
-                            Ok(gossip_msg) => {
-                                println!("GossipMessage recibido: {:?}", gossip_msg);
-                                // Aquí puedes llamar a una función para manejar el GossipMessage
-                            }
-                            Err(e) => {
-                                println!("Error al deserializar GossipMessage: {}", e);
-                            }
-                        }
-                    } else {
-                        // NodeMessage normal
-                        let aux = NodeMessage::new(request_type, data, raw_bytes_large_data);
-                        handle_node_message(aux);
-                    }
-                }
-                Err(_) => {
-                    println!("Something happened while receiving data from node!");
-                }
+    for stream in listener.incoming() {
+        match stream {
+            Ok(stream) => {
+                let _settings = Arc::clone(&settings);
+                thread::spawn(move || {
+                    handle_connection(stream);
+                });
+            }
+            Err(e) => {
+                println!("Connection failed: {}", e);
             }
         }
     }
+}
+
+fn handle_connection(stream: TcpStream) {
+    println!("Cliente conectado desde: {}", stream.peer_addr().unwrap());
+
+    let mut buffer = BufReader::new(&stream);
+
+    loop {
+        // 🔍 Verificamos si hay al menos un byte antes de intentar leer
+        let mut peek_buf = [0u8; 1];
+        match buffer.get_ref().peek(&mut peek_buf) {
+            Ok(0) => {
+                // El cliente no ha mandado nada todavía
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                continue;
+            }
+            Ok(_) => {
+                // OK, hay datos
+            }
+            Err(e) => {
+                println!("Error al hacer peek: {}", e);
+                break;
+            }
+        }
+
+        // Ahora sí intentamos leer los 3 bloques: tipo (1 byte), len (2 bytes), datos
+
+        // Leer tipo de mensaje
+        let mut raw_bytes = [0u8; 1];
+        if let Err(e) = buffer.read_exact(&mut raw_bytes) {
+            println!("Cliente desconectado o error al leer tipo: {}", e);
+            break;
+        }
+        let request_type = raw_bytes[0];
+
+        // Leer longitud del mensaje
+        let mut large_data = [0u8; 2];
+        if let Err(e) = buffer.read_exact(&mut large_data) {
+            println!("Cliente desconectado o error al leer longitud: {}", e);
+            break;
+        }
+        let raw_bytes_large_data = u16::from_be_bytes(large_data);
+
+        // Leer el payload
+        let mut data = vec![0u8; raw_bytes_large_data as usize];
+        if let Err(e) = buffer.read_exact(&mut data) {
+            println!("Error leyendo datos del stream: {}", e);
+            break;
+        }
+
+        // Procesar mensaje
+        if request_type == GOSSIPTYPE {
+            match GossipMessage::from_bytes(&data) {
+                Ok(gossip_msg) => {
+                    println!("GossipMessage recibido: {:?}", gossip_msg);
+                    // Procesar el gossip
+                }
+                Err(e) => {
+                    println!("Error al deserializar GossipMessage: {}", e);
+                }
+            }
+        } else {
+            let aux = NodeMessage::new(request_type, data, raw_bytes_large_data);
+            handle_node_message(aux);
+        }
+    }
+
+    println!("Cerrando conexión con el cliente.");
 }
 
 //funcion para ver que hacer con la data del NodeMessage
