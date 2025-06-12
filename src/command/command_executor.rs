@@ -1,9 +1,12 @@
 //! Implementación de la estructura ejecutora de comandos
 //! y los comandos en sí.
 
-use std::collections::HashMap;
 // IMPORTS
 use crate::{
+    cluster::{
+        sharding::hash_slot::hash_slot,
+        types::{KnownNode, NodeId},
+    },
     command::{
         Instruction, ResponseType,
         commands::*,
@@ -13,14 +16,14 @@ use crate::{
     logs::aof_logger::AofLogger,
     network::resp_message::RespMessage,
     storage::{data_store::DataStore, snapshot_manager::create_dump},
-    cluster::hash_slot::hash_slot,
 };
-use std::sync::{
-    Arc, RwLock,
-    mpsc::{Receiver, Sender},
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, RwLock,
+        mpsc::{Receiver, Sender},
+    },
 };
-use crate::cluster::node_data::NodeData;
-use crate::cluster::types::{KnownNode, NodeId};
 
 // CÓDIGO
 /// Estructura ejecutora de comandos, responsabilidades:
@@ -149,10 +152,18 @@ impl CommandExecutor {
 
             if !self.settings.owns_slot(slot) {
                 // El nodo no maneja este slot, se debe redirigir
-                if let Some(redirect_ip) = self.settings.get_node_ip_for_slot(slot, &self.nodes_list) {
-                    return Ok(RespMessage::Error(format!("MOVED {} {}", slot, redirect_ip)));
+                if let Some(redirect_ip) =
+                    self.settings.get_node_ip_for_slot(slot, &self.nodes_list)
+                {
+                    return Ok(RespMessage::Error(format!(
+                        "MOVED {} {}",
+                        slot, redirect_ip
+                    )));
                 } else {
-                    return Ok(RespMessage::Error(format!("Slot {} not handled and no known owner", slot)));
+                    return Ok(RespMessage::Error(format!(
+                        "Slot {} not handled and no known owner",
+                        slot
+                    )));
                 }
             }
         }
@@ -303,7 +314,7 @@ impl Command {
             Command::Meet(ip) => {
                 let settings = settings.clone().unwrap();
                 send_first_ping(ip, settings)
-            },
+            }
             _ => Err("Error non only-read command".to_string()),
         }
     }
@@ -351,10 +362,9 @@ fn get_key_for_command(cmd: &Command) -> Option<String> {
         | Command::Smembers(key)
         | Command::Sadd(key, _)
         | Command::Spop(key, _) => Some(key.clone()),
-        
-        //Command::Del(keys) => Some(keys), TODO: Caso especial porque debería haber un return por cada key
 
-        Command::SMove ( source, destination, .. ) => {
+        //Command::Del(keys) => Some(keys), TODO: Caso especial porque debería haber un return por cada key
+        Command::SMove(source, destination, ..) => {
             // Requiere que ambos estén en el mismo slot
             let slot_src = hash_slot(source);
             let slot_dst = hash_slot(destination);
@@ -367,8 +377,7 @@ fn get_key_for_command(cmd: &Command) -> Option<String> {
             Some(source.clone()) // Usamos una para comprobar si el nodo lo maneja
         }
 
-         // Comandos sin clave (como PING, QUIT, SUBSCRIBE, etc.)
+        // Comandos sin clave (como PING, QUIT, SUBSCRIBE, etc.)
         _ => None,
     }
-
 }

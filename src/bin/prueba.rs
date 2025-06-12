@@ -72,13 +72,10 @@ impl eframe::App for TextEditorApp {
                         self.status = "No hay archivo abierto o creado. Use 'Nuevo archivo' o 'Abrir archivo'.".to_string();
                     }
                 }
-                
             });
 
             ui.label(&self.status);
-
             ui.separator();
-
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.text_edit_multiline(&mut self.content);
             });

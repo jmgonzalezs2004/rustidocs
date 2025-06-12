@@ -1,8 +1,8 @@
-use std::{env, io};
-use std::io::Error;
-use std::sync::Arc;
 use rustidocs::cluster::cluster_node::ClusterNode;
 use rustidocs::config::node_settings::NodeSettings;
+use std::io::Error;
+use std::sync::Arc;
+use std::{env, io};
 
 fn main() -> Result<(), Error> {
     let args: Vec<String> = env::args().collect();
@@ -16,11 +16,10 @@ fn start_node(args: Vec<String>) -> Result<(), Error> {
         None
     };
     let initial_settings = parse_config(args);
-    
+
     let mut node = ClusterNode::new(initial_settings?);
-    node.start(known_node).map_err(|e| {
-        Error::new(io::ErrorKind::Other, format!("{}", e))
-    })?;
+    node.start(known_node)
+        .map_err(|e| Error::new(io::ErrorKind::Other, format!("{}", e)))?;
     Ok(())
 }
 

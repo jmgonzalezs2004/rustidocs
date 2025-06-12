@@ -38,8 +38,7 @@ impl GossipMessage {
     }
 }
 
-#[derive(Debug)]
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct GossipEntry {
     // Aca irian los gossip Entry
     node_id: NodeId,
@@ -60,14 +59,14 @@ impl NodeMessage {
             data,
         }
     }
-    
+
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
-        
+
         res.push(self.request_type);
         res.extend_from_slice(&self.long_data.to_be_bytes());
         res.extend_from_slice(&self.data);
-        
+
         res
     }
 }
@@ -91,30 +90,30 @@ impl GossipMessage {
 
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
-        
+
         let sender_id_bytes = self.sender_id.as_bytes();
         let sender_id_len = sender_id_bytes.len() as u16;
         res.extend_from_slice(&sender_id_len.to_be_bytes());
         res.extend_from_slice(sender_id_bytes);
-        
+
         res.extend_from_slice(&self.epoch.to_be_bytes());
-        
+
         res.extend_from_slice(&self.flags);
-        
+
         let own_port_bytes = self.own_port.as_bytes();
         let own_port_len = own_port_bytes.len() as u8;
         res.push(own_port_len);
         res.extend_from_slice(own_port_bytes);
-        
+
         let entries_len = self.entries.len() as u16;
         res.extend_from_slice(&entries_len.to_be_bytes());
         for entry in &self.entries {
             res.extend(entry.serialize());
         }
-    
+
         res
     }
-    
+
     /// Crea un GossipMessage a partir de un buffer serializado
     pub fn from_bytes(mut data: &[u8]) -> Result<Self, String> {
         use std::io::{Cursor, Read};
@@ -144,7 +143,7 @@ impl GossipMessage {
         cursor.read_exact(&mut epoch_buf).map_err(|_| "epoch")?;
         let epoch = u64::from_be_bytes(epoch_buf);
         println!("epoch: {}", epoch);
-        
+
         let mut node_buf = [0u8; 1];
         let mut role_buf = [0u8; 1];
         cursor.read_exact(&mut node_buf).map_err(|_| "node")?;
@@ -154,15 +153,21 @@ impl GossipMessage {
 
         // Leer own_port (u8 len + bytes)
         let mut len_buf = [0u8; 1];
-        cursor.read_exact(&mut len_buf).map_err(|_| "own_port len")?;
+        cursor
+            .read_exact(&mut len_buf)
+            .map_err(|_| "own_port len")?;
         let own_port_len = u8::from_be_bytes(len_buf) as usize;
         let mut own_port_buf = vec![0u8; own_port_len];
-        cursor.read_exact(&mut own_port_buf).map_err(|_| "own_port bytes")?;
+        cursor
+            .read_exact(&mut own_port_buf)
+            .map_err(|_| "own_port bytes")?;
         let own_port = String::from_utf8(own_port_buf).map_err(|_| "own_port utf8")?;
 
         // Leer cantidad de entries (u16)
         let mut entries_len_buf = [0u8; 2];
-        cursor.read_exact(&mut entries_len_buf).map_err(|_| "entries_len")?;
+        cursor
+            .read_exact(&mut entries_len_buf)
+            .map_err(|_| "entries_len")?;
         let entries_len = u16::from_be_bytes(entries_len_buf) as usize;
 
         // Leer cada entry (debes tener un método GossipEntry::from_bytes)
@@ -184,7 +189,6 @@ impl GossipMessage {
 }
 
 impl GossipEntry {
-    
     pub fn new(node_id: String, node_ip: String, node_port: String) -> Self {
         GossipEntry {
             node_id,
@@ -192,7 +196,7 @@ impl GossipEntry {
             node_port,
         }
     }
-    
+
     pub fn get_id(&self) -> NodeId {
         self.node_id.clone()
     }
@@ -200,32 +204,32 @@ impl GossipEntry {
     pub fn get_ip(&self) -> String {
         self.node_ip.clone()
     }
-    
+
     pub fn get_port(&self) -> String {
         self.node_port.clone()
     }
-    
+
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
-        
+
         let node_id_bytes = self.node_id.as_bytes();
         let node_id_len = node_id_bytes.len() as u16;
         res.extend_from_slice(&node_id_len.to_be_bytes());
         res.extend_from_slice(node_id_bytes);
-        
+
         let node_ip_bytes = self.node_ip.as_bytes();
         let node_ip_len = node_ip_bytes.len() as u16;
         res.extend_from_slice(&node_ip_len.to_be_bytes());
         res.extend_from_slice(node_ip_bytes);
-        
+
         let node_port_bytes = self.node_port.as_bytes();
         let node_port_len = node_port_bytes.len() as u16;
         res.extend_from_slice(&node_port_len.to_be_bytes());
         res.extend_from_slice(node_port_bytes);
-    
+
         res
     }
-    
+
     pub fn from_bytes<R: Read>(reader: &mut R) -> Result<Self, String> {
         // node_id
         /*let mut len_buf = [0u8; 2];
@@ -233,7 +237,9 @@ impl GossipEntry {
         println!("len_buf: {:?}", len_buf);*/
 
         let mut len_id_buf = [0u8; 2];
-        reader.read_exact(&mut len_id_buf).map_err(|_| "node_id len")?;
+        reader
+            .read_exact(&mut len_id_buf)
+            .map_err(|_| "node_id len")?;
         let node_id_len = u16::from_be_bytes(len_id_buf);
         let mut node_id_bytes = vec![0u8; node_id_len as usize];
         reader
@@ -254,7 +260,9 @@ impl GossipEntry {
         println!("ip: {}", node_ip);
 
         let mut port_buf = [0u8; 2];
-        reader.read_exact(&mut port_buf).map_err(|_| "node_id len")?;
+        reader
+            .read_exact(&mut port_buf)
+            .map_err(|_| "node_id len")?;
         let node_port_len = u16::from_be_bytes(port_buf);
         println!("Node port len: {}", node_port_len);
         let mut node_port_bytes = vec![0u8; node_port_len as usize];
@@ -325,7 +333,6 @@ pub struct KnownNode {
 }
 
 impl KnownNode {
-
     pub fn new(node_id: String, node_ip: String, node_port: String) -> Self {
         // defaults, auxs
         KnownNode {
@@ -342,7 +349,7 @@ impl KnownNode {
     pub fn get_id(&self) -> NodeId {
         self.node_id.clone()
     }
-    
+
     pub fn get_slots(&self) -> Vec<u16> {
         self.slots.clone()
     }
@@ -354,5 +361,5 @@ impl KnownNode {
 
     pub fn set_hash_slots(&mut self, slots: Vec<u16>) {
         self.slots = slots;
-    }    
+    }
 }

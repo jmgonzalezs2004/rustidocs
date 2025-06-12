@@ -1,10 +1,10 @@
+use crate::cluster::types::{KnownNode, NodeId, SlotRange};
+use rand::RngCore;
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
-use rand::RngCore;
-use crate::cluster::types::{KnownNode, NodeId, SlotRange};
 
 #[derive(Clone)]
 pub struct NodeSettings {
@@ -131,7 +131,7 @@ impl NodeSettings {
             .unwrap()
     }
 
-    pub fn get_node_id(&self) -> String {
+    pub fn get_id(&self) -> String {
         self.node_id.clone()
     }
 
@@ -171,7 +171,7 @@ impl NodeSettings {
     pub fn get_log_level(&self) -> String {
         self.log_level.clone()
     }
-    
+
     pub fn get_node_port(&self) -> String {
         let aux = self.port.parse::<usize>().unwrap_or(0);
         (aux + 10000).to_string()
@@ -191,12 +191,16 @@ impl NodeSettings {
 
     pub fn owns_slot(&self, slot: u16) -> bool {
         if slot > self.slots_range.0 && slot < self.slots_range.1 {
-            return true
+            return true;
         };
         false
     }
 
-    pub fn get_node_ip_for_slot(&self, slot: u16, known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>) -> Option<SocketAddr> {
+    pub fn get_node_ip_for_slot(
+        &self,
+        slot: u16,
+        known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    ) -> Option<SocketAddr> {
         // Este método debería mirar alguna tabla interna de nodos conocidos
         // Ejemplo básico -> si tuviesemos un HashMap<usize, String> donde el slot mapea a la IP
         // self.get_known_nodes().get(&slot).cloned()

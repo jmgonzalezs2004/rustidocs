@@ -220,14 +220,12 @@ impl Instruction {
                     self.arguments[0].clone(),
                     network::resp_message::RespMessage::SimpleString(self.arguments[1].clone()),
                 ))
-            },
+            }
             "MEET" => {
                 if self.arguments.len() != 1 {
                     return Err("Wrong number of arguments for MEET".to_string());
                 }
-                Ok(Command::Meet(
-                    self.arguments[0].clone(),
-                ))
+                Ok(Command::Meet(self.arguments[0].clone()))
             }
             _ => Err(format!("Unknown command: {}", self.instruction_type)),
         }

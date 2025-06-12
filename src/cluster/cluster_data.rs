@@ -1,15 +1,13 @@
-
-use super::node_data::NodeData;
 use super::types::NodeId;
 use super::types::SlotRange;
+use crate::cluster::state::node_data::NodeData;
 use std::collections::HashMap;
 
 /// Mapa de nodos en el cluster, guarda informacion de cada nodo
-pub struct ClusterData{
+pub struct ClusterData {
     local_node: NodeId, // Id del nodo actual
     cluster_data: HashMap<NodeId, NodeData>,
 }
-
 
 impl ClusterData {
     pub fn new(local_node: NodeId) -> Self {
@@ -29,7 +27,7 @@ impl ClusterData {
     pub fn set_node_data(&mut self, node_id: NodeId, data: NodeData) {
         self.cluster_data.insert(node_id, data);
     }
-   
+
     /// Devuelve el rango del hash slot de un nodo.
     /// Devuelve None si no se encuentra el nodo.
     pub fn get_hashslot_range(&self, node_id: &NodeId) -> Option<SlotRange> {
@@ -41,19 +39,16 @@ impl ClusterData {
     pub fn get_local_hashslot_range(&self) -> SlotRange {
         self.cluster_data.get(&self.local_node).unwrap().slot_range // siempre existe nodo local por definicion
     }
-
-
 }
-
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cluster::node_data::NodeData;
+    use crate::cluster::state::node_data::NodeData;
     use crate::config::node_settings::NodeSettings;
 
     #[test]
-    fn test_set(){
+    fn test_set() {
         let mut cluster_data = ClusterData::new("node1".to_string());
         let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
         let node_data = NodeData::new(settings, "node2".to_string());
@@ -62,9 +57,8 @@ mod tests {
         assert!(cluster_data.get_node_data(&"node2".to_string()).is_some());
     }
 
-
     #[test]
-    fn test_get(){
+    fn test_get() {
         let mut cluster_data = ClusterData::new("node1".to_string());
         let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
         let node_data = NodeData::new(settings, "node2".to_string());

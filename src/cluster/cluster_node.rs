@@ -1,33 +1,39 @@
-use crate::cluster::join_message::JoinMessage;
-use crate::cluster::node_data::NodeData;
-use crate::cluster::node_input::start_listening;
-use crate::command::Instruction;
+//! Módulo encargado de manejar el ciclo de vida del nodo dentro del cluster.
+
+// IMPORTS
 use crate::{
-    command::command_executor::CommandExecutor,
+    cluster::{
+        comms::{
+            gossip_sender::GossipSender, join_message::JoinMessage, node_input::start_listening,
+            node_output::NodeOutput,
+        },
+        state::node_data::NodeData,
+        types::{KnownNode, NodeId},
+    },
+    command::{Instruction, command_executor::CommandExecutor, types::Command},
     config::node_settings::NodeSettings,
     logs::aof_logger::AofLogger,
     network::{RespMessage, connection_handler::Handler},
     pubsub::channel_manager::ChannelManager,
     storage::{DataStore, DiskLoader, SnapshotManager},
 };
-use std::io::Write;
-use std::sync::mpsc::Sender;
 use std::{
+    collections::HashMap,
     error::Error,
-    sync::{Arc, RwLock, mpsc},
+    io::Write,
+    net::{SocketAddr, TcpStream},
+    sync::{
+        Arc, RwLock,
+        mpsc::{Receiver, Sender, channel},
+    },
     thread,
 };
-use std::collections::HashMap;
-use std::net::{SocketAddr, TcpStream};
-use crate::cluster::gossip_sender::GossipSender;
-use crate::cluster::node_output::NodeOutput;
-use crate::cluster::types::{KnownNode, NodeId};
 
 // TODO: sacar esto de acá y ponerlo en un archivo de constantes
 // o en el archivo de types.rs
-const GOSSIPTYPE: u8 = 0; // Tipo de mensaje para gossip
-const JOINTYPE: u8 = 1;
-pub(crate) const REHASHTYPE: u8 = 2;
+const GOSSIP_TYPE: u8 = 0; // Tipo de mensaje para gossip
+const JOIN_TYPE: u8 = 1;
+pub const REHASH_TYPE: u8 = 2;
 
 pub struct ClusterNode {
     settings: Arc<NodeSettings>, // TODO: ya no necesita más el arc!!
@@ -39,7 +45,10 @@ pub struct ClusterNode {
 impl ClusterNode {
     pub fn new(settings: Arc<NodeSettings>) -> Self {
         let logger = AofLogger::new(settings.clone());
-        let node_data = Arc::new(RwLock::new(NodeData::new(settings.clone(), settings.get_node_id())));
+        let node_data = Arc::new(RwLock::new(NodeData::new(
+            settings.clone(),
+            settings.get_id(),
+        )));
         let known_nodes = Arc::new(RwLock::new(HashMap::<NodeId, KnownNode>::new()));
         ClusterNode {
             settings,
@@ -51,98 +60,26 @@ impl ClusterNode {
 
     pub fn start(&mut self, known_node: Option<String>) -> Result<(), Box<dyn Error>> {
         let ds = self.load_ds()?;
-
         self.start_snapshot(ds.clone());
 
         let (instruction_sender, instruction_receiver) =
-            mpsc::channel::<(String, Instruction, Sender<RespMessage>)>();
-        let (pubsub_sender, pubsub_receiver) = mpsc::channel();
+            channel::<(String, Instruction, Sender<RespMessage>)>();
+        let (pubsub_sender, pubsub_receiver) = channel();
 
-        let logger_clone = self.logger.clone();
-        let ds_clone = ds.clone();
-        let settings_clone = self.settings.clone();
-        let known_nodes_clone = self.known_nodes.clone();
+        self.start_command_executor(ds.clone(), instruction_receiver, pubsub_sender);
+        self.start_pubsub_manager(pubsub_receiver);
+        self.start_client_connections_handler(instruction_sender.clone());
 
-        // Executor
-        thread::spawn(move || {
-            let mut executor = CommandExecutor::new(
-                ds_clone,
-                instruction_receiver,
-                settings_clone,
-                logger_clone,
-                pubsub_sender,
-                known_nodes_clone,
-            );
-            executor.run();
-        });
-
-        // PubSub
-        thread::spawn(move || {
-            let mut channel_manager = ChannelManager::new(pubsub_receiver);
-            channel_manager.run();
-        });
-
-        // Handler
-        let connection_handler = Handler::new(
-            instruction_sender.clone(),
-            self.settings.clone(),
-            self.logger.clone(),
-        );
-        thread::spawn(move || {
-            connection_handler.init();
-        });
-
-        // Inicializar conexión con otro nodo si se pasa
-        if let Some(addr) = known_node {
-            println!("Intentando conectar con nodo conocido: {}", addr);
-            let addr_clone = addr.clone();
-            if let Ok(mut stream) = TcpStream::connect(addr) {
-                let join_msg = JoinMessage::new(
-                    self.settings.get_node_id(),
-                    self.settings.get_node_ip().to_string(),
-                    self.settings.get_node_port().to_string(),
-                );
-                let data = join_msg.to_bytes();
-                let length = data.len() as u16;
-
-                // Armamos el paquete completo: tipo (1 byte), largo (2 bytes), data
-                let mut msg = vec![JOINTYPE];
-                msg.extend_from_slice(&length.to_be_bytes());
-                msg.extend_from_slice(&data);
-
-                stream.write_all(&msg).unwrap();
-                println!("JoinMessage enviado a {}", addr_clone);
-            } else {
-                println!("No se pudo conectar con {}", addr_clone);
-            }
-        } else {
-            // por default el nodo se inicia con todos los slots disponibles
-            println!("Soy el primer nodo, me quedo con todos los slots disponibles");
-        }
-
+        self.connect_to_cluster(known_node);
         println!(
-            "Nodo iniciado en {} con ID {}",
+            "Node stated in {} with ID: {}",
             self.settings.get_addr(),
-            self.settings.get_node_id()
+            self.settings.get_id()
         );
 
-        //Listener - nodo a nodo
-        let (output_sender, output_receiver) = mpsc::channel::<(NodeId, SocketAddr)>();
-        let settings_listener_clone = Arc::new(RwLock::new((*self.settings).clone()));
-        let nodes_ref_clone = self.known_nodes.clone();
-        let _ = thread::Builder::new()
-            .name("node_listener".to_string())
-            .spawn(move || {
-                start_listening(settings_listener_clone, output_sender, nodes_ref_clone);
-            });
-        
-        let node_output = NodeOutput::new(output_receiver, );
-        
-        let mut gossip_sender = GossipSender::new(node_output);
-        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 3);
-
+        self.start_node_port_comms();
         loop {
-            thread::park();  // o usar otra estrategia para mantener el hilo principal vivo
+            thread::park(); // TODO: Agregar consola y mantener vivo con eso
         }
     }
 
@@ -157,5 +94,98 @@ impl ClusterNode {
         let mut snapshotter = SnapshotManager::new(ds, snap_settings, snap_logger);
         snapshotter.start();
     }
-}
 
+    fn start_command_executor(
+        &self,
+        ds: Arc<RwLock<DataStore>>,
+        instruction_receiver: Receiver<(String, Instruction, Sender<RespMessage>)>,
+        pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
+    ) {
+        let logger_clone = self.logger.clone();
+        let ds_clone = ds.clone();
+        let settings_clone = self.settings.clone();
+        let known_nodes_clone = self.known_nodes.clone();
+        thread::spawn(move || {
+            let mut executor = CommandExecutor::new(
+                ds_clone,
+                instruction_receiver,
+                settings_clone,
+                logger_clone,
+                pubsub_sender,
+                known_nodes_clone,
+            );
+            executor.run();
+        });
+    }
+
+    fn start_pubsub_manager(
+        &self,
+        pubsub_receiver: Receiver<(String, Command, Sender<String>, Sender<RespMessage>)>,
+    ) {
+        thread::spawn(move || {
+            let mut channel_manager = ChannelManager::new(pubsub_receiver);
+            channel_manager.run();
+        });
+    }
+
+    fn start_client_connections_handler(
+        &self,
+        instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
+    ) {
+        // Handler
+        let connection_handler = Handler::new(
+            instruction_sender.clone(),
+            self.settings.clone(),
+            self.logger.clone(),
+        );
+        thread::spawn(move || {
+            connection_handler.init();
+        });
+    }
+
+    fn connect_to_cluster(&self, known_node: Option<String>) {
+        // Inicializar conexión con otro nodo si se pasa
+        if let Some(addr) = known_node {
+            println!("Intentando conectar con nodo conocido: {}", addr);
+            let addr_clone = addr.clone();
+            if let Ok(mut stream) = TcpStream::connect(addr) {
+                let join_msg = JoinMessage::new(
+                    self.settings.get_id(),
+                    self.settings.get_node_ip().to_string(),
+                    self.settings.get_node_port().to_string(),
+                );
+                let data = join_msg.to_bytes();
+                let length = data.len() as u16;
+
+                // Armamos el paquete completo: tipo (1 byte), largo (2 bytes), data
+                let mut msg = vec![JOIN_TYPE];
+                msg.extend_from_slice(&length.to_be_bytes());
+                msg.extend_from_slice(&data);
+
+                stream.write_all(&msg).unwrap();
+                println!("JoinMessage enviado a {}", addr_clone);
+            } else {
+                println!("No se pudo conectar con {}", addr_clone);
+            }
+        } else {
+            // por default el nodo se inicia con todos los slots disponibles
+            println!("Soy el primer nodo, me quedo con todos los slots disponibles");
+        }
+    }
+
+    fn start_node_port_comms(&self) {
+        let (output_sender, output_receiver) = channel::<(NodeId, SocketAddr)>();
+        let settings_listener_clone = Arc::new(RwLock::new((*self.settings).clone()));
+        let nodes_ref_clone = self.known_nodes.clone();
+        let _ = thread::Builder::new()
+            .name("node_listener".to_string())
+            .spawn(move || {
+                start_listening(settings_listener_clone, output_sender, nodes_ref_clone);
+            });
+
+        let node_output = NodeOutput::new(output_receiver);
+
+        let mut gossip_sender = GossipSender::new(node_output);
+        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 3, 2);
+    }
+}

@@ -1,30 +1,30 @@
-use super::flags::*;
-use super::types::Epoch;
-use super::types::NodeId;
-use super::types::SlotRange;
-use super::types::TimeStamp;
+use crate::cluster::state::flags::*;
+use crate::cluster::types::Epoch;
+use crate::cluster::types::NodeId;
+use crate::cluster::types::SlotRange;
+use crate::cluster::types::TimeStamp;
+use crate::config::node_settings::NodeSettings;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use crate::config::node_settings::NodeSettings;
 
 #[derive(Debug, Clone)]
 pub struct NodeData {
-    pub node_id: NodeId,       // Id del nodo
-    
+    pub node_id: NodeId, // Id del nodo
+
     // TODO: Revisar si los definimos antes, o si van a cambiar en ejecucion
     pub slot_range: SlotRange, // Rango de slots asignados al nodo (ej: 0-16383)
-    
-    current_epoch: Epoch,  // Epoch global del cluster [CAMBIA]
-    pub config_epoch: Epoch,   // Epoch de la configuración del nodo [CAMBIA]
-    node_flags: NodeFlags, // Bitmap de flags del nodo (ej: replica, master, etc) [CAMBIA]
+
+    current_epoch: Epoch,    // Epoch global del cluster [CAMBIA]
+    pub config_epoch: Epoch, // Epoch de la configuración del nodo [CAMBIA]
+    node_flags: NodeFlags,   // Bitmap de flags del nodo (ej: replica, master, etc) [CAMBIA]
     //Sender Tcp(Puerto para recibir info del cluster)
-    pub state: u8,       // Estado del nodo en el cluster (activo/inactivo) [CAMBIA]
+    pub state: u8, // Estado del nodo en el cluster (activo/inactivo) [CAMBIA]
     master_id: Option<NodeId>, // Id del nodo master, si es que existe [CAMBIA]
 
     //Aca los campos relacionados al ping pong
-    ping_send: Option<TimeStamp>, // [CAMBIA]
+    ping_send: Option<TimeStamp>,     // [CAMBIA]
     pong_received: Option<TimeStamp>, // [CAMBIA]
-    fail_time: Option<TimeStamp>, // [CAMBIA]
+    fail_time: Option<TimeStamp>,     // [CAMBIA]
     addr: SocketAddr,
     pub role: u8, // [CAMBIA]
     pub port: String,

@@ -1,14 +1,12 @@
+use crate::cluster::types::NodeId;
+use crate::cluster::types::NodeMessage;
 use std::collections::HashMap;
-use crate::cluster::node_data::NodeData;
-use crate::config::node_settings::NodeSettings;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
-use std::sync::{Arc, RwLock};
 use std::sync::mpsc::Receiver;
+use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
-use super::types::NodeId;
-use super::types::NodeMessage;
 
 /// Recibe un paquete de datos y a que nodo enviarselo
 /// a diferencia de ClientOutput que cada instancia contenia la salida de un solo cliente.
@@ -43,30 +41,31 @@ impl NodeOutput {
         });
     }
 
-
     /// Agrega un socket para un nodo específico.
-    fn add_node_socket(map: Arc<RwLock<HashMap<NodeId, TcpStream>>>, node_id: NodeId, node_addr: SocketAddr) {
+    fn add_node_socket(
+        map: Arc<RwLock<HashMap<NodeId, TcpStream>>>,
+        node_id: NodeId,
+        node_addr: SocketAddr,
+    ) {
         // TODO: Usar cuando llega al input nodeentries nuevas!!!"
         match TcpStream::connect(node_addr) {
             Ok(stream) => {
                 let mut sockets = map.write().unwrap();
                 println!("Neuva conexion con {:?} en {:?}", node_id, node_addr);
                 sockets.insert(node_id, stream);
-            },
+            }
             Err(e) => {
                 println!("Error al guardar stream: {}", e);
             }
         }
     }
 
-    pub fn send_to_node(&mut self, node_id: &NodeId, data: NodeMessage) {
+    pub fn send_to_node(&mut self, node_id: NodeId, data: NodeMessage) {
         //data.to_binary();
         let map = self.node_sockets.read().unwrap();
-        if let Some(mut stream) = map.get(node_id) {
+        if let Some(mut stream) = map.get(&node_id) {
             match stream.write_all(&*data.serialize()) {
-                Ok(_) => {
-
-                },
+                Ok(_) => {}
                 Err(e) => {
                     println!("Error al enviar stream desde output: {}", e);
                 }

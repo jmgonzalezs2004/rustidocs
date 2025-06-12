@@ -9,7 +9,11 @@ pub struct RehashMessage {
 
 impl RehashMessage {
     pub fn new(node_id: NodeId, start_slot: u16, end_slot: u16) -> Self {
-        Self { node_id, start_slot, end_slot }
+        Self {
+            node_id,
+            start_slot,
+            end_slot,
+        }
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {

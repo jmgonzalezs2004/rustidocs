@@ -1,15 +1,15 @@
 use super::client_input::ClientInput;
 use super::client_output::ClientOutput;
 use crate::command::Instruction;
+use crate::config::node_settings::NodeSettings;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
-use std::net::{TcpListener};
+use std::net::TcpListener;
 use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
-use crate::config::node_settings::NodeSettings;
 
 pub struct Handler {
     next_id: String,
@@ -17,7 +17,7 @@ pub struct Handler {
     instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
     disconnect_sender: Sender<String>,
     disconnect_receiver: Receiver<String>,
-    settings: Arc<NodeSettings>, 
+    settings: Arc<NodeSettings>,
     logger: Arc<AofLogger>,
 }
 
@@ -226,7 +226,8 @@ mod tests {
         thread::sleep(Duration::from_millis(300)); // tiempo para que se inicie el handler
 
         // Paso 5: conectarse como cliente y mandar comando RESP
-        let mut stream = TcpStream::connect(settings.get_addr()).expect("No se pudo conectar al servidor");
+        let mut stream =
+            TcpStream::connect(settings.get_addr()).expect("No se pudo conectar al servidor");
         let comando = b"*2\r\n$3\r\nGET\r\n$3\r\nfoo\r\n";
         stream.write_all(comando).unwrap();
         stream.flush().unwrap();

@@ -1,7 +1,4 @@
-use rustidocs::{
-    cluster::cluster_node::ClusterNode,
-    config::node_settings::NodeSettings,
-};
+use rustidocs::{cluster::cluster_node::ClusterNode, config::node_settings::NodeSettings};
 use std::{env, error::Error};
 
 fn main() -> Result<(), Box<dyn Error>> {

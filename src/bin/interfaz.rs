@@ -1,4 +1,3 @@
-
 // TODO: Manjear el caso en que le respondan con -MOVED 12543 127.0.0.1:7003
 
 use eframe::egui::{self, Visuals};
@@ -31,7 +30,7 @@ impl RedisApp {
     fn new(args: Vec<String>) -> Self {
         let incoming_messages = Arc::new(Mutex::new(String::new()));
         let sub_active = Arc::new(Mutex::new(false));
-        
+
         let address = format!("127.0.0.1:{}", args[1]);
         let main_stream = TcpStream::connect(address.clone()).ok();
         let sub_stream = TcpStream::connect(address).ok();
