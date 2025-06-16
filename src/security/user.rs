@@ -6,7 +6,7 @@ use super::types::{Password,Username};
 pub struct User{
     pub username: Username,
     password: Password,
-    allowed_instructios: Permissions,
+    pub allowed_instructios: Permissions,
 }
 
 
@@ -21,5 +21,9 @@ impl User{
 
     pub fn is_password(&self, password: Password) -> bool{
         password == self.password
+    }
+
+    pub fn get_permission(&self) -> Permissions{
+        return self.allowed_instructios.clone()
     }
 }

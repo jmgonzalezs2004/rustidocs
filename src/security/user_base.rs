@@ -1,5 +1,4 @@
 
-use crate::security::user;
 
 use super::permissions::Permissions;
 use super::user::User;
@@ -22,11 +21,21 @@ impl UserBase{
     }
 
     pub fn validate_user(&self,username: Username, password:Password) -> Result<Permissions,ValidationError>  {
-        Err(ValidationError::IncorrectPassword)
+        match self.users.get(&username){
+            None => Err(ValidationError::UserNotFound),
+            Some(user) => {
+                if user.is_password(password){
+                    Ok(user.get_permission())
+                }
+                else {
+                    Err(ValidationError::IncorrectPassword) 
+                }
+            }
+        }
     }
 
     pub fn add_user(&mut self,user:User){
-        
+        self.users.insert(user.username.to_string(), user);
     }
 
     pub fn user_exist(&self,username:Username) -> bool{
@@ -67,12 +76,11 @@ mod test{
 
     #[test]
     fn test_validate_user_dont_exist(){
+        let user_base = UserBase::new();
         let username = "JoseMaria".to_string();
         let password = "1234".to_string();
         let user = User::new(username.to_string(),password.to_string(),Permissions::new());
         let expected_error = ValidationError::UserNotFound;
-        let mut user_base = UserBase::new();
-        user_base.add_user(user);
 
         let validation_result = user_base.validate_user(username, password);
 
@@ -82,13 +90,14 @@ mod test{
     #[test]
     fn test_validate_incorrect_password(){
         let username = "JoseMaria".to_string();
-        let password = "1234".to_string();
-        let user = User::new(username.to_string(),password.to_string(),Permissions::new());
+        let user_password = "1234".to_string();
+        let invalid_password = "54321".to_string();
+        let user = User::new(username.to_string(),user_password,Permissions::new());
         let expected_error = ValidationError::IncorrectPassword;
         let mut user_base = UserBase::new();
         user_base.add_user(user);
 
-        let validation_result = user_base.validate_user(username, password);
+        let validation_result = user_base.validate_user(username, invalid_password);
 
         assert_eq!(Err(expected_error),validation_result);
     }
