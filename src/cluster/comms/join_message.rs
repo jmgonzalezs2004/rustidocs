@@ -1,17 +1,13 @@
 use crate::cluster::state::flags::{MASTER, SLAVE};
-use crate::{
-    cluster::{
-        cluster_node::REHASH_TYPE,
-        sharding::rehash_message::RehashMessage,
-        types::{KnownNode, NodeId},
-    },
-    config::node_settings::NodeSettings,
+use crate::cluster::{
+    sharding::rehash_message::RehashMessage,
+    state::node_data::NodeData,
+    types::{KnownNode, NodeId, REHASH_TYPE},
 };
 use std::{
     collections::HashMap,
     io::Write,
     net::SocketAddr,
-    str::FromStr,
     sync::{Arc, RwLock, mpsc::Sender},
 };
 #[derive(Debug, Clone)]
@@ -61,27 +57,40 @@ impl JoinMessage {
     }
 }
 
+/*
+ * Maneja la incorporación de un nuevo nodo al cluster.
+ *
+ * Este procedimiento:
+ * - Rechaza el nodo si ya está registrado.
+ * - Si hay menos de 3 nodos en total, lo asigna como `MASTER` y redistribuye slots.
+ * - Si ya hay suficientes masters, lo asigna como `SLAVE` de un master existente.
+ * - Finalmente, registra el nodo y dispara la conexión saliente.
+ *
+ * Parámetros:
+ * - `join_msg`: mensaje recibido del nodo que desea unirse.
+ * - `output_sender`: canal para notificar que se debe abrir una conexión con el nuevo nodo.
+ * - `known_nodes`: hash con todos los nodos conocidos.
+ * - `actual_node`: información del nodo actual (por si necesita redistribuir slots).
+ */
 pub fn handle_join_message(
     join_msg: JoinMessage,
     output_sender: &Sender<(NodeId, SocketAddr)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-    settings: &Arc<RwLock<NodeSettings>>,
+    actual_node: &Arc<RwLock<NodeData>>,
 ) {
     let mut nodes = known_nodes.write().unwrap();
     let new_id = join_msg.get_id();
-
     if nodes.contains_key(&new_id) {
         println!("[CLUSTER] Nodo {} ya estaba registrado, se ignora", new_id);
         return;
     }
 
     let mut new_node = KnownNode::new(join_msg.get_id(), join_msg.get_ip(), join_msg.get_port());
-
     let masters: Vec<_> = nodes
         .values()
         .filter(|n| n.flags().is_set(MASTER))
+        .cloned()
         .collect();
-
     println!(
         "[CLUSTER] Nodo {} se une. Total actuales: {} nodos, {} masters",
         new_id,
@@ -89,10 +98,16 @@ pub fn handle_join_message(
         masters.len()
     );
 
+    // Decisión: master o slave
     if nodes.len() < 3 {
+        // Si hay menos de 3 nodos en total, lo asignamos como master
         println!("[CLUSTER] Nodo {} asignado como MASTER", new_id);
         new_node.flags_mut().set(MASTER);
+
+        // Redistribuir slots entre los masters
+        rehash(&mut *nodes, actual_node, join_msg.clone());
     } else {
+        // Si ya hay suficientes masters, asignar como slave
         if masters.is_empty() {
             println!(
                 "[CLUSTER] Error: No hay masters disponibles para asignar réplica a {}",
@@ -101,36 +116,145 @@ pub fn handle_join_message(
             return;
         }
 
-        let master_index = nodes.len() % masters.len();
-        let master_id = masters[master_index].get_id();
-        println!(
-            "[CLUSTER] Nodo {} asignado como SLAVE de {}",
-            new_id, master_id
-        );
-
-        new_node.flags_mut().set(SLAVE);
-        new_node.set_master(Some(master_id.clone()));
-
-        if let Some(master_node) = nodes.get_mut(&master_id) {
-            let before = master_node.get_replicas().len();
-            master_node.add_replica(new_id.clone());
-            let after = master_node.get_replicas().len();
-            println!(
-                "[CLUSTER] Master {} ahora tiene {} réplicas (antes tenía {})",
-                master_id, after, before
-            );
-        }
+        let master_refs: Vec<_> = masters.iter().collect();
+        join_slave(new_id.clone(), &mut new_node, &master_refs, &mut *nodes);
     }
 
-    // Agrega al mapa de nodos conocidos
     nodes.insert(new_id.clone(), new_node);
-
-    // Dispara conexión hacia el nodo
     let addr_str = format!(
         "{}:{}",
         join_msg.get_ip(),
-        join_msg.get_port().parse::<u16>().unwrap() + 10000
+        join_msg.get_port().parse::<u16>().unwrap()
     );
     let addr = addr_str.parse().unwrap();
     let _ = output_sender.send((join_msg.get_id(), addr));
+    println!("Nuevo nodo agregado: {}", join_msg.node_id);
+}
+
+/*
+ * Redistribuye los hash slots entre el nodo actual y un nuevo nodo que se une al cluster.
+ *
+ * Este procedimiento:
+ * - Toma la mitad de los slots del nodo actual.
+ * - Asigna esos slots al nuevo nodo.
+ * - Actualiza localmente los rangos de slots de ambos nodos.
+ * - Envía un mensaje `RehashMessage` al nuevo nodo para notificarle los slots asignados.
+ *
+ * Parámetros:
+ * - `new_node`: referencia mutable al nuevo nodo que se incorpora al cluster.
+ * - `nodes`: mapa mutable de nodos conocidos, usado para actualizar el nuevo nodo.
+ * - `actual_node`: referencia al estado del nodo actual, usado para redistribuir slots.
+ * - `join_msg`: mensaje original de unión del nuevo nodo, con sus datos de red.
+ * - `output_sender`: canal que podría usarse para disparar comunicaciones (no se usa en esta función, pero se deja por consistencia).
+*/
+fn rehash(
+    nodes: &mut HashMap<NodeId, KnownNode>,
+    actual_node: &Arc<RwLock<NodeData>>,
+    join_msg: JoinMessage,
+) {
+    let mut myself = actual_node.write().unwrap();
+    let (start, end) = myself.get_slots();
+    let mut my_slots: Vec<u16> = (start..=end).collect(); // incluye 'end'
+    let half = my_slots.len() / 2;
+    let new_node_slots: Vec<u16> = my_slots.drain(..half).collect();
+
+    // Update my own slots
+    myself.set_slots(*my_slots.first().unwrap(), *my_slots.last().unwrap());
+
+    // Asignar al nuevo nodo
+    if let Some(new_node) = nodes.get_mut(&join_msg.node_id) {
+        new_node.set_hash_slots(new_node_slots.clone());
+    }
+
+    println!(
+        "Rehashing: asigné {} slots a {}",
+        new_node_slots.len(),
+        join_msg.node_id
+    );
+
+    if !new_node_slots.is_empty() {
+        let start = *new_node_slots.first().unwrap();
+        let end = *new_node_slots.last().unwrap();
+
+        let rehash_msg = RehashMessage::new(join_msg.node_id.clone(), start, end);
+        let rehash_bytes = rehash_msg.to_bytes();
+
+        // Enviar tipo + tamaño + mensaje
+        let mut full_msg = vec![REHASH_TYPE];
+        let len = rehash_bytes.len() as u16;
+        full_msg.extend_from_slice(&len.to_be_bytes());
+        full_msg.extend_from_slice(&rehash_bytes);
+
+        // TCP al nuevo nodo
+        let addr_str = format!("{}:{}", join_msg.get_ip(), join_msg.get_port());
+        if let Ok(socket_addr) = addr_str.parse::<SocketAddr>() {
+            if let Ok(mut stream) = std::net::TcpStream::connect(socket_addr) {
+                if let Err(e) = stream.write_all(&full_msg) {
+                    println!("Error enviando RehashMessage a {}: {}", join_msg.node_id, e);
+                } else {
+                    println!(
+                        "RehashMessage enviado a {}: {:?}",
+                        join_msg.node_id, rehash_msg
+                    );
+                }
+            } else {
+                println!(
+                    "No se pudo conectar con el nuevo nodo {} para enviar RehashMessage",
+                    join_msg.node_id
+                );
+            }
+        } else {
+            println!(
+                "No se pudo parsear la dirección del nuevo nodo {} para enviar RehashMessage",
+                join_msg.node_id
+            );
+        }
+    } else {
+        println!(
+            "No hay slots para asignar al nuevo nodo {}",
+            join_msg.node_id
+        );
+    }
+}
+
+/*
+ * Asigna un nodo nuevo como réplica (SLAVE) de uno de los masters existentes.
+ *
+ * Este procedimiento:
+ * - Selecciona un master de forma balanceada (round-robin).
+ * - Marca al nuevo nodo como SLAVE.
+ * - Establece en el nuevo nodo su master asignado.
+ * - Agrega el nuevo nodo a la lista de réplicas del master correspondiente.
+ *
+ * Parámetros:
+ * - `new_id`: ID del nodo que se está incorporando.
+ * - `new_node`: referencia mutable al nuevo nodo a configurar como SLAVE.
+ * - `masters`: lista de referencias a los nodos master actualmente activos.
+ * - `nodes`: mapa de nodos conocidos, usado para actualizar el nodo master.
+ */
+fn join_slave(
+    new_id: NodeId,
+    new_node: &mut KnownNode,
+    masters: &[&KnownNode],
+    nodes: &mut HashMap<NodeId, KnownNode>,
+) {
+    let master_index = nodes.len() % masters.len();
+    let master_id = masters[master_index].get_id();
+    println!(
+        "[CLUSTER] Nodo {} asignado como SLAVE de {}",
+        new_id, master_id
+    );
+
+    new_node.flags_mut().set(SLAVE);
+    new_node.set_master(Some(master_id.clone()));
+
+    if let Some(master_node) = nodes.get_mut(&master_id) {
+        let before = master_node.get_replicas().len();
+        master_node.add_replica(new_id.clone());
+        let after = master_node.get_replicas().len();
+        println!(
+            "[CLUSTER] Master {} ahora tiene {} réplicas (antes tenía {})",
+            master_id, after, before
+        );
+    }
 }

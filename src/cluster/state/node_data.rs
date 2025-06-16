@@ -80,4 +80,16 @@ impl NodeData {
     pub fn get_addr(&self) -> SocketAddr {
         self.addr.clone()
     }
+
+     pub fn set_slots(&mut self, start: u16, end: u16) {
+        if start > end || end > 16383 {
+            panic!("Rango de slots inválido: {}-{}", start, end);
+        }
+        self.slot_range = (start, end);
+        self.config_epoch += 1;
+    }
+
+    pub fn owns_slot(&self, slot: u16) -> bool {
+        self.slot_range.0 <= slot && slot <= self.slot_range.1
+    }
 }

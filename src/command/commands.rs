@@ -4,7 +4,8 @@
 // IMPORTS
 use super::types::ResponseType;
 use crate::cluster::comms::join_message::JoinMessage;
-use crate::cluster::comms::node_input::{GOSSIP_TYPE, JOIN_TYPE};
+use crate::cluster::types::GOSSIP_TYPE;
+use crate::cluster::types::JOIN_TYPE;
 use crate::cluster::types::{GossipEntry, GossipMessage, NodeMessage};
 use crate::command::types::Command;
 use crate::config::node_settings::NodeSettings;

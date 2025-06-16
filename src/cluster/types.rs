@@ -1,15 +1,14 @@
+use crate::cluster::state::flags::NodeFlags;
 use std::io::Read;
 use std::net::SocketAddr;
 
-use crate::cluster::state::flags::{self, NodeFlags};
-use eframe::egui::accesskit::Node;
-
 pub type NodeId = String;
-
 pub type SlotRange = (u16, u16);
-
 pub type TimeStamp = i64;
 pub type Epoch = u64;
+pub const GOSSIP_TYPE: u8 = 0; // Tipo de mensaje para gossip
+pub const JOIN_TYPE: u8 = 1;
+pub const REHASH_TYPE: u8 = 2;
 
 // PARA ESTOS DOS STRUCTS HAY QUE IMPLEMENTAR UN PARSEO A BINARIO
 // QUE ES EL PROTOCOLO DE ENVIO DE INFORMACION INTER NODAL
@@ -353,6 +352,10 @@ impl KnownNode {
             master_id: None,
             replicas_ids: vec![],
         }
+    }
+
+    pub fn owns_slot(&self, slot: u16) -> bool {
+        self.slots.contains(&slot)
     }
 
     pub fn get_id(&self) -> NodeId {
