@@ -3,6 +3,8 @@
 
 // IMPORTS
 use super::types::ResponseType;
+use crate::cluster::comms::join_message::JoinMessage;
+use crate::cluster::comms::node_input::{GOSSIP_TYPE, JOIN_TYPE};
 use crate::cluster::types::{GossipEntry, GossipMessage, NodeMessage};
 use crate::command::types::Command;
 use crate::config::node_settings::NodeSettings;
@@ -17,7 +19,6 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::sync::mpsc::Sender;
 use std::thread;
-
 // MENSAJES DE ERROR
 static ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
 static ERR_WRONG_NUM_ARGS: &str = "ERR wrong number of arguments for '_' command";
@@ -471,26 +472,36 @@ pub fn publish(
 pub fn send_first_ping(ip: &String, settings: Arc<NodeSettings>) -> Result<ResponseType, String> {
     match TcpStream::connect(ip) {
         Ok(mut stream) => {
+            // 1. Enviar JoinMessage
+            let join_msg = JoinMessage::new(
+                settings.get_id(),
+                settings.get_addr().ip().to_string(),
+                settings.get_addr().port().to_string(),
+            );
+            let join_bytes = join_msg.to_bytes();
+            let join_msg_serialized =
+                NodeMessage::new(JOIN_TYPE, join_bytes.len() as u16, join_bytes);
+            stream
+                .write_all(&join_msg_serialized.serialize())
+                .map_err(|_| "Error sending JoinMessage".to_string())?;
+
+            // 2. Enviar GossipMessage
             let addr = settings.get_addr();
             let entry = vec![GossipEntry::new(
                 settings.get_id(),
                 addr.ip().to_string(),
                 addr.port().to_string(),
             )];
-            // TODO: Los campos de gossip message son los del header común, no van ahí.
-            // TODO: Epoch sale del NodeData!
             let gossip_msg =
                 GossipMessage::new(settings.get_id(), 0, [0, 0], addr.port().to_string(), entry);
             let aux = gossip_msg.serialize();
-            let message = NodeMessage::new(0, aux.len() as u16, aux);
+            let message = NodeMessage::new(GOSSIP_TYPE, aux.len() as u16, aux);
 
-            match stream
+            stream
                 .write_all(&message.serialize())
-                .map_err(|_| "Error {}")
-            {
-                Ok(_) => Ok(ResponseType::Str("Ok".to_string())),
-                Err(_) => Err("Error sending data".to_string()),
-            }
+                .map_err(|_| "Error sending GossipMessage".to_string())?;
+
+            Ok(ResponseType::Str("Ok".to_string()))
         }
         Err(e) => {
             println!("Failed to connect: {}", e);
