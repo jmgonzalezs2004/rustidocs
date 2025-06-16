@@ -1,3 +1,5 @@
+use crate::security::permissions;
+
 use super::permissions::Permissions;
 use super::types::{Password,Username};
 
@@ -9,11 +11,11 @@ pub struct User{
 
 
 impl User{
-    pub fn new(username: Username, password: Password) -> Self{
+    pub fn new(username: Username, password: Password,  allowed_instructios:Permissions) -> Self{
         User{
             username,
             password,
-            allowed_instructios: Permissions::new(),
+             allowed_instructios,
         }
     }
 }
