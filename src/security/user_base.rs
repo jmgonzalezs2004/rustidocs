@@ -1,4 +1,6 @@
 
+use crate::security::user;
+
 use super::permissions::Permissions;
 use super::user::User;
 use super::types::{Username,Password,ValidationError};
@@ -12,12 +14,23 @@ pub struct UserBase{
 
 
 impl UserBase{
-    fn validate_user(username: Username, password:Password) -> Result<Permissions,ValidationError>  {
+
+    pub fn new() -> Self{
+        Self{
+            users: HashMap::new(),
+        }
+    }
+
+    pub fn validate_user(&self,username: Username, password:Password) -> Result<Permissions,ValidationError>  {
         Err(ValidationError::IncorrectPassword)
     }
 
-    fn add_user(user:User){
+    pub fn add_user(&mut self,user:User){
         
+    }
+
+    pub fn user_exist(&self,username:Username) -> bool{
+        self.users.contains_key(&username)
     }
 }
 
@@ -28,9 +41,57 @@ mod test{
 
     #[test]
     fn test_add_user(){
+        let username = "JoseMaria".to_string();
+        let user = User::new(username.to_string(),"1234".to_string(),Permissions::new());
 
+        let mut user_base = UserBase::new();
+        user_base.add_user(user);
+
+        assert_eq!(user_base.user_exist(username),true);
     }
 
     #[test]
-    fn 
+    fn test_succesfully_validate_user(){
+        let user_permission = Permissions::new();
+        let username = "JoseMaria".to_string();
+        let password = "1234".to_string();
+        let user = User::new(username.to_string(),password.to_string(),user_permission.clone());
+
+        let mut user_base = UserBase::new();
+        user_base.add_user(user);
+
+        let validation_result = user_base.validate_user(username, password).unwrap();
+
+        assert_eq!(user_permission,validation_result);
+    }
+
+    #[test]
+    fn test_validate_user_dont_exist(){
+        let username = "JoseMaria".to_string();
+        let password = "1234".to_string();
+        let user = User::new(username.to_string(),password.to_string(),Permissions::new());
+        let expected_error = ValidationError::UserNotFound;
+        let mut user_base = UserBase::new();
+        user_base.add_user(user);
+
+        let validation_result = user_base.validate_user(username, password);
+
+        assert_eq!(Err(expected_error),validation_result);
+    }
+
+    #[test]
+    fn test_validate_incorrect_password(){
+        let username = "JoseMaria".to_string();
+        let password = "1234".to_string();
+        let user = User::new(username.to_string(),password.to_string(),Permissions::new());
+        let expected_error = ValidationError::IncorrectPassword;
+        let mut user_base = UserBase::new();
+        user_base.add_user(user);
+
+        let validation_result = user_base.validate_user(username, password);
+
+        assert_eq!(Err(expected_error),validation_result);
+    }
+
+  
 }

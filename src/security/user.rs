@@ -15,7 +15,7 @@ impl User{
         User{
             username,
             password,
-             allowed_instructios,
+            allowed_instructios,
         }
     }
 }
