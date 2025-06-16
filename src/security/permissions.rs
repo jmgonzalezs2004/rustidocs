@@ -4,7 +4,7 @@ pub struct Permissions{
 }
 
 impl Permissions{
-    fn new() -> Self{
+    pub fn new() -> Self{
         Self{
             autorized_instructions: Vec::new(),
         }

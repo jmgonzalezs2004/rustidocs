@@ -15,5 +15,22 @@ impl UserBase{
     fn validate_user(username: Username, password:Password) -> Result<Permissions,ValidationError>  {
         Err(ValidationError::IncorrectPassword)
     }
+
+    fn add_user(user:User){
+        
+    }
 }
 
+
+#[cfg(test)]
+mod test{
+    use super::*;
+
+    #[test]
+    fn test_add_user(){
+
+    }
+
+    #[test]
+    fn 
+}

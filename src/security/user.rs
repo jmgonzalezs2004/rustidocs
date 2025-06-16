@@ -9,7 +9,7 @@ pub struct User{
 
 
 impl User{
-    fn new(username: Username, password: Password) -> Self{
+    pub fn new(username: Username, password: Password) -> Self{
         User{
             username,
             password,
