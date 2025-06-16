@@ -1,5 +1,7 @@
 
 
+use crate::security::user;
+
 use super::permissions::Permissions;
 use super::user::User;
 use super::types::{Password,ValidationError};
@@ -15,9 +17,15 @@ pub struct UserBase{
 impl UserBase{
 
     pub fn new() -> Self{
-        Self{
+        let mut user_base = Self{
             users: HashMap::new(),
-        }
+        };
+
+        /* ESTO ES SOLO DEBUG */
+
+        let user = User::new("jose".to_string(), "123".to_string(), Permissions::new());
+        user_base.add_user(user);
+        user_base
     }
 
     pub fn validate_user(&self,username: &str, password: &Password) -> Result<Permissions,ValidationError>  {
