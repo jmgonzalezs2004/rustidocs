@@ -1,4 +1,5 @@
 use crate::command::types::Command;
+#[derive(Clone)]
 pub struct Permissions{
     autorized_instructions: Vec<Command>,
 }
