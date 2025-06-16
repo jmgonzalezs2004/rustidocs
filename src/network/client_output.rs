@@ -3,12 +3,13 @@ use std::io::Write;
 use std::net::TcpStream;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
+use super::connection_supervisor::SupervisorInstruction;
 
 pub struct ClientOutput {
     client_id: String,
     client_socket: TcpStream,
     responses: Receiver<RespMessage>,
-    disconnect_sender: Sender<String>,
+    disconnect_sender: Sender<SupervisorInstruction>,
 }
 
 impl ClientOutput {
@@ -16,7 +17,7 @@ impl ClientOutput {
         client_id: String,
         client_socket: TcpStream,
         responses: Receiver<RespMessage>,
-        disconnect_sender: Sender<String>,
+        disconnect_sender: Sender<SupervisorInstruction>,
     ) -> Self {
         Self {
             client_id,
@@ -31,7 +32,7 @@ impl ClientOutput {
             match response {
                 RespMessage::Disconnect => {
                     let _ = self.client_socket.write(b"+Desconectado con exito\r\n");
-                    let _ = self.disconnect_sender.send(self.client_id.clone());
+                    let _ = self.disconnect_sender.send(SupervisorInstruction::Terminate(self.client_id.to_string()));
                     break; // Terminar ejecución
                 }
                 _ => {
@@ -133,7 +134,13 @@ mod tests {
         // Verifica que se envió la desconexión
         assert_eq!(recibido, "+Desconectado con exito\r\n");
         let desconectado = disconnect_rx.recv().unwrap();
-        assert_eq!(desconectado, client_id);
+
+        if let SupervisorInstruction::Terminate(id) = desconectado{
+            assert_eq!(id, client_id);
+        }
+        else{
+            panic!()
+        }
     }
 
     #[test]
@@ -150,7 +157,7 @@ mod tests {
 
         // Paso 4: crear el canal y canal de desconexión
         let (tx, rx) = mpsc::channel::<RespMessage>();
-        let (disconnect_tx, disconnect_rx) = mpsc::channel::<String>();
+        let (disconnect_tx, disconnect_rx) = mpsc::channel::<SupervisorInstruction>();
 
         // Paso 5: crear un id para el cliente
         let client_id = "ERR001".to_string();

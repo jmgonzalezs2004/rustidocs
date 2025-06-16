@@ -4,19 +4,20 @@ use crate::command::Instruction;
 use crate::config::node_settings::NodeSettings;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
+use super::connection_supervisor::*;
+use crate::security::user_base::UserBase;
 use std::net::TcpListener;
-use std::sync::Mutex;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::channel;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 
 pub struct Handler {
     next_id: String,
-    connections: Vec<(String, JoinHandle<()>, JoinHandle<()>)>,
+    supervisor_thread: JoinHandle<()>,
     instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
-    disconnect_sender: Sender<String>,
-    disconnect_receiver: Receiver<String>,
+    disconnect_sender: Sender<SupervisorInstruction>,
+    user_base: Arc<UserBase>,
     settings: Arc<NodeSettings>,
     logger: Arc<AofLogger>,
 }
@@ -26,48 +27,30 @@ impl Handler {
         instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
         settings: Arc<NodeSettings>,
         logger: Arc<AofLogger>,
+        user_base: UserBase
     ) -> Self {
         let (disconnect_sender, disconnect_receiver) = mpsc::channel();
+        let mut supervisor = Supervisor::new(disconnect_receiver);
+        let supervisor_thread = thread::spawn( move ||{
+            supervisor.init();
+        });
+
+        
         Self {
             instruction_sender,
-            connections: Vec::new(),
+            supervisor_thread,
             settings,
             logger,
             next_id: "AAA000".to_string(),
-            disconnect_receiver,
+            user_base: Arc::new(user_base),
             disconnect_sender,
         }
     }
 
-    pub fn init(self) {
-        let handler_ref = Arc::new(Mutex::new(self));
-        let handler_clone = Arc::clone(&handler_ref);
-
-        // Hilo que escucha desconexiones
-        thread::spawn(move || {
-            loop {
-                let client_id_opt = {
-                    // Acceder al receiver en un scope limitado
-                    let handler = handler_clone.lock().unwrap();
-                    handler.disconnect_receiver.recv().ok()
-                };
-
-                if let Some(client_id) = client_id_opt {
-                    let mut handler = handler_clone.lock().unwrap();
-                    handler.close_connection(client_id);
-                } else {
-                    break; // Se cerró el canal
-                }
-            }
-        });
-
-        // Continuar la ejecución principal
-        let mut handler = handler_ref.lock().unwrap();
-        handler.recieve_connection();
-    }
+   
 
     // Inicializa la conexión de un nuevo cliente al servidor.
-    fn recieve_connection(&mut self) {
+    pub fn init(&mut self) {
         let listener = TcpListener::bind(self.settings.get_addr()).unwrap();
         self.logger
             .log_notice(format!("Server listening on {}", self.settings.get_addr()));
@@ -115,23 +98,10 @@ impl Handler {
             });
 
             let client_id = self.next_id.clone();
-            self.connections.push((client_id, input, output));
+            self.disconnect_sender.send(SupervisorInstruction::Add(self.next_id.clone(), (input, output))).unwrap();
         }
     }
 
-    // Cierra la conexión de un cliente al servidor.
-    fn close_connection(&mut self, client_id: String) {
-        for i in 0..self.connections.len() {
-            let (id, _, _) = &self.connections[i];
-            if *id == client_id {
-                let (_id, input_handle, output_handle) = self.connections.remove(i);
-
-                let _ = input_handle.join();
-                let _ = output_handle.join();
-                break;
-            }
-        }
-    }
 
     /*
         // Termina la ejecución del servidor, cerrando todos los clientes antes.
@@ -203,6 +173,7 @@ mod tests {
     use crate::logs::aof_logger::AofLogger;
     use crate::network::RespMessage;
     use crate::network::connection_handler::Handler;
+    use crate::security::user_base::UserBase;
 
     #[test]
     fn test_handler_acepta_conexion_y_procesa_comando() {
@@ -217,7 +188,7 @@ mod tests {
         let logger = AofLogger::new(settings.clone());
 
         // Paso 3: iniciamos el handler en un hilo
-        let handler = Handler::new(instruction_tx, settings.clone(), logger);
+        let mut handler = Handler::new(instruction_tx, settings.clone(), logger,UserBase::new());
         thread::spawn(move || {
             handler.init();
         });
@@ -246,7 +217,7 @@ mod tests {
         let dummy_sender = mpsc::channel().0;
         let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
         let logger = AofLogger::new(settings.clone());
-        let handler = Handler::new(dummy_sender, settings, logger);
+        let handler = Handler::new(dummy_sender, settings, logger,UserBase::new());
         let mut handler = handler;
 
         assert_eq!(handler.next_id, "AAA000");
