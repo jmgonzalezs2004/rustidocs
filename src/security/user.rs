@@ -4,7 +4,7 @@ use super::permissions::Permissions;
 use super::types::{Password,Username};
 
 pub struct User{
-    username: Username,
+    pub username: Username,
     password: Password,
     allowed_instructios: Permissions,
 }
@@ -17,5 +17,9 @@ impl User{
             password,
             allowed_instructios,
         }
+    }
+
+    pub fn is_password(&self, password: Password){
+        password == self.password;
     }
 }
