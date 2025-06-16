@@ -47,17 +47,32 @@ impl NodeOutput {
         node_id: NodeId,
         node_addr: SocketAddr,
     ) {
-        // TODO: Usar cuando llega al input nodeentries nuevas!!!"
-        match TcpStream::connect(node_addr) {
-            Ok(stream) => {
-                let mut sockets = map.write().unwrap();
-                println!("Neuva conexion con {:?} en {:?}", node_id, node_addr);
-                sockets.insert(node_id, stream);
-            }
-            Err(e) => {
-                println!("Error al guardar stream: {}", e);
+        let max_retries = 5;
+        let mut attempt = 0;
+
+        while attempt < max_retries {
+            match TcpStream::connect(node_addr) {
+                Ok(stream) => {
+                    let mut sockets = map.write().unwrap();
+                    println!("Nueva conexión con {:?} en {:?}", node_id, node_addr);
+                    sockets.insert(node_id, stream);
+                    return; // Éxito, salimos
+                }
+                Err(e) => {
+                    println!(
+                        "Intento {} de {}: error al conectar con {}: {}",
+                        attempt + 1,
+                        max_retries,
+                        node_addr,
+                        e
+                    );
+                    attempt += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
             }
         }
+
+        println!("No se pudo establecer conexión con nodo {} en {}", node_id, node_addr);
     }
 
     pub fn send_to_node(&mut self, node_id: NodeId, data: NodeMessage) {

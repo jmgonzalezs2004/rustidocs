@@ -74,7 +74,7 @@ pub fn handle_join_message(
     let addr_str = format!(
         "{}:{}",
         join_msg.ip,
-        join_msg.port.parse::<usize>().unwrap() + 10000
+        join_msg.port.parse::<usize>().unwrap()
     );
     let socket_addr = SocketAddr::from_str(&addr_str).unwrap();
     output_sender

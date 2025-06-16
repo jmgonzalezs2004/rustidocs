@@ -11,7 +11,6 @@ use std::sync::Arc;
 pub struct NodeData {
     pub node_id: NodeId, // Id del nodo
 
-    // TODO: Revisar si los definimos antes, o si van a cambiar en ejecucion
     pub slot_range: SlotRange, // Rango de slots asignados al nodo (ej: 0-16383)
 
     current_epoch: Epoch,    // Epoch global del cluster [CAMBIA]
