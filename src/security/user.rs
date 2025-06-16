@@ -19,7 +19,7 @@ impl User{
         }
     }
 
-    pub fn is_password(&self, password: Password){
-        password == self.password;
+    pub fn is_password(&self, password: Password) -> bool{
+        password == self.password
     }
 }
