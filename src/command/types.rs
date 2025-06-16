@@ -27,7 +27,7 @@ pub enum ResponseType {
 }
 
 /// Lista de comandos contemplados por la base de datos.
-#[derive(Clone)]
+#[derive(Clone,PartialEq,Debug)]
 pub enum Command {
     // STRING COMMANDS
     Append(String, String),     // int, len total valor final
