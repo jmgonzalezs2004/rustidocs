@@ -1,6 +1,9 @@
 use std::io::Read;
 use std::net::SocketAddr;
 
+use crate::cluster::state::flags::{self, NodeFlags};
+use eframe::egui::accesskit::Node;
+
 pub type NodeId = String;
 
 pub type SlotRange = (u16, u16);
@@ -330,6 +333,9 @@ pub struct KnownNode {
     // slots
     // role
     // epoch
+    pub flags: NodeFlags,
+    pub master_id: Option<NodeId>,
+    pub replicas_ids: Vec<NodeId>,
 }
 
 impl KnownNode {
@@ -343,6 +349,9 @@ impl KnownNode {
             role: 0,
             state: 0,
             config_epoch: 0,
+            flags: NodeFlags::new(),
+            master_id: None,
+            replicas_ids: vec![],
         }
     }
 
@@ -361,5 +370,33 @@ impl KnownNode {
 
     pub fn set_hash_slots(&mut self, slots: Vec<u16>) {
         self.slots = slots;
+    }
+
+    pub fn flags(&self) -> &NodeFlags {
+        &self.flags
+    }
+
+    pub fn flags_mut(&mut self) -> &mut NodeFlags {
+        &mut self.flags
+    }
+
+    pub fn set_master(&mut self, master_id: Option<NodeId>) {
+        self.master_id = master_id;
+    }
+
+    pub fn get_master(&self) -> Option<&NodeId> {
+        self.master_id.as_ref()
+    }
+
+    pub fn add_replica(&mut self, replica_id: NodeId) {
+        self.replicas_ids.push(replica_id);
+    }
+
+    pub fn get_replicas(&self) -> &Vec<NodeId> {
+        &self.replicas_ids
+    }
+
+    pub fn replica_count(&self) -> usize {
+        self.replicas_ids.len()
     }
 }
