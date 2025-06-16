@@ -71,6 +71,7 @@ impl Handler {
             let client_id = self.next_id.clone();
 
             let client_logger = self.logger.clone();
+            let clone_user_base = self.user_base.clone();
             let input = thread::spawn(move || {
                 let mut client = ClientInput::new(
                     client_id,
@@ -78,6 +79,7 @@ impl Handler {
                     client_stream_clone,
                     output_sender,
                     client_logger,
+                    clone_user_base,
                 );
                 client.run();
             });
