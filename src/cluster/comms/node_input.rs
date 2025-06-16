@@ -19,12 +19,14 @@ use std::{
     thread,
 };
 
+use crate::cluster::state::flags::{MASTER, SLAVE};
+
 // TODO: estaría bueno poner la lógica de cada tipo de mensaje en una estructura
 // separada, para que node_input.rs no tenga toda la implementación de los mensajes,
 // sino que solo se encargue de recibirlos y despacharlos a la estructura correspondiente.
 
-const GOSSIP_TYPE: u8 = 0; // Tipo de mensaje para gossip
-const JOIN_TYPE: u8 = 1;
+pub const GOSSIP_TYPE: u8 = 0; // Tipo de mensaje para gossip
+pub const JOIN_TYPE: u8 = 1;
 const REHASH_TYPE: u8 = 2;
 
 pub fn start_listening(
@@ -179,7 +181,22 @@ fn process_join_msg(
     let join_msg = JoinMessage::from_bytes(&data)
         .map_err(|_| "Error when processing the join message".to_string())?;
     println!("JoinMessage recibido: {:?}", join_msg);
-    handle_join_message(join_msg, &output_sender, &known_nodes, &settings);
+
+    handle_join_message(join_msg.clone(), &output_sender, &known_nodes, &settings);
+
+    // 🚀 Si el nodo se agregó como SLAVE, lanzamos sincronización
+    let node_id = join_msg.get_id();
+    let nodes = known_nodes.read().unwrap();
+    if let Some(node) = nodes.get(&node_id) {
+        if node.flags().is_set(SLAVE) {
+            println!(
+                "[CLUSTER] Nodo {} es SLAVE, iniciando sincronización con master...",
+                node_id
+            );
+            start_replica_sync(node_id.clone(), known_nodes.clone());
+        }
+    }
+
     Ok(())
 }
 
@@ -254,7 +271,16 @@ pub fn start_replica_sync(
 
         {
             let nodes = known_nodes.read().unwrap();
-            let local_node = nodes.get(&local_node_id).unwrap();
+            let local_node = match nodes.get(&local_node_id) {
+                Some(n) => n,
+                None => {
+                    println!(
+                        "[REPLICA {}] No se encontró el nodo en known_nodes",
+                        local_node_id
+                    );
+                    return;
+                }
+            };
 
             master_id = match local_node.get_master() {
                 Some(id) => id.clone(),
@@ -264,7 +290,16 @@ pub fn start_replica_sync(
                 }
             };
 
-            master_addr = nodes.get(&master_id).unwrap().get_addr(); // IP:PUERTO
+            master_addr = match nodes.get(&master_id) {
+                Some(m) => m.get_addr(),
+                None => {
+                    println!(
+                        "[REPLICA {}] No se encontró al master {} en known_nodes",
+                        local_node_id, master_id
+                    );
+                    return;
+                }
+            };
         }
 
         println!(
@@ -273,7 +308,6 @@ pub fn start_replica_sync(
         );
 
         if let Ok(mut stream) = TcpStream::connect(master_addr) {
-            // Primera vez → PSYNC ? -1
             let sync_command = b"PSYNC ? -1\n";
             if let Err(e) = stream.write_all(sync_command) {
                 println!(
@@ -288,12 +322,11 @@ pub fn start_replica_sync(
                 local_node_id, master_id
             );
 
-            // Leer respuesta
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut line = String::new();
             while let Ok(n) = reader.read_line(&mut line) {
                 if n == 0 {
-                    break; // fin de stream
+                    break;
                 }
                 println!("[REPLICA {}] Recibido: {}", local_node_id, line.trim());
                 line.clear();
