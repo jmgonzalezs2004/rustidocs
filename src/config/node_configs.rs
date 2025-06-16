@@ -1,3 +1,7 @@
+//! Estructura contenedora de las configuraciones iniciales del nodo
+//! El archivo propio con las configuraciones tiene que tener un formato .conf
+//! en donde cada línea guarde la siguiente sintaxís, "command [args...]"
+
 use crate::cluster::types::{KnownNode, NodeId, SlotRange};
 use rand::RngCore;
 use std::collections::HashMap;
@@ -7,10 +11,10 @@ use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
 
 #[derive(Clone)]
-pub struct NodeSettings {
+pub struct NodeConfigs {
     ip: String,
     port: String,
-    role: String,
+    initial_role: String,
     clients_limit: i64,
     snapshot_interval: i64,
     snapshot_k_changes: i64,
@@ -19,14 +23,17 @@ pub struct NodeSettings {
     log_file: String,
     log_level: String,
     node_id: String,
-    slots_range: SlotRange,
+    initial_slots_range: SlotRange,
 }
 
-impl NodeSettings {
-    pub fn new(file_path: &str) -> Result<Arc<Self>, std::io::Error> {
+impl NodeConfigs {
+    /// Parsea el archivo .conf y vuelca las propiedades
+    /// iniciales del nodo en la instancia de NodeSettings.
+    pub fn new(file_path: &str) -> Result<Self, std::io::Error> {
         let config_file = File::open(file_path)?;
         let reader = BufReader::new(config_file);
 
+        // Default values
         let mut ip = String::new();
         let mut port = String::new();
         let mut role = "M".to_string();
@@ -41,7 +48,6 @@ impl NodeSettings {
         let mut slots_range: SlotRange = (0, 0);
 
         let mut lines: Vec<String> = vec![];
-
         for line in reader.lines() {
             let line = line?;
             let trimmed = line.trim().to_string();
@@ -73,7 +79,7 @@ impl NodeSettings {
                 "loglevel" => log_level = parts[1].to_string(),
                 "node-id" => node_id = Some(parts[1].to_string()),
                 "hash-slots" => {
-                    let ranges: Vec<&str> = parts[1].split(',').collect();
+                    let ranges: Vec<&str> = parts[1..].to_vec();
                     for range in ranges {
                         if let Some((start, end)) = range.split_once('-') {
                             let start: u16 = start.trim().parse().unwrap_or(0);
@@ -109,10 +115,10 @@ impl NodeSettings {
             panic!("Faltan 'bind' o 'port' en la configuración.");
         }
 
-        Ok(Arc::new(Self {
+        Ok(Self {
             ip,
             port,
-            role,
+            initial_role: role,
             clients_limit,
             snapshot_interval,
             snapshot_k_changes,
@@ -121,8 +127,8 @@ impl NodeSettings {
             log_file,
             log_level,
             node_id: node_id.unwrap(),
-            slots_range,
-        }))
+            initial_slots_range: slots_range,
+        })
     }
 
     pub fn get_addr(&self) -> SocketAddr {
@@ -136,7 +142,7 @@ impl NodeSettings {
     }
 
     pub fn get_role(&self) -> String {
-        self.role.clone()
+        self.initial_role.clone()
     }
 
     pub fn get_clients_limit(&self) -> i64 {
@@ -172,9 +178,9 @@ impl NodeSettings {
         self.log_level.clone()
     }
 
-    pub fn get_node_port(&self) -> String {
+    pub fn get_node_port(&self) -> u16 {
         let aux = self.port.parse::<usize>().unwrap_or(0);
-        (aux + 10000).to_string()
+        (aux + 10000) as u16
     }
 
     pub fn get_node_ip(&self) -> String {
@@ -182,46 +188,19 @@ impl NodeSettings {
     }
 
     pub fn get_hash_slots(&self) -> SlotRange {
-        self.slots_range.clone()
+        self.initial_slots_range.clone()
     }
 
     pub fn set_hash_slots(&mut self, slots: SlotRange) {
-        self.slots_range = slots;
+        self.initial_slots_range = slots;
     }
 
     pub fn owns_slot(&self, slot: u16) -> bool {
-        if slot > self.slots_range.0 && slot < self.slots_range.1 {
+        if slot > self.initial_slots_range.0 && slot < self.initial_slots_range.1 {
             return true;
         };
         false
     }
-
-    pub fn get_node_ip_for_slot(
-        &self,
-        slot: u16,
-        known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-    ) -> Option<SocketAddr> {
-        // Este método debería mirar alguna tabla interna de nodos conocidos
-        // Ejemplo básico -> si tuviesemos un HashMap<usize, String> donde el slot mapea a la IP
-        // self.get_known_nodes().get(&slot).cloned()
-        let known_nodes_aux = known_nodes.read().unwrap();
-        for (_node_id, neighbor) in known_nodes_aux.iter() {
-            if neighbor.slots.contains(&slot) {
-                // Assuming KnownNode has `ip` and `port` fields similar to NodeSettings
-                let addr_str = format!("{}:{}", neighbor.node_ip, neighbor.node_port);
-                if let Ok(addr) = addr_str.parse() {
-                    return Some(addr);
-                }
-            }
-        }
-        None
-    }
-
-    /*
-    pub fn get_known_nodes(&self) -> &HashMap<usize, String> {
-        &self.known_nodes
-    }
-    */
 }
 
 #[derive(Clone)]

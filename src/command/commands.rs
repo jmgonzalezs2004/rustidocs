@@ -3,9 +3,10 @@
 
 // IMPORTS
 use super::types::ResponseType;
+use crate::cluster::cluster_node::ClusterNode;
 use crate::cluster::types::{GossipEntry, GossipMessage, NodeMessage};
 use crate::command::types::Command;
-use crate::config::node_settings::NodeSettings;
+use crate::config::node_configs::NodeConfigs;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
 use crate::storage::DataStore;
@@ -364,8 +365,8 @@ pub fn set_pop(store: &mut DataStore, key: &String, amount: &i64) -> Result<Resp
 
 pub fn backup_ds(
     store: &DataStore,
+    settings: NodeConfigs,
     logger: Arc<AofLogger>,
-    settings: Arc<NodeSettings>,
     bg_task: bool,
 ) -> Result<ResponseType, String> {
     if !bg_task {
@@ -468,33 +469,7 @@ pub fn publish(
     }
 }
 
-pub fn send_first_ping(ip: &String, settings: Arc<NodeSettings>) -> Result<ResponseType, String> {
-    match TcpStream::connect(ip) {
-        Ok(mut stream) => {
-            let addr = settings.get_addr();
-            let entry = vec![GossipEntry::new(
-                settings.get_id(),
-                addr.ip().to_string(),
-                addr.port().to_string(),
-            )];
-            // TODO: Los campos de gossip message son los del header común, no van ahí.
-            // TODO: Epoch sale del NodeData!
-            let gossip_msg =
-                GossipMessage::new(settings.get_id(), 0, [0, 0], addr.port().to_string(), entry);
-            let aux = gossip_msg.serialize();
-            let message = NodeMessage::new(0, aux.len() as u16, aux);
-
-            match stream
-                .write_all(&message.serialize())
-                .map_err(|_| "Error {}")
-            {
-                Ok(_) => Ok(ResponseType::Str("Ok".to_string())),
-                Err(_) => Err("Error sending data".to_string()),
-            }
-        }
-        Err(e) => {
-            println!("Failed to connect: {}", e);
-            Err("Failed to connect to server".to_string())
-        }
-    }
+pub fn send_first_ping(ip: &String, settings: NodeConfigs) -> Result<ResponseType, String> {
+    ClusterNode::connect_to_cluster(settings, Some(ip.to_string()));
+    Ok(ResponseType::Str("Ok".to_string()))
 }

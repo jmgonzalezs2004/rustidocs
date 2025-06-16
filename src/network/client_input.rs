@@ -92,7 +92,7 @@ impl ClientInput {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::node_settings::NodeSettings;
+    use crate::config::node_configs::NodeConfigs;
     use crate::network::resp_message::RespMessage;
     use std::io::Write;
     use std::net::{TcpListener, TcpStream};
@@ -119,7 +119,7 @@ mod tests {
         let ping_command = b"*1\r\n$4\r\nPING\r\n";
         client.write_all(ping_command).unwrap();
         client.flush().unwrap();
-        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let settings = NodeConfigs::new(&"./redis.conf".to_string()).unwrap();
         let logger = AofLogger::new(settings);
         // TODO: Revisar client ID
         // Hilo que corre el ClientInput
@@ -162,7 +162,7 @@ mod tests {
         let disconnect_command = b"*1\r\n$10\r\nDISCONNECT\r\n";
         client.write_all(disconnect_command).unwrap();
         client.flush().unwrap();
-        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let settings = NodeConfigs::new(&"./redis.conf".to_string()).unwrap();
         let logger = AofLogger::new(settings);
         // Ejecutar ClientInput TODO: Revisar client ID
         thread::spawn(move || {

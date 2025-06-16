@@ -1,1 +1,1 @@
-pub mod node_settings;
+pub mod node_configs;

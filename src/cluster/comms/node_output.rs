@@ -55,6 +55,8 @@ impl NodeOutput {
                 sockets.insert(node_id, stream);
             }
             Err(e) => {
+                let sockets = map.read().unwrap();
+                println!("Sockets {:?}", sockets);
                 println!("Error al guardar stream: {}", e);
             }
         }

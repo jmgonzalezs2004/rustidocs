@@ -1,7 +1,7 @@
 //! Carga de datos desde disco.
 
 // IMPORTS
-use crate::config::node_settings::NodeSettings;
+use crate::config::node_configs::NodeConfigs;
 use crate::logs::aof_logger::AofLogger;
 use crate::storage::DataStore;
 use crate::storage::deserializer::deserialize_db;
@@ -18,7 +18,7 @@ pub struct DiskLoader {
 }
 
 impl DiskLoader {
-    pub fn new(settings: Arc<NodeSettings>, logger: Arc<AofLogger>) -> Self {
+    pub fn new(settings: NodeConfigs, logger: Arc<AofLogger>) -> Self {
         DiskLoader {
             source: settings.get_snapshot_dst(),
             logger,

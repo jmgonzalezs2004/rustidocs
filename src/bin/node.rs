@@ -1,5 +1,5 @@
 use rustidocs::cluster::cluster_node::ClusterNode;
-use rustidocs::config::node_settings::NodeSettings;
+use rustidocs::config::node_configs::NodeConfigs;
 use std::io::Error;
 use std::sync::Arc;
 use std::{env, io};
@@ -23,7 +23,7 @@ fn start_node(args: Vec<String>) -> Result<(), Error> {
     Ok(())
 }
 
-fn parse_config(args: Vec<String>) -> Result<Arc<NodeSettings>, Error> {
+fn parse_config(args: Vec<String>) -> Result<NodeConfigs, Error> {
     if args.len() < 1 {
         return Err(Error::new(
             io::ErrorKind::Other,
@@ -32,7 +32,7 @@ fn parse_config(args: Vec<String>) -> Result<Arc<NodeSettings>, Error> {
     }
     // TODO: Cuando se implemente la posibilidad de cambio de role, las settings van a tener que
     // ser un ARC. lo mismo con el cambio del destino del
-    let settings_res = NodeSettings::new(&args[1]);
+    let settings_res = NodeConfigs::new(&args[1]);
     if let Err(e) = settings_res {
         return Err(e);
     }

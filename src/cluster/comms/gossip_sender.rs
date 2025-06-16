@@ -33,7 +33,7 @@ impl GossipSender {
     ) {
         loop {
             self._ping(node_data.clone(), known_nodes.clone(), k);
-            //println!("Sending ping, waiting for {} seconds", t);
+            println!("Salí, waiting for {} seconds", t);
             thread::sleep(Duration::from_secs(t));
         }
     }
@@ -46,15 +46,21 @@ impl GossipSender {
     ) {
         // Nodo no manda gossip a B si B está en la lista de los gossipeados.
         let known_nodes_aux = known_nodes.read().unwrap();
-        //println!("Known nodes before gossiping, {:?}", known_nodes_aux);
+        println!("Known nodes before gossiping, {:?}", known_nodes_aux);
         if known_nodes_aux.len() == 0 {
             return;
         }
         let ids: Vec<_> = known_nodes_aux.keys().collect();
-        let (gossip_data, gossip_ids) = select_nodes_to_gossip(&known_nodes_aux, &ids, k);
-        let node_data_aux = node_data.read().unwrap();
-        let dst = select_dst_node(&node_data_aux.node_id, gossip_ids, ids);
+        println!("1");
+        let mut node_data_aux = node_data.read().unwrap();
+        println!("2");
+        let dst = select_dst_node(&node_data_aux.get_id(), &ids);
+        println!("3");
+        let (gossip_data, gossip_ids) = select_nodes_to_gossip(&known_nodes_aux, &ids, &dst, k);
+        println!("4");
+
         let message = create_gossip_msg(node_data_aux, gossip_data);
+        println!("sigo....");
         self.node_output.send_to_node(dst, message);
         // TODO: Para contemplar fallos habría que trackear un timer con el nodo destino
     }
@@ -63,6 +69,7 @@ impl GossipSender {
 fn select_nodes_to_gossip(
     known_nodes: &RwLockReadGuard<HashMap<NodeId, KnownNode>>,
     ids: &Vec<&NodeId>,
+    dst: &NodeId,
     k: u64,
 ) -> (Vec<GossipEntry>, Vec<NodeId>) {
     let mut gossip_res = vec![];
@@ -78,13 +85,13 @@ fn select_nodes_to_gossip(
             ids[random]
         };
         let selected_node = known_nodes.get(chosen).unwrap();
-        i += 1;
+        if selected_node.node_id == *dst {
+            continue;
+        }
 
-        gossip_res.push(GossipEntry::new(
-            selected_node.node_id.clone(),
-            selected_node.node_ip.clone(),
-            selected_node.node_port.clone(),
-        ));
+        i += 1;
+        let entry = selected_node.get_gossip_entry();
+        gossip_res.push(entry);
         node_id_res.push(selected_node.node_id.clone());
     }
     (gossip_res, node_id_res)
@@ -94,23 +101,30 @@ fn create_gossip_msg(
     node_data: RwLockReadGuard<NodeData>,
     gossip_data: Vec<GossipEntry>,
 ) -> NodeMessage {
-    let flags = [node_data.role.clone(), node_data.state.clone()];
+    let flags = [node_data.get_role(), node_data.get_state()];
     let aux = GossipMessage::new(
-        node_data.node_id.clone(),
-        node_data.config_epoch.clone(),
+        node_data.get_id(),
+        node_data.get_addr().ip().to_string(),
+        node_data.get_addr().port()+10000,
+        node_data.get_slots(),
+        node_data.get_cepoch(),
         flags,
-        node_data.port.clone(),
         gossip_data,
     );
     let payload = aux.serialize();
 
-    NodeMessage::new(0, payload.len() as u16, payload)
+    NodeMessage::new(
+        node_data.get_port().parse::<u16>().unwrap(),
+        0,
+        payload.len() as u16,
+        payload,
+    )
 }
 
-fn select_dst_node(node_id: &NodeId, gossip_ids: Vec<NodeId>, ids: Vec<&NodeId>) -> NodeId {
+fn select_dst_node(node_id: &NodeId, ids: &Vec<&NodeId>) -> NodeId {
     loop {
         let random = rand::random::<usize>() % ids.len();
-        if gossip_ids.contains(ids[random]) || ids[random] == node_id {
+        if ids[random] == node_id {
             continue;
         }
         return ids[random].clone();

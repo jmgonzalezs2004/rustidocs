@@ -2,6 +2,7 @@
 //! y los comandos en sí.
 
 // IMPORTS
+use crate::cluster::types::get_node_ip_for_slot;
 use crate::{
     cluster::{
         sharding::hash_slot::hash_slot,
@@ -12,7 +13,7 @@ use crate::{
         commands::*,
         types::{Command, PubSubContext},
     },
-    config::node_settings::NodeSettings,
+    config::node_configs::NodeConfigs,
     logs::aof_logger::AofLogger,
     network::resp_message::RespMessage,
     storage::{data_store::DataStore, snapshot_manager::create_dump},
@@ -33,7 +34,7 @@ pub struct CommandExecutor {
     ds_guard: Arc<RwLock<DataStore>>,
     instruction_receiver: Receiver<(String, Instruction, Sender<RespMessage>)>,
     counter: u64,
-    settings: Arc<NodeSettings>,
+    settings: NodeConfigs,
     logger: Arc<AofLogger>,
     pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
     nodes_list: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
@@ -43,7 +44,7 @@ impl CommandExecutor {
     pub fn new(
         ds_guard: Arc<RwLock<DataStore>>,
         instruction_receiver: Receiver<(String, Instruction, Sender<RespMessage>)>,
-        settings: Arc<NodeSettings>,
+        settings: NodeConfigs,
         logger: Arc<AofLogger>,
         pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
         nodes_list: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
@@ -152,9 +153,7 @@ impl CommandExecutor {
 
             if !self.settings.owns_slot(slot) {
                 // El nodo no maneja este slot, se debe redirigir
-                if let Some(redirect_ip) =
-                    self.settings.get_node_ip_for_slot(slot, &self.nodes_list)
-                {
+                if let Some(redirect_ip) = get_node_ip_for_slot(slot, &self.nodes_list) {
                     return Ok(RespMessage::Error(format!(
                         "MOVED {} {}",
                         slot, redirect_ip
@@ -217,7 +216,7 @@ impl Command {
     pub fn execute_write(
         &self,
         store: &mut DataStore,
-        _: Option<Arc<NodeSettings>>,
+        _: Option<NodeConfigs>,
         _: Option<Arc<AofLogger>>,
     ) -> Result<ResponseType, String> {
         match self {
@@ -254,7 +253,7 @@ impl Command {
     pub fn execute_read(
         &self,
         store: &DataStore,
-        settings: Option<Arc<NodeSettings>>,
+        settings: Option<NodeConfigs>,
         logger: Option<Arc<AofLogger>>,
         pub_sub_context: Option<PubSubContext>,
     ) -> Result<ResponseType, String> {
@@ -278,14 +277,14 @@ impl Command {
 
             // PERSISTENCE COMMANDS
             Command::BgSave => {
-                let settings = unwrap_or_fail_arc(settings, "settings")?;
+                let settings = settings.ok_or("Settings missing".to_string())?;
                 let logger = unwrap_or_fail_arc(logger, "logger")?;
-                backup_ds(store, logger, settings, true)
+                backup_ds(store, settings, logger, true)
             }
             Command::Save => {
-                let settings = unwrap_or_fail_arc(settings, "settings")?;
+                let settings = settings.ok_or("Settings missing".to_string())?;
                 let logger = unwrap_or_fail_arc(logger, "logger")?;
-                backup_ds(store, logger, settings, false)
+                backup_ds(store, settings, logger, false)
             }
 
             // PUBSUB COMMANDS
