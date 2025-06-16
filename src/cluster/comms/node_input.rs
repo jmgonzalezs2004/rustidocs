@@ -12,7 +12,7 @@ use crate::{
 };
 use std::{
     collections::HashMap,
-    io::{BufReader, Read},
+    io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     str::FromStr,
     sync::{Arc, RwLock, mpsc::Sender},
@@ -241,6 +241,70 @@ pub fn reconstruct_vector(vec_serialized: Vec<u8>) -> Vec<u8> {
     }
 
     vec_reconstructed
+}
+
+//metodo para que las réplicas se sincronicen con el master
+pub fn start_replica_sync(
+    local_node_id: NodeId,
+    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+) {
+    std::thread::spawn(move || {
+        let master_id;
+        let master_addr;
+
+        {
+            let nodes = known_nodes.read().unwrap();
+            let local_node = nodes.get(&local_node_id).unwrap();
+
+            master_id = match local_node.get_master() {
+                Some(id) => id.clone(),
+                None => {
+                    println!("[REPLICA {}] No tiene master asignado", local_node_id);
+                    return;
+                }
+            };
+
+            master_addr = nodes.get(&master_id).unwrap().get_addr(); // IP:PUERTO
+        }
+
+        println!(
+            "[REPLICA {}] Conectando a master {} en {}",
+            local_node_id, master_id, master_addr
+        );
+
+        if let Ok(mut stream) = TcpStream::connect(master_addr) {
+            // Primera vez → PSYNC ? -1
+            let sync_command = b"PSYNC ? -1\n";
+            if let Err(e) = stream.write_all(sync_command) {
+                println!(
+                    "[REPLICA {}] Error al enviar PSYNC al master {}: {}",
+                    local_node_id, master_id, e
+                );
+                return;
+            }
+
+            println!(
+                "[REPLICA {}] Enviado PSYNC ? -1 a master {}",
+                local_node_id, master_id
+            );
+
+            // Leer respuesta
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while let Ok(n) = reader.read_line(&mut line) {
+                if n == 0 {
+                    break; // fin de stream
+                }
+                println!("[REPLICA {}] Recibido: {}", local_node_id, line.trim());
+                line.clear();
+            }
+        } else {
+            println!(
+                "[REPLICA {}] No pudo conectar a master {} en {}",
+                local_node_id, master_id, master_addr
+            );
+        }
+    });
 }
 
 #[cfg(test)]
