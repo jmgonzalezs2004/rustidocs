@@ -67,6 +67,9 @@ pub enum Command {
 
     // CLUSTER COMMANDS
     Meet(String),
+
+    // LOG COMMAND
+    Auth(String,crate::security::types::Password),
 }
 
 pub struct Context {

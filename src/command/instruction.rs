@@ -227,6 +227,12 @@ impl Instruction {
                 }
                 Ok(Command::Meet(self.arguments[0].clone()))
             }
+            "AUTH" =>{
+                if self.arguments.len() != 2{
+                    return Err("Wrong number of arguments for MEET".to_string());
+                }
+                Ok(Command::Auth(self.arguments[0].clone(), self.arguments[1].clone()))
+            }
             _ => Err(format!("Unknown command: {}", self.instruction_type)),
         }
     }
