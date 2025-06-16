@@ -1,10 +1,7 @@
 use crate::{
     cluster::{
-        cluster_node::REHASH_TYPE,
-        sharding::rehash_message::RehashMessage,
-        types::{KnownNode, NodeId},
+        sharding::rehash_message::RehashMessage, state::node_data::NodeData, types::{KnownNode, NodeId, REHASH_TYPE}
     },
-    config::node_settings::NodeSettings,
 };
 use std::{
     collections::HashMap,
@@ -55,7 +52,7 @@ pub fn handle_join_message(
     join_msg: JoinMessage,
     output_sender: &Sender<(NodeId, SocketAddr)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-    settings: &Arc<RwLock<NodeSettings>>,
+    actual_node: &Arc<RwLock<NodeData>>,
 ) {
     let mut nodes = known_nodes.write().unwrap();
 
@@ -85,14 +82,15 @@ pub fn handle_join_message(
     println!("Nuevo nodo agregado: {}", join_msg.node_id);
 
     // Rehashing muy simple: dividir los slots del nodo actual
-    let my_id = settings.read().unwrap().get_id();
-    if let Some(myself) = nodes.get_mut(&my_id) {
-        let mut my_slots = myself.get_slots().clone();
+        let mut myself = actual_node.write().unwrap();
+        let (start, end) = myself.get_slots();
+        let mut my_slots: Vec<u16> = (start..=end).collect(); // incluye 'end'
+
         let half = my_slots.len() / 2;
         let new_node_slots: Vec<u16> = my_slots.drain(..half).collect();
 
         // Update my own slots
-        myself.set_hash_slots(my_slots);
+        myself.set_slots(*my_slots.first().unwrap(), *my_slots.last().unwrap());
 
         // Asignar al nuevo nodo
         if let Some(new_node) = nodes.get_mut(&join_msg.node_id) {
@@ -140,5 +138,4 @@ pub fn handle_join_message(
                 join_msg.node_id
             );
         }
-    }
 }

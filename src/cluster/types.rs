@@ -8,6 +8,10 @@ pub type SlotRange = (u16, u16);
 pub type TimeStamp = i64;
 pub type Epoch = u64;
 
+pub const GOSSIP_TYPE: u8 = 0; // Tipo de mensaje para gossip
+pub const JOIN_TYPE: u8 = 1;
+pub const REHASH_TYPE: u8 = 2;
+
 // PARA ESTOS DOS STRUCTS HAY QUE IMPLEMENTAR UN PARSEO A BINARIO
 // QUE ES EL PROTOCOLO DE ENVIO DE INFORMACION INTER NODAL
 // NO SE USA EL PROTOCOLO RESP, SE USA PROTOCOLO BINARIO PROPIO
@@ -361,5 +365,9 @@ impl KnownNode {
 
     pub fn set_hash_slots(&mut self, slots: Vec<u16>) {
         self.slots = slots;
+    }
+
+    pub fn owns_slot(&self, slot: u16) -> bool {
+        self.slots.contains(&slot)
     }
 }

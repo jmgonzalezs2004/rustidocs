@@ -10,7 +10,7 @@ use std::sync::{Arc, RwLock};
 pub struct NodeSettings {
     ip: String,
     port: String,
-    role: String,
+    role: String, // Debería estar acá? Pq es mutable, y settings no debería ser mutable
     clients_limit: i64,
     snapshot_interval: i64,
     snapshot_k_changes: i64,
@@ -19,7 +19,6 @@ pub struct NodeSettings {
     log_file: String,
     log_level: String,
     node_id: String,
-    slots_range: SlotRange,
 }
 
 impl NodeSettings {
@@ -38,8 +37,6 @@ impl NodeSettings {
         let mut log_file = "redis.log".to_string();
         let mut log_level = "notice".to_string();
         let mut node_id: Option<String> = None;
-        let mut slots_range: SlotRange = (0, 0);
-
         let mut lines: Vec<String> = vec![];
 
         for line in reader.lines() {
@@ -72,18 +69,6 @@ impl NodeSettings {
                 "logfile" => log_file = parts[1].to_string(),
                 "loglevel" => log_level = parts[1].to_string(),
                 "node-id" => node_id = Some(parts[1].to_string()),
-                "hash-slots" => {
-                    let ranges: Vec<&str> = parts[1].split(',').collect();
-                    for range in ranges {
-                        if let Some((start, end)) = range.split_once('-') {
-                            let start: u16 = start.trim().parse().unwrap_or(0);
-                            let end: u16 = end.trim().parse().unwrap_or(0);
-                            slots_range = (start, end);
-                        } else if let Ok(slot) = range.trim().parse() {
-                            slots_range = (slot, slot);
-                        }
-                    }
-                }
                 _ => {}
             }
 
@@ -121,7 +106,6 @@ impl NodeSettings {
             log_file,
             log_level,
             node_id: node_id.unwrap(),
-            slots_range,
         }))
     }
 
@@ -179,21 +163,6 @@ impl NodeSettings {
 
     pub fn get_node_ip(&self) -> String {
         self.ip.clone()
-    }
-
-    pub fn get_hash_slots(&self) -> SlotRange {
-        self.slots_range.clone()
-    }
-
-    pub fn set_hash_slots(&mut self, slots: SlotRange) {
-        self.slots_range = slots;
-    }
-
-    pub fn owns_slot(&self, slot: u16) -> bool {
-        if slot > self.slots_range.0 && slot < self.slots_range.1 {
-            return true;
-        };
-        false
     }
 
     pub fn get_node_ip_for_slot(

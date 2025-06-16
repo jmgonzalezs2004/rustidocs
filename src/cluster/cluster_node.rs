@@ -7,13 +7,13 @@ use crate::{
             gossip_sender::GossipSender, join_message::JoinMessage, node_input::start_listening,
             node_output::NodeOutput,
         },
-        state::node_data::NodeData,
-        types::{KnownNode, NodeId},
+        state::node_data::{NodeData},
+        types::{KnownNode, NodeId, JOIN_TYPE},
     },
-    command::{Instruction, command_executor::CommandExecutor, types::Command},
+    command::{command_executor::CommandExecutor, types::Command, Instruction},
     config::node_settings::NodeSettings,
     logs::aof_logger::AofLogger,
-    network::{RespMessage, connection_handler::Handler},
+    network::{connection_handler::Handler, RespMessage},
     pubsub::channel_manager::ChannelManager,
     storage::{DataStore, DiskLoader, SnapshotManager},
 };
@@ -29,14 +29,8 @@ use std::{
     thread,
 };
 
-// TODO: sacar esto de acá y ponerlo en un archivo de constantes
-// o en el archivo de types.rs
-const GOSSIP_TYPE: u8 = 0; // Tipo de mensaje para gossip
-const JOIN_TYPE: u8 = 1;
-pub const REHASH_TYPE: u8 = 2;
-
 pub struct ClusterNode {
-    settings: Arc<NodeSettings>, // TODO: ya no necesita más el arc!!
+    settings: Arc<NodeSettings>,
     node_data: Arc<RwLock<NodeData>>,
     logger: Arc<AofLogger>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
@@ -105,6 +99,7 @@ impl ClusterNode {
         let ds_clone = ds.clone();
         let settings_clone = self.settings.clone();
         let known_nodes_clone = self.known_nodes.clone();
+        let node_data_clone = self.node_data.clone();
         thread::spawn(move || {
             let mut executor = CommandExecutor::new(
                 ds_clone,
@@ -113,6 +108,7 @@ impl ClusterNode {
                 logger_clone,
                 pubsub_sender,
                 known_nodes_clone,
+                node_data_clone,
             );
             executor.run();
         });
@@ -170,6 +166,7 @@ impl ClusterNode {
         } else {
             // por default el nodo se inicia con todos los slots disponibles
             println!("Soy el primer nodo, me quedo con todos los slots disponibles");
+            self.node_data.write().unwrap().set_slots(0, 16383);
         }
     }
 
@@ -177,10 +174,11 @@ impl ClusterNode {
         let (output_sender, output_receiver) = channel::<(NodeId, SocketAddr)>();
         let settings_listener_clone = Arc::new(RwLock::new((*self.settings).clone()));
         let nodes_ref_clone = self.known_nodes.clone();
+        let node_data_clone = self.node_data.clone();
         let _ = thread::Builder::new()
             .name("node_listener".to_string())
             .spawn(move || {
-                start_listening(settings_listener_clone, output_sender, nodes_ref_clone);
+                start_listening(settings_listener_clone, output_sender, nodes_ref_clone, node_data_clone);
             });
 
         let node_output = NodeOutput::new(output_receiver);

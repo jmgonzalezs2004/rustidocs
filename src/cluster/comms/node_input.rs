@@ -4,9 +4,7 @@
 // IMPORTS
 use crate::{
     cluster::{
-        comms::join_message::{JoinMessage, handle_join_message},
-        sharding::rehash_message::RehashMessage,
-        types::{GossipMessage, KnownNode, NodeId},
+        comms::join_message::{handle_join_message, JoinMessage}, sharding::rehash_message::RehashMessage, state::node_data, types::{GossipMessage, KnownNode, NodeId}
     },
     config::node_settings::NodeSettings,
 };
@@ -31,6 +29,7 @@ pub fn start_listening(
     settings: Arc<RwLock<NodeSettings>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    node_data: Arc<RwLock<node_data::NodeData>>,
 ) {
     let addr = settings.read().unwrap().get_addr();
     let port = addr.port();
@@ -48,8 +47,9 @@ pub fn start_listening(
                 let settings_aux = settings.clone();
                 let output_sender_aux = output_sender.clone();
                 let known_nodes_aux = known_nodes.clone();
+                let node_data_aux = node_data.clone();
                 thread::spawn(move || {
-                    handle_connection(stream, settings_aux, output_sender_aux, known_nodes_aux);
+                    handle_connection(stream, settings_aux, output_sender_aux, known_nodes_aux, node_data_aux);
                 });
             }
             Err(e) => {
@@ -64,6 +64,7 @@ fn handle_connection(
     settings: Arc<RwLock<NodeSettings>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    node_data: Arc<RwLock<node_data::NodeData>>,
 ) {
     println!("Node connected from: {}", stream.peer_addr().unwrap());
 
@@ -77,7 +78,7 @@ fn handle_connection(
                 continue;
             }
             Ok(_) => {
-                if let Err(_) = read_stream(&mut buffer, &settings, &output_sender, &known_nodes) {
+                if let Err(_) = read_stream(&mut buffer, &settings, &output_sender, &known_nodes, &node_data) {
                     break;
                 }
             }
@@ -96,6 +97,7 @@ fn read_stream(
     settings: &Arc<RwLock<NodeSettings>>,
     output_sender: &Sender<(NodeId, SocketAddr)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    node_data: &Arc<RwLock<node_data::NodeData>>,
 ) -> Result<(), String> {
     // Ahora sí intentamos leer los 3 bloques: tipo (1 byte), len (2 bytes), datos
     let mut req_type_bytes = [0u8; 1];
@@ -120,6 +122,7 @@ fn read_stream(
         settings.clone(),
         output_sender.clone(),
         known_nodes.clone(),
+        node_data.clone(),
     )
 }
 
@@ -129,11 +132,12 @@ fn process_message(
     settings: Arc<RwLock<NodeSettings>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    node_data: Arc<RwLock<node_data::NodeData>>,
 ) -> Result<(), String> {
     match request_type {
         GOSSIP_TYPE => process_gossip_msg(data, settings, output_sender, known_nodes),
-        JOIN_TYPE => process_join_msg(data, settings, output_sender, known_nodes),
-        REHASH_TYPE => process_rehash_msg(data, settings),
+        JOIN_TYPE => process_join_msg(data, output_sender, known_nodes, node_data),
+        REHASH_TYPE => process_rehash_msg(data, &settings, node_data),
         _ => Err("Wrong message type received".to_string()),
     }
 }
@@ -148,7 +152,7 @@ fn process_gossip_msg(
         .map_err(|_| "Error when processing the gossip message".to_string())?;
     let entries = gossip_msg.get_entries();
     let mut known_nodes_aux = known_nodes.write().unwrap();
-    let mut settings_aux = settings.read().unwrap();
+    let settings_aux = settings.read().unwrap();
 
     for entry in entries {
         if entry.get_id() == settings_aux.get_id() {
@@ -172,29 +176,23 @@ fn process_gossip_msg(
 
 fn process_join_msg(
     data: Vec<u8>,
-    settings: Arc<RwLock<NodeSettings>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    node_data: Arc<RwLock<node_data::NodeData>>,
 ) -> Result<(), String> {
     let join_msg = JoinMessage::from_bytes(&data)
         .map_err(|_| "Error when processing the join message".to_string())?;
     println!("JoinMessage recibido: {:?}", join_msg);
-    handle_join_message(join_msg, &output_sender, &known_nodes, &settings);
+    handle_join_message(join_msg, &output_sender, &known_nodes, &node_data);
     Ok(())
 }
 
-fn process_rehash_msg(data: Vec<u8>, settings: Arc<RwLock<NodeSettings>>) -> Result<(), String> {
+fn process_rehash_msg(data: Vec<u8>, settings: &Arc<RwLock<NodeSettings>>, node_data: Arc<RwLock<node_data::NodeData>>) -> Result<(), String> {
     let rehash_msg = RehashMessage::from_bytes(&data)
         .map_err(|_| "Error when processing the rehash message".to_string())?;
     println!("RehashMessage recibido: {:?}", rehash_msg);
     if rehash_msg.node_id == settings.read().unwrap().get_id() {
-        let mut settings_guard = settings.write().unwrap();
-        settings_guard.set_hash_slots((rehash_msg.start_slot, rehash_msg.end_slot));
-        /*println!(
-            "Actualizado hash_slots del nodo {}: {:?}",
-            rehash_msg.node_id,
-            settings_guard.get_hash_slots()
-        );*/
+        node_data.write().unwrap().set_slots(rehash_msg.start_slot, rehash_msg.end_slot);
     }
     println!(
         "RehashMessage no era para este nodo ({})",

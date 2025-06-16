@@ -17,6 +17,7 @@ use crate::{
     network::resp_message::RespMessage,
     storage::{data_store::DataStore, snapshot_manager::create_dump},
 };
+use crate::cluster::state::node_data::NodeData;
 use std::{
     collections::HashMap,
     sync::{
@@ -37,6 +38,7 @@ pub struct CommandExecutor {
     logger: Arc<AofLogger>,
     pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
     nodes_list: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    node_data: Arc<RwLock<NodeData>>,
 }
 
 impl CommandExecutor {
@@ -47,6 +49,7 @@ impl CommandExecutor {
         logger: Arc<AofLogger>,
         pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
         nodes_list: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+        node_data: Arc<RwLock<NodeData>>,
     ) -> Self {
         Self {
             ds_guard,
@@ -56,6 +59,7 @@ impl CommandExecutor {
             settings,
             pubsub_sender,
             nodes_list,
+            node_data,
         }
     }
 
@@ -150,15 +154,19 @@ impl CommandExecutor {
         if let Some(key) = get_key_for_command(&command) {
             let slot = hash_slot(&key);
 
-            if !self.settings.owns_slot(slot) {
+            if !self.node_data.read().unwrap().owns_slot(slot) {
                 // El nodo no maneja este slot, se debe redirigir
-                if let Some(redirect_ip) =
-                    self.settings.get_node_ip_for_slot(slot, &self.nodes_list)
+                let nodes_list = self.nodes_list.read().unwrap();
+
+                // Buscar qué nodo se encarga del slot
+                if let Some((_, node)) = nodes_list
+                    .iter()
+                    .find(|(_, node)| {
+                        node.owns_slot(slot)
+                    })
                 {
-                    return Ok(RespMessage::Error(format!(
-                        "MOVED {} {}",
-                        slot, redirect_ip
-                    )));
+                    let redirect_ip = format!("{}", node.get_addr());
+                    return Ok(RespMessage::Error(format!("MOVED {} {}", slot, redirect_ip)));
                 } else {
                     return Ok(RespMessage::Error(format!(
                         "Slot {} not handled and no known owner",

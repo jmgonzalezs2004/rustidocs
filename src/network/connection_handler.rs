@@ -68,7 +68,14 @@ impl Handler {
 
     // Inicializa la conexión de un nuevo cliente al servidor.
     fn recieve_connection(&mut self) {
-        let listener = TcpListener::bind(self.settings.get_addr()).unwrap();
+        let addr = self.settings.get_addr();
+        let listener = match TcpListener::bind(addr) {
+            Ok(listener) => listener,
+            Err(e) => {
+                eprintln!("Error: no se pudo bindear a la dirección {}: {}", addr, e);
+                return;
+            }
+        };
         self.logger
             .log_notice(format!("Server listening on {}", self.settings.get_addr()));
 
