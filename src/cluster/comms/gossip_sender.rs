@@ -53,9 +53,9 @@ impl GossipSender {
         let ids: Vec<_> = known_nodes_aux.keys().collect();
         let mut node_data_aux = node_data.read().unwrap();
         
-        println!("KNOWN NODES");
-        println!("ID {:?} SLOTS {:?}", node_data_aux.get_id(), node_data_aux.get_slots());
-        print_slots(&known_nodes_aux);
+        println!("KNOWN NODES {:?}", known_nodes_aux);
+        //println!("ID {:?} SLOTS {:?}", node_data_aux.get_id(), node_data_aux.get_slots());
+        //print_slots(&known_nodes_aux);
         
         let dst = select_dst_node(&node_data_aux.get_id(), &ids);
         let mut gossip_data= select_nodes_to_gossip(&known_nodes_aux, &ids, &dst, k);

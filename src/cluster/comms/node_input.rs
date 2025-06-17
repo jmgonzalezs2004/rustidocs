@@ -170,7 +170,7 @@ fn process_message(
     src_addr: SocketAddr,
 ) -> Result<(), String> {
     match request_type {
-        GOSSIP_TYPE => process_gossip_msg(data, node_id, output_sender, known_nodes),
+        GOSSIP_TYPE => process_gossip_msg(data, node_data, output_sender, known_nodes),
         JOIN_TYPE => process_join_msg(data, node_id, node_data, output_sender, known_nodes),
         REHASH_TYPE => process_rehash_msg(data, node_data, src_addr),
         _ => Err("Wrong message type received".to_string()),
@@ -254,6 +254,7 @@ fn process_rehash_msg(
         );
         // Mando un clon para no tener el write abierto mas de lo que debería.
         // TODO ANTES de mandar un node msg, tengo que declarar en el header el puerto src (la ip si o si la conozco)
+        node_data.add_cepoch();
         send_first_gossip(src_addr, node_data)?;
         println!("Sali, cerre write del rehash");
         return Ok(());

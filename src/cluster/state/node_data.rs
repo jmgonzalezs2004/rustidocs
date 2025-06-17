@@ -110,6 +110,10 @@ impl NodeData {
     pub fn get_cepoch(&self) -> Epoch {
         self.config_epoch
     }
+    
+    pub fn add_cepoch(&mut self) {
+        self.config_epoch += 1;
+    }
 
     pub fn get_addr(&self) -> SocketAddr {
         self.addr.clone()
@@ -130,7 +134,7 @@ impl NodeData {
             self.role,
         )
     }
-    
+
     pub fn owns_slot(&self, slot: u16) -> bool {
         if self.slot_range.0 < slot && self.slot_range.1 > slot {
             return true

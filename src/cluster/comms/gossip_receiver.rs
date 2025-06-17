@@ -6,19 +6,22 @@ use std::net::SocketAddr;
 use std::str::FromStr;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
+use crate::cluster::state::node_data::NodeData;
 
 // ID
 pub fn process_gossip_msg(
     data: Vec<u8>,
-    node_id: NodeId,
+    node_data_lock: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
 ) -> Result<(), String> {
     let gossip_msg = GossipMessage::from_bytes(&data)
         .map_err(|_| "Error when processing the gossip message".to_string())?;
-    println!("Gossip msg recibido: {:?}", gossip_msg);
+    //println!("Gossip msg recibido: {:?}", gossip_msg);
     let entries = gossip_msg.get_entries();
     let mut known_nodes_aux = known_nodes.write().unwrap();
+    let node_data = node_data_lock.read().unwrap();
+    let node_id = node_data.get_id();
 
     for entry in entries {
         if entry.get_id() == node_id {

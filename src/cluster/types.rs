@@ -34,7 +34,7 @@ pub struct GossipMessage {
     sender_ip: String,
     sender_port: u16,
     sender_slots: SlotRange,
-    epoch: Epoch,
+    cepoch: Epoch,
     flags: [u8; 2], // [master/rep, suspect/alive/failed]
     entries: Vec<GossipEntry>,
 }
@@ -87,7 +87,7 @@ impl GossipMessage {
         sender_ip: String,
         sender_port: u16,
         sender_slots: SlotRange,
-        epoch: Epoch,
+        cepoch: Epoch,
         flags: [u8; 2],
         entries: Vec<GossipEntry>,
     ) -> Self {
@@ -96,7 +96,7 @@ impl GossipMessage {
             sender_ip,
             sender_port,
             sender_slots,
-            epoch,
+            cepoch,
             flags,
             entries,
         }
@@ -117,6 +117,10 @@ impl GossipMessage {
     pub fn get_sender_slots(&self) -> SlotRange {
         self.sender_slots
     }
+    
+    pub fn get_cepoch(&self) -> Epoch {
+        self.cepoch
+    }
 
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
@@ -136,7 +140,7 @@ impl GossipMessage {
         res.extend_from_slice(&self.sender_slots.0.to_be_bytes());
         res.extend_from_slice(&self.sender_slots.1.to_be_bytes());
 
-        res.extend_from_slice(&self.epoch.to_be_bytes());
+        res.extend_from_slice(&self.cepoch.to_be_bytes());
 
         res.extend_from_slice(&self.flags);
 
@@ -232,7 +236,7 @@ impl GossipMessage {
             sender_ip,
             sender_port,
             sender_slots,
-            epoch,
+            cepoch: epoch,
             flags,
             entries,
         })
@@ -431,6 +435,9 @@ impl KnownNode {
     }
 
     pub fn update(&mut self, latest: GossipEntry) {
+        if self.config_epoch > latest.get_cepoch() {
+            return
+        }
         self.slots = latest.get_slots();
         self.role = latest.get_role();
         self.state = latest.get_state();

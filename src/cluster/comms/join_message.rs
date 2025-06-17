@@ -97,6 +97,7 @@ pub fn handle_join_message(
 
         // Update my own slots
         myself.set_slots(my_slots);
+        myself.add_cepoch();
 
         // Asignar al nuevo nodo
         if let Some(new_node) = nodes.get_mut(&join_msg.node_id) {
