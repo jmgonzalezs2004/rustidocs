@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
 
 #[derive(Clone)]
-pub struct NodeSettings {
+pub struct NodeConfigs {
     ip: String,
     port: String,
     initial_role: String,

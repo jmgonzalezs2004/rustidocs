@@ -4,18 +4,16 @@
 // IMPORTS
 use crate::cluster::comms::gossip_receiver::process_gossip_msg;
 use crate::cluster::state::node_data::NodeData;
-use crate::cluster::types::{GossipEntry, NodeMessage};
+use crate::cluster::types::NodeMessage;
 use crate::{
     cluster::{
         comms::join_message::{JoinMessage, handle_join_message},
         sharding::rehash_message::RehashMessage,
-        state::flags::{MASTER, SLAVE},
-        state::node_data,
         types::{GOSSIP_TYPE, GossipMessage, JOIN_TYPE, KnownNode, NodeId, REHASH_TYPE},
     },
     config::node_configs::NodeConfigs,
 };
-use std::io::Write;
+use std::sync::RwLockWriteGuard;
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Read, Write},
@@ -24,12 +22,12 @@ use std::{
     sync::{Arc, RwLock, mpsc::Sender},
     thread,
 };
-use std::sync::RwLockWriteGuard;
 // TODO: estaría bueno poner la lógica de cada tipo de mensaje en una estructura
 // separada, para que node_input.rs no tenga toda la implementación de los mensajes,
 // sino que solo se encargue de recibirlos y despacharlos a la estructura correspondiente.
 
-pub fn start_listening( //TODO: Orden de las llamadas, afecta
+pub fn start_listening(
+    //TODO: Orden de las llamadas, afecta
     configs: NodeConfigs,
     node_data: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
@@ -121,6 +119,7 @@ fn read_stream(
     node_data: &Arc<RwLock<NodeData>>,
     output_sender: &Sender<(NodeId, SocketAddr)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    src_addr: &SocketAddr,
 ) -> Result<(), String> {
     // Ahora sí intentamos leer los 3 bloques: tipo (1 byte), len (2 bytes), datos
     let mut src_port_bytes = [0u8; 2];
@@ -146,7 +145,8 @@ fn read_stream(
     buffer
         .read_exact(&mut data)
         .map_err(|e| format!("Error while reading data itself {}", e))?;
-
+    
+    println!("port: {}, type: {}, len: {}, data: {:?}", src_addr,  request_type, large_data_len, data);
     process_message(
         request_type,
         data,
@@ -158,13 +158,15 @@ fn read_stream(
     )
 }
 
-fn process_message( // TODO: otro mas que cambia el orden
+fn process_message(
+    // TODO: otro mas que cambia el orden
     request_type: u8,
     data: Vec<u8>,
     node_id: NodeId,
     node_data: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    src_addr: SocketAddr,
 ) -> Result<(), String> {
     match request_type {
         GOSSIP_TYPE => process_gossip_msg(data, node_data, output_sender, known_nodes),
@@ -188,7 +190,10 @@ fn process_join_msg(
     Ok(())
 }
 
-pub fn send_first_gossip(addr: SocketAddr, node_data: RwLockWriteGuard<NodeData>) -> Result<(), String> {
+pub fn send_first_gossip(
+    addr: SocketAddr,
+    node_data: RwLockWriteGuard<NodeData>,
+) -> Result<(), String> {
     match TcpStream::connect(addr) {
         Ok(mut stream) => {
             let entry = node_data.get_own_gossip_entry();
@@ -216,9 +221,7 @@ pub fn send_first_gossip(addr: SocketAddr, node_data: RwLockWriteGuard<NodeData>
                 .write_all(&message.serialize())
                 .map_err(|_| "Error {}")
             {
-                Ok(_) => {
-                    Ok(())
-                },
+                Ok(_) => Ok(()),
                 Err(_) => Err("Error sending data".to_string()),
             }
         }

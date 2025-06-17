@@ -1,6 +1,7 @@
 //! Módulo encargado de manejar el ciclo de vida del nodo dentro del cluster.
 
 // IMPORTS
+use crate::cluster::types::NodeMessage;
 use crate::{
     cluster::{
         comms::{
@@ -28,12 +29,6 @@ use std::{
     },
     thread,
 };
-
-// TODO: sacar esto de acá y ponerlo en un archivo de constantes
-// o en el archivo de types.rs
-const GOSSIP_TYPE: u8 = 0; // Tipo de mensaje para gossip
-const JOIN_TYPE: u8 = 1;
-pub const REHASH_TYPE: u8 = 2;
 
 pub struct ClusterNode {
     configs: NodeConfigs,
@@ -70,7 +65,11 @@ impl ClusterNode {
         self.start_pubsub_manager(pubsub_receiver);
         self.start_client_connections_handler(instruction_sender.clone());
 
-        ClusterNode::connect_to_cluster(self.configs.clone(), known_node);
+        ClusterNode::connect_to_cluster(
+            self.configs.clone(),
+            known_node,
+            Some(self.node_data.clone()),
+        );
         println!(
             "Node stated in {} with ID: {}",
             self.configs.get_addr(),
@@ -145,7 +144,11 @@ impl ClusterNode {
         });
     }
 
-    pub fn connect_to_cluster(settings: NodeConfigs, known_node: Option<String>) {
+    pub fn connect_to_cluster(
+        settings: NodeConfigs,
+        known_node: Option<String>,
+        node_data: Option<Arc<RwLock<NodeData>>>,
+    ) {
         // Inicializar conexión con otro nodo si se pasa
         if let Some(addr) = known_node {
             println!("Intentando conectar con nodo conocido: {}", addr);
@@ -158,12 +161,7 @@ impl ClusterNode {
                 );
                 let data = join_msg.to_bytes();
                 let length = data.len() as u16;
-                let aux = NodeMessage::new(
-                    settings.get_node_port(),
-                    JOIN_TYPE,
-                    length,
-                    data,
-                );
+                let aux = NodeMessage::new(settings.get_node_port(), JOIN_TYPE, length, data);
 
                 // Armamos el paquete completo: tipo (1 byte), largo (2 bytes), data
                 //let mut msg = vec![JOIN_TYPE];
@@ -178,8 +176,10 @@ impl ClusterNode {
         } else {
             // por default el nodo se inicia como master con todos los slots disponibles
             println!("Soy el primer nodo, me quedo con todos los slots disponibles");
-            self.node_data.write().unwrap().set_slots(0, 16383);
-            self.node_data.write().unwrap().set_as_master();
+            if let Some(node_data) = node_data {
+                node_data.write().unwrap().set_slots((0, 16383));
+                node_data.write().unwrap().set_as_master();
+            }
         }
     }
 
@@ -198,17 +198,11 @@ impl ClusterNode {
                     output_sender,
                     nodes_ref_clone,
                 );
-                /*start_listening(
-                    settings_listener_clone,
-                    output_sender,
-                    nodes_ref_clone,
-                    node_data_clone,
-                );*/
             });
 
         let node_output = NodeOutput::new(output_receiver);
 
         let mut gossip_sender = GossipSender::new(node_output);
-        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 2, 2);
+        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 2, 10);
     }
 }

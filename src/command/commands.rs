@@ -473,6 +473,6 @@ pub fn publish(
 }
 
 pub fn send_first_ping(ip: &String, settings: NodeConfigs) -> Result<ResponseType, String> {
-    ClusterNode::connect_to_cluster(settings, Some(ip.to_string()));
+    ClusterNode::connect_to_cluster(settings, Some(ip.to_string()), None);
     Ok(ResponseType::Str("Ok".to_string()))
 }

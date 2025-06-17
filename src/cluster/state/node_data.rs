@@ -6,7 +6,6 @@
 //! * No posee información sobre las configuraciones locales.
 
 use crate::cluster::state::flags::*;
-use crate::cluster::types::Epoch;
 use crate::cluster::types::NodeId;
 use crate::cluster::types::SlotRange;
 use crate::cluster::types::TimeStamp;
@@ -138,7 +137,7 @@ impl NodeData {
 
     pub fn owns_slot(&self, slot: u16) -> bool {
         if self.slot_range.0 < slot && self.slot_range.1 > slot {
-            return true
+            return true;
         }
         false
     }

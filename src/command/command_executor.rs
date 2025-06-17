@@ -6,8 +6,8 @@ use crate::cluster::types::get_node_ip_for_slot;
 use crate::{
     cluster::{
         sharding::hash_slot::hash_slot,
-        types::{KnownNode, NodeId},
         state::node_data::NodeData,
+        types::{KnownNode, NodeId},
     },
     command::{
         Instruction, ResponseType,
@@ -50,7 +50,7 @@ impl CommandExecutor {
         logger: Arc<AofLogger>,
         pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
         nodes_list: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-        node_data: Arc<RwLock<NodeData>>,
+        data_lock: Arc<RwLock<NodeData>>,
     ) -> Self {
         Self {
             ds_guard,

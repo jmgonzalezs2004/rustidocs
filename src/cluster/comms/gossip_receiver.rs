@@ -1,12 +1,12 @@
 // TODO: Acá deberían ir las funciones que agreguen/actualicen la data de los nodos
 
+use crate::cluster::state::node_data::NodeData;
 use crate::cluster::types::{GossipMessage, KnownNode, NodeId};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::str::FromStr;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
-use crate::cluster::state::node_data::NodeData;
 
 // ID
 pub fn process_gossip_msg(
@@ -32,11 +32,7 @@ pub fn process_gossip_msg(
             known_node.update(entry);
         } else {
             let aux = KnownNode::new(entry.get_id(), entry.get_ip(), entry.get_port());
-            let node_addr = format!(
-                "{}:{}",
-                entry.get_ip(),
-                &entry.get_port(),
-            );
+            let node_addr = format!("{}:{}", entry.get_ip(), &entry.get_port(),);
             known_nodes_aux.insert(entry.get_id(), aux.clone());
             let _ = output_sender.send((aux.get_id(), node_addr.parse().unwrap()));
         }

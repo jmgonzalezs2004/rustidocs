@@ -1,3 +1,5 @@
+use crate::cluster::state::flags::NodeFlags;
+use std::collections::HashMap;
 use std::io::Read;
 use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
@@ -62,7 +64,7 @@ impl NodeMessage {
     pub fn new(src_port: u16, request_type: u8, long_data: u16, data: Vec<u8>) -> Self {
         NodeMessage {
             src_port,
-            request_type: request_type,
+            request_type,
             long_data,
             data,
         }
@@ -306,7 +308,6 @@ impl GossipEntry {
         self.config_epoch
     }
 
-
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
 
@@ -333,7 +334,6 @@ impl GossipEntry {
     }
 
     pub fn from_bytes<R: Read>(reader: &mut R) -> Result<Self, String> {
-
         let mut len_id_buf = [0u8; 2];
         reader
             .read_exact(&mut len_id_buf)
@@ -346,9 +346,7 @@ impl GossipEntry {
         let node_id = String::from_utf8(node_id_bytes).map_err(|_| "node_id utf8")?;
 
         let mut ip_buf = [0u8; 2];
-        reader
-            .read_exact(&mut ip_buf)
-            .map_err(|_| "node_id len")?;
+        reader.read_exact(&mut ip_buf).map_err(|_| "node_id len")?;
         let node_ip_len = u16::from_be_bytes(ip_buf);
         let mut node_ip_bytes = vec![0u8; node_ip_len as usize];
         reader
@@ -356,9 +354,7 @@ impl GossipEntry {
             .map_err(|_| "node_id bytes2")?;
         let node_ip = String::from_utf8(node_ip_bytes).map_err(|_| "node_ip utf8")?;
         let mut port_buf = [0u8; 2];
-        reader
-            .read_exact(&mut port_buf)
-            .map_err(|_| "node_port")?;
+        reader.read_exact(&mut port_buf).map_err(|_| "node_port")?;
         let node_port = u16::from_be_bytes(port_buf);
 
         let mut slots_start_buf = [0u8; 2];
@@ -379,7 +375,7 @@ impl GossipEntry {
         reader
             .read_exact(&mut cepoch_buf)
             .map_err(|_| "cepoch buf")?;
-        let cepoch = u64::from_be_bytes(cepoch_buf);
+        let config_epoch = u64::from_be_bytes(cepoch_buf);
 
         let mut state_buf = [0u8; 1];
         reader.read_exact(&mut state_buf).map_err(|_| "state buf")?;
@@ -396,7 +392,7 @@ impl GossipEntry {
             node_ip,
             node_port,
             slots,
-            config_epoch: cepoch,
+            config_epoch,
             state,
             role,
         })
@@ -439,12 +435,15 @@ impl KnownNode {
     }
 
     pub fn owns_slot(&self, slot: u16) -> bool {
-        self.slots.contains(&slot)
+        if self.slots.0 < slot && self.slots.1 > slot {
+            return true;
+        };
+        false
     }
 
     pub fn update(&mut self, latest: GossipEntry) {
         if self.config_epoch > latest.get_cepoch() {
-            return
+            return;
         }
         self.slots = latest.get_slots();
         self.role = latest.get_role();

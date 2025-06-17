@@ -46,19 +46,19 @@ impl GossipSender {
     ) {
         // Nodo no manda gossip a B si B está en la lista de los gossipeados.
         let known_nodes_aux = known_nodes.read().unwrap();
-        
+
         if known_nodes_aux.len() == 0 {
             return;
         }
         let ids: Vec<_> = known_nodes_aux.keys().collect();
         let mut node_data_aux = node_data.read().unwrap();
-        
-        println!("KNOWN NODES {:?}", known_nodes_aux);
-        //println!("ID {:?} SLOTS {:?}", node_data_aux.get_id(), node_data_aux.get_slots());
-        //print_slots(&known_nodes_aux);
-        
+
+        //println!("KNOWN NODES {:?}", known_nodes_aux);
+        println!("ID {:?} SLOTS {:?}", node_data_aux.get_id(), node_data_aux.get_slots());
+        print_slots(&known_nodes_aux);
+
         let dst = select_dst_node(&node_data_aux.get_id(), &ids);
-        let mut gossip_data= select_nodes_to_gossip(&known_nodes_aux, &ids, &dst, k);
+        let mut gossip_data = select_nodes_to_gossip(&known_nodes_aux, &ids, &dst, k);
         gossip_data.push(node_data_aux.get_own_gossip_entry());
         let message = create_gossip_msg(node_data_aux, gossip_data);
         self.node_output.send_to_node(dst, message);
