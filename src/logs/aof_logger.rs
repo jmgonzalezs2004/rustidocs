@@ -1,7 +1,7 @@
 //! Implementación del logger y sus funciones/macros relacionadas.
 
 // IMPORTS
-use crate::config::node_settings::NodeSettings;
+use crate::config::node_configs::NodeConfigs;
 use crate::logs::log_types::LogType;
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Write};
@@ -47,7 +47,7 @@ impl AofLogger {
         }
     }
 
-    pub fn new(node_settings: Arc<NodeSettings>) -> Arc<AofLogger> {
+    pub fn new(node_settings: NodeConfigs) -> Arc<AofLogger> {
         let (sender, receiver) = std::sync::mpsc::channel();
         let logfile = node_settings.get_log_dst();
         let level = set_level(node_settings.get_log_level());

@@ -1,7 +1,7 @@
 //! Dumps de la base de datos y funciones relacionadas.
 
 // IMPORTS
-use crate::config::node_settings::NodeSettings;
+use crate::config::node_configs::NodeConfigs;
 use crate::logs::aof_logger::AofLogger;
 use crate::storage::DataStore;
 use crate::storage::serializer::serialize_ds;
@@ -22,7 +22,7 @@ pub struct SnapshotManager {
 impl SnapshotManager {
     pub fn new(
         datastore: Arc<RwLock<DataStore>>,
-        settings: Arc<NodeSettings>,
+        settings: NodeConfigs,
         logger: Arc<AofLogger>,
     ) -> Self {
         SnapshotManager {

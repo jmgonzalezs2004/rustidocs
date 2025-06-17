@@ -3,12 +3,13 @@
 
 // IMPORTS
 use super::types::ResponseType;
+use crate::cluster::cluster_node::ClusterNode;
 use crate::cluster::comms::join_message::JoinMessage;
 use crate::cluster::types::GOSSIP_TYPE;
 use crate::cluster::types::JOIN_TYPE;
 use crate::cluster::types::{GossipEntry, GossipMessage, NodeMessage};
 use crate::command::types::Command;
-use crate::config::node_settings::NodeSettings;
+use crate::config::node_configs::NodeConfigs;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
 use crate::storage::DataStore;
@@ -20,6 +21,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::sync::mpsc::Sender;
 use std::thread;
+
 // MENSAJES DE ERROR
 static ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
 static ERR_WRONG_NUM_ARGS: &str = "ERR wrong number of arguments for '_' command";
@@ -366,8 +368,8 @@ pub fn set_pop(store: &mut DataStore, key: &String, amount: &i64) -> Result<Resp
 
 pub fn backup_ds(
     store: &DataStore,
+    settings: NodeConfigs,
     logger: Arc<AofLogger>,
-    settings: Arc<NodeSettings>,
     bg_task: bool,
 ) -> Result<ResponseType, String> {
     if !bg_task {
@@ -470,43 +472,7 @@ pub fn publish(
     }
 }
 
-pub fn send_first_ping(ip: &String, settings: Arc<NodeSettings>) -> Result<ResponseType, String> {
-    match TcpStream::connect(ip) {
-        Ok(mut stream) => {
-            // 1. Enviar JoinMessage
-            let join_msg = JoinMessage::new(
-                settings.get_id(),
-                settings.get_addr().ip().to_string(),
-                settings.get_addr().port().to_string(),
-            );
-            let join_bytes = join_msg.to_bytes();
-            let join_msg_serialized =
-                NodeMessage::new(JOIN_TYPE, join_bytes.len() as u16, join_bytes);
-            stream
-                .write_all(&join_msg_serialized.serialize())
-                .map_err(|_| "Error sending JoinMessage".to_string())?;
-
-            // 2. Enviar GossipMessage
-            let addr = settings.get_addr();
-            let entry = vec![GossipEntry::new(
-                settings.get_id(),
-                addr.ip().to_string(),
-                addr.port().to_string(),
-            )];
-            let gossip_msg =
-                GossipMessage::new(settings.get_id(), 0, [0, 0], addr.port().to_string(), entry);
-            let aux = gossip_msg.serialize();
-            let message = NodeMessage::new(GOSSIP_TYPE, aux.len() as u16, aux);
-
-            stream
-                .write_all(&message.serialize())
-                .map_err(|_| "Error sending GossipMessage".to_string())?;
-
-            Ok(ResponseType::Str("Ok".to_string()))
-        }
-        Err(e) => {
-            println!("Failed to connect: {}", e);
-            Err("Failed to connect to server".to_string())
-        }
-    }
+pub fn send_first_ping(ip: &String, settings: NodeConfigs) -> Result<ResponseType, String> {
+    ClusterNode::connect_to_cluster(settings, Some(ip.to_string()));
+    Ok(ResponseType::Str("Ok".to_string()))
 }

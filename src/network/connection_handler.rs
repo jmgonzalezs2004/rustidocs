@@ -1,7 +1,7 @@
 use super::client_input::ClientInput;
 use super::client_output::ClientOutput;
 use crate::command::Instruction;
-use crate::config::node_settings::NodeSettings;
+use crate::config::node_configs::NodeConfigs;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
 use std::net::TcpListener;
@@ -17,14 +17,14 @@ pub struct Handler {
     instruction_sender: mpsc::Sender<(String, Instruction, Sender<RespMessage>)>,
     disconnect_sender: Sender<String>,
     disconnect_receiver: Receiver<String>,
-    settings: Arc<NodeSettings>,
+    settings: NodeConfigs,
     logger: Arc<AofLogger>,
 }
 
 impl Handler {
     pub fn new(
         instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
-        settings: Arc<NodeSettings>,
+        settings: NodeConfigs,
         logger: Arc<AofLogger>,
     ) -> Self {
         let (disconnect_sender, disconnect_receiver) = mpsc::channel();
@@ -206,7 +206,7 @@ mod tests {
     use std::time::Duration;
 
     use crate::command::Instruction;
-    use crate::config::node_settings::NodeSettings;
+    use crate::config::node_configs::NodeConfigs;
     use crate::logs::aof_logger::AofLogger;
     use crate::network::RespMessage;
     use crate::network::connection_handler::Handler;
@@ -220,7 +220,7 @@ mod tests {
         // Paso 2: obtenemos una dirección disponible dinámica
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         drop(listener); // liberamos para que el handler la use
-        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let settings = NodeConfigs::new(&"./redis.conf".to_string()).unwrap();
         let logger = AofLogger::new(settings.clone());
 
         // Paso 3: iniciamos el handler en un hilo
@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn test_update_id() {
         let dummy_sender = mpsc::channel().0;
-        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let settings = NodeConfigs::new(&"./redis.conf".to_string()).unwrap();
         let logger = AofLogger::new(settings.clone());
         let handler = Handler::new(dummy_sender, settings, logger);
         let mut handler = handler;
