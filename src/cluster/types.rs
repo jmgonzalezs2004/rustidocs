@@ -165,7 +165,6 @@ impl GossipMessage {
             .read_exact(&mut sender_id_bytes)
             .map_err(|_| "sender_id bytes")?;
         let sender_id = String::from_utf8(sender_id_bytes).map_err(|_| "sender_id utf8")?;
-        println!("SENDER ID: {}", sender_id);
 
         let mut len_ip_buf = [0u8; 2];
         cursor
@@ -177,14 +176,12 @@ impl GossipMessage {
             .read_exact(&mut sender_ip_bytes)
             .map_err(|_| "sender_ip len")?;
         let sender_ip = String::from_utf8(sender_ip_bytes).map_err(|_| "sender ip utf8")?;
-        println!("SENDER IP {}", sender_ip);
 
         let mut port_buf = [0u8; 2];
         cursor
             .read_exact(&mut port_buf)
             .map_err(|_| "sender_port")?;
         let sender_port = u16::from_be_bytes(port_buf);
-        println!("SENDER PORT: {}", sender_port);
 
         let mut slot_start_buf = [0u8, 2];
         cursor
@@ -200,8 +197,6 @@ impl GossipMessage {
 
         let sender_slots = (slot_start, slot_end);
 
-        println!("SLOTS {:?}", sender_slots);
-
         // Leer timestamp (i64)
         /*let mut ts_buf = [0u8; 8];
         cursor.read_exact(&mut ts_buf).map_err(|_| "timestamp")?;
@@ -212,14 +207,11 @@ impl GossipMessage {
         cursor.read_exact(&mut epoch_buf).map_err(|_| "epoch")?;
         let epoch = u64::from_be_bytes(epoch_buf);
 
-        println!("EPOCH {:?}", epoch);
-
         let mut node_buf = [0u8; 1];
         let mut role_buf = [0u8; 1];
         cursor.read_exact(&mut node_buf).map_err(|_| "node")?;
         cursor.read_exact(&mut role_buf).map_err(|_| "role")?;
         let flags = [u8::from_be_bytes(node_buf), u8::from_be_bytes(role_buf)];
-        println!("FLAGS {:?}", flags);
 
         // Leer cantidad de entries (u16)
         let mut entries_len_buf = [0u8; 2];
@@ -231,7 +223,6 @@ impl GossipMessage {
         // Leer cada entry (debes tener un método GossipEntry::from_bytes)
         let mut entries = Vec::with_capacity(entries_len);
         for _ in 0..entries_len {
-            println!("Entre entries {}", entries_len);
             let entry = GossipEntry::from_bytes(&mut cursor).map_err(|e| e)?;
             entries.push(entry);
         }
@@ -284,6 +275,10 @@ impl GossipEntry {
     pub fn set_slots(&mut self, slots: SlotRange) {
         self.slots = slots;
     }
+    
+    pub fn get_slots(&self) -> SlotRange {
+        self.slots
+    }
 
     pub fn set_role(&mut self, role: u8) {
         self.role = role;
@@ -296,6 +291,19 @@ impl GossipEntry {
     pub fn set_cepoch(&mut self, cepoch: Epoch) {
         self.config_epoch = cepoch;
     }
+    
+    pub fn get_role(&self) -> u8 {
+        self.role
+    }
+    
+    pub fn get_state(&self) -> u8 {
+        self.state
+    }
+    
+    pub fn get_cepoch(&self) -> Epoch {
+        self.config_epoch
+    }
+    
 
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
@@ -334,7 +342,6 @@ impl GossipEntry {
             .read_exact(&mut node_id_bytes)
             .map_err(|_| "node_id bytes1")?;
         let node_id = String::from_utf8(node_id_bytes).map_err(|_| "node_id utf8")?;
-        println!("ID: {}", node_id);
 
         let mut ip_buf = [0u8; 2];
         reader
@@ -346,14 +353,11 @@ impl GossipEntry {
             .read_exact(&mut node_ip_bytes)
             .map_err(|_| "node_id bytes2")?;
         let node_ip = String::from_utf8(node_ip_bytes).map_err(|_| "node_ip utf8")?;
-        println!("IP {}", node_ip);
-
         let mut port_buf = [0u8; 2];
         reader
             .read_exact(&mut port_buf)
             .map_err(|_| "node_port")?;
         let node_port = u16::from_be_bytes(port_buf);
-        println!("PORT {}", node_port);
 
         let mut slots_start_buf = [0u8; 2];
         reader
@@ -368,26 +372,22 @@ impl GossipEntry {
         let slot_end_range = u16::from_be_bytes(slots_end_buf);
 
         let slots: SlotRange = (slot_start_range, slot_end_range);
-        println!("RANGE {:?}", slots);
 
         let mut cepoch_buf = [0u8; 8];
         reader
             .read_exact(&mut cepoch_buf)
             .map_err(|_| "cepoch buf")?;
         let cepoch = u64::from_be_bytes(cepoch_buf);
-        println!("CEPOCH {}", cepoch);
 
         let mut state_buf = [0u8; 1];
         reader.read_exact(&mut state_buf).map_err(|_| "state buf")?;
         let state = u8::from_be_bytes(state_buf);
-        println!("STATE {}", state);
 
         let mut role_bytes = [0u8; 1];
         reader
             .read_exact(&mut role_bytes)
             .map_err(|_| "role bytes")?;
         let role = u8::from_be_bytes(role_bytes);
-        println!("ROLE {}", role);
 
         Ok(GossipEntry {
             node_id,
@@ -428,6 +428,13 @@ impl KnownNode {
             state: 0,
             config_epoch: 0,
         }
+    }
+
+    pub fn update(&mut self, latest: GossipEntry) {
+        self.slots = latest.get_slots();
+        self.role = latest.get_role();
+        self.state = latest.get_state();
+        self.config_epoch = latest.get_cepoch();
     }
 
     pub fn get_gossip_entry(&self) -> GossipEntry {

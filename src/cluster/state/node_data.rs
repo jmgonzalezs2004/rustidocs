@@ -46,7 +46,7 @@ impl NodeData {
             current_epoch: 0,
             config_epoch: 0,
             node_flags: NodeFlags::new(),
-            slot_range: (0, 5000), // Rango vacio
+            slot_range: configs.get_hash_slots(), // Rango vacio
             state: 0,
             master_id: None,
             ping_send: None,
@@ -58,7 +58,7 @@ impl NodeData {
         };
 
         data.node_flags.set(ME); // Marca este nodo como "ME"
-
+        println!("SLOTS DEL NODO {:?}", configs.get_hash_slots());
         data
     }
 

@@ -89,11 +89,11 @@ pub fn handle_join_message(
 
     // Rehashing muy simple: dividir los slots del nodo actual
     if let Ok(mut myself) = node_data.write() {
-        let mut my_slots = myself.get_slots();
-        let aux = my_slots.1;
-        let half = myself.get_slots_len() / 2;
-        my_slots.1 = half;
-        let new_node_slots = (half + 1, aux);
+        let mut my_slots = myself.get_slots(); //8-16
+        let aux = my_slots.1; // 16
+        let half = myself.get_slots_len() / 2; // 4
+        my_slots.1 = my_slots.0 + half; // 8+4 - 12 (8, 12)
+        let new_node_slots = (my_slots.1 + 1, aux); // (12, 16)
 
         // Update my own slots
         myself.set_slots(my_slots);

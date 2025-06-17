@@ -114,6 +114,8 @@ impl NodeConfigs {
         if ip.is_empty() || port.is_empty() {
             panic!("Faltan 'bind' o 'port' en la configuración.");
         }
+        
+        println!("SLOTS INICIALESSSSSSS {:?}", slots_range);
 
         Ok(Self {
             ip,

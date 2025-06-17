@@ -48,6 +48,7 @@ impl NodeOutput {
         node_addr: SocketAddr,
     ) {
         // TODO: Usar cuando llega al input nodeentries nuevas!!!"
+        println!("itentando conectar con: ...{}", node_addr);
         match TcpStream::connect(node_addr) {
             Ok(stream) => {
                 let mut sockets = map.write().unwrap();

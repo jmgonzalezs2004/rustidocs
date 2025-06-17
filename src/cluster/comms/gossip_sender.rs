@@ -46,23 +46,29 @@ impl GossipSender {
     ) {
         // Nodo no manda gossip a B si B está en la lista de los gossipeados.
         let known_nodes_aux = known_nodes.read().unwrap();
-        println!("Known nodes before gossiping, {:?}", known_nodes_aux);
+        
         if known_nodes_aux.len() == 0 {
             return;
         }
         let ids: Vec<_> = known_nodes_aux.keys().collect();
-        println!("1");
         let mut node_data_aux = node_data.read().unwrap();
-        println!("2");
+        
+        println!("KNOWN NODES");
+        println!("ID {:?} SLOTS {:?}", node_data_aux.get_id(), node_data_aux.get_slots());
+        print_slots(&known_nodes_aux);
+        
         let dst = select_dst_node(&node_data_aux.get_id(), &ids);
-        println!("3");
-        let (gossip_data, gossip_ids) = select_nodes_to_gossip(&known_nodes_aux, &ids, &dst, k);
-        println!("4");
-
+        let mut gossip_data= select_nodes_to_gossip(&known_nodes_aux, &ids, &dst, k);
+        gossip_data.push(node_data_aux.get_own_gossip_entry());
         let message = create_gossip_msg(node_data_aux, gossip_data);
-        println!("sigo....");
         self.node_output.send_to_node(dst, message);
         // TODO: Para contemplar fallos habría que trackear un timer con el nodo destino
+    }
+}
+
+fn print_slots(known_node: &RwLockReadGuard<HashMap<NodeId, KnownNode>>) {
+    for node in known_node.values() {
+        println!("ID {:?} SLOTS {:?}", node.node_id, node.slots);
     }
 }
 
@@ -71,7 +77,7 @@ fn select_nodes_to_gossip(
     ids: &Vec<&NodeId>,
     dst: &NodeId,
     k: u64,
-) -> (Vec<GossipEntry>, Vec<NodeId>) {
+) -> Vec<GossipEntry> {
     let mut gossip_res = vec![];
     let mut node_id_res = vec![];
 
@@ -94,7 +100,7 @@ fn select_nodes_to_gossip(
         gossip_res.push(entry);
         node_id_res.push(selected_node.node_id.clone());
     }
-    (gossip_res, node_id_res)
+    gossip_res
 }
 
 fn create_gossip_msg(
@@ -105,7 +111,7 @@ fn create_gossip_msg(
     let aux = GossipMessage::new(
         node_data.get_id(),
         node_data.get_addr().ip().to_string(),
-        node_data.get_addr().port()+10000,
+        node_data.get_addr().port(),
         node_data.get_slots(),
         node_data.get_cepoch(),
         flags,

@@ -44,7 +44,6 @@ pub fn start_listening(
 
     let node_ip_str = format!("{}:{}", ip, port + 10000);
     let node_addr: SocketAddr = node_ip_str.parse().unwrap();
-    println!("AAAAAA");
     let listener = TcpListener::bind(node_addr).unwrap();
     println!("Listening node communication on: {}", node_addr);
 
@@ -126,28 +125,24 @@ fn read_stream(
     src_addr: &SocketAddr,
 ) -> Result<(), String> {
     // Ahora sí intentamos leer los 3 bloques: tipo (1 byte), len (2 bytes), datos
-    println!("ANALISIS DEL STREAM");
     let mut src_port_bytes = [0u8; 2];
     buffer
         .read_exact(&mut src_port_bytes)
         .map_err(|_| "Error while reading src_port".to_string())?;
     let src_port = u16::from_be_bytes(src_port_bytes);
     let src_addr = format!("{}:{}", src_addr.ip(), src_port).parse().unwrap();
-    println!("SRC {}", src_addr);
 
     let mut req_type_bytes = [0u8; 1];
     buffer
         .read_exact(&mut req_type_bytes)
         .map_err(|_| "Error while reading request_type".to_string())?;
     let request_type = req_type_bytes[0];
-    println!("REQUEST {}", request_type);
 
     let mut large_data_bytes = [0u8; 2];
     buffer
         .read_exact(&mut large_data_bytes)
         .map_err(|_| "Error while reading data length".to_string())?;
     let large_data_len = u16::from_be_bytes(large_data_bytes);
-    println!("LARGE DATA LEN {}", large_data_len);
 
     let mut data = vec![0u8; large_data_len as usize];
     buffer
@@ -197,41 +192,34 @@ fn process_join_msg(
 }
 
 pub fn send_first_gossip(addr: SocketAddr, node_data: RwLockWriteGuard<NodeData>) -> Result<(), String> {
-    println!("####### Primer gossip ########");
     match TcpStream::connect(addr) {
         Ok(mut stream) => {
-            println!("ESTOY DENTRO ################");
-            println!("OBTUVE LOCK!");
             let entry = node_data.get_own_gossip_entry();
             // TODO: Los campos de gossip message son los del header común, no van ahí.
             // TODO: Epoch sale del NodeData!
             let gossip_msg = GossipMessage::new(
                 node_data.get_id(),
                 node_data.get_addr().ip().to_string(),
-                node_data.get_addr().port()+10000,
+                node_data.get_addr().port(),
                 node_data.get_slots(),
                 node_data.get_cepoch(),
                 [node_data.get_role(), 0],
                 vec![entry],
             );
-            println!("######### ANTES DE LSERIALIZAER");
             let aux = gossip_msg.serialize();
-            println!("DESPUES DE LSERIALIZER ###########");
 
-            println!("puerto seleccionado: {}", node_data.get_port());
+            //println!("puerto seleccionado: {}", node_data.get_port());
             let message = NodeMessage::new(
                 node_data.get_port().parse::<u16>().unwrap(),
                 0,
                 aux.len() as u16,
                 aux,
             );
-            println!("PASE ################");
             match stream
                 .write_all(&message.serialize())
                 .map_err(|_| "Error {}")
             {
                 Ok(_) => {
-                    println!("OK, SALGO GOSSIP 1");
                     Ok(())
                 },
                 Err(_) => Err("Error sending data".to_string()),
