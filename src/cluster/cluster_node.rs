@@ -203,6 +203,6 @@ impl ClusterNode {
         let node_output = NodeOutput::new(output_receiver);
 
         let mut gossip_sender = GossipSender::new(node_output);
-        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 2, 10);
+        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 2, 2);
     }
 }
