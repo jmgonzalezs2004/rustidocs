@@ -37,7 +37,7 @@ const JOIN_TYPE: u8 = 1;
 pub const REHASH_TYPE: u8 = 2;
 
 pub struct ClusterNode {
-    settings: NodeConfigs,
+    configs: NodeConfigs,
     node_data: Arc<RwLock<NodeData>>,
     logger: Arc<AofLogger>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
@@ -52,7 +52,7 @@ impl ClusterNode {
         )));
         let known_nodes = Arc::new(RwLock::new(HashMap::<NodeId, KnownNode>::new()));
         ClusterNode {
-            settings,
+            configs: settings,
             node_data,
             logger,
             known_nodes,
@@ -71,11 +71,11 @@ impl ClusterNode {
         self.start_pubsub_manager(pubsub_receiver);
         self.start_client_connections_handler(instruction_sender.clone());
 
-        ClusterNode::connect_to_cluster(self.settings.clone(), known_node);
+        ClusterNode::connect_to_cluster(self.configs.clone(), known_node);
         println!(
             "Node stated in {} with ID: {}",
-            self.settings.get_addr(),
-            self.settings.get_id()
+            self.configs.get_addr(),
+            self.configs.get_id()
         );
 
         self.start_node_port_comms();
@@ -85,14 +85,14 @@ impl ClusterNode {
     }
 
     fn load_ds(&self) -> Result<Arc<RwLock<DataStore>>, Box<dyn Error>> {
-        let loader = DiskLoader::new(self.settings.clone(), self.logger.clone());
+        let loader = DiskLoader::new(self.configs.clone(), self.logger.clone());
         loader.load().map_err(|e| e.into())
     }
 
     fn start_snapshot(&self, ds: Arc<RwLock<DataStore>>) {
-        let snap_settings = self.settings.clone();
+        let snap_configs = self.configs.clone();
         let snap_logger = self.logger.clone();
-        let mut snapshotter = SnapshotManager::new(ds, snap_settings, snap_logger);
+        let mut snapshotter = SnapshotManager::new(ds, snap_configs, snap_logger);
         snapshotter.start();
     }
 
@@ -104,16 +104,18 @@ impl ClusterNode {
     ) {
         let logger_clone = self.logger.clone();
         let ds_clone = ds.clone();
-        let settings_clone = self.settings.clone();
+        let configs_clone = self.configs.clone();
         let known_nodes_clone = self.known_nodes.clone();
+        let data_clone = self.node_data.clone();
         thread::spawn(move || {
             let mut executor = CommandExecutor::new(
                 ds_clone,
                 instruction_receiver,
-                settings_clone,
+                configs_clone,
                 logger_clone,
                 pubsub_sender,
                 known_nodes_clone,
+                data_clone,
             );
             executor.run();
         });
@@ -136,7 +138,7 @@ impl ClusterNode {
         // Handler
         let connection_handler = Handler::new(
             instruction_sender.clone(),
-            self.settings.clone(),
+            self.configs.clone(),
             self.logger.clone(),
         );
         thread::spawn(move || {
@@ -184,7 +186,7 @@ impl ClusterNode {
         let (output_sender, output_receiver) = channel::<(NodeId, SocketAddr)>();
         let settings_listener_clone = self.node_data.clone();
         let nodes_ref_clone = self.known_nodes.clone();
-        let configs = self.settings.clone();
+        let configs = self.configs.clone();
         let _ = thread::Builder::new()
             .name("node_listener".to_string())
             .spawn(move || {
@@ -198,6 +200,6 @@ impl ClusterNode {
 
         let node_output = NodeOutput::new(output_receiver);
         let mut gossip_sender = GossipSender::new(node_output);
-        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 2, 10);
+        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 2, 5);
     }
 }

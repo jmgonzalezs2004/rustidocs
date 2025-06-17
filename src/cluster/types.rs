@@ -463,7 +463,7 @@ impl KnownNode {
     }
 
     pub fn contains(&self, slot: &u16) -> bool {
-        if self.slots.0 > *slot && self.slots.1 < *slot {
+        if self.slots.0 < *slot && self.slots.1 > *slot {
             return true;
         };
         false
@@ -554,6 +554,7 @@ pub fn get_node_ip_for_slot(
 ) -> Option<SocketAddr> {
     let known_nodes_aux = known_nodes.read().unwrap();
     for (_node_id, neighbor) in known_nodes_aux.iter() {
+        println!("Neigbour {:?}, slot {:?}", neighbor, slot);
         if neighbor.contains(&slot) {
             // Assuming KnownNode has `ip` and `port` fields similar to NodeSettings
             let addr_str = format!("{}:{}", neighbor.node_ip, neighbor.node_port);

@@ -1,2 +1,2 @@
 mod flags;
-pub mod node_data;
+pub(crate) mod node_data;

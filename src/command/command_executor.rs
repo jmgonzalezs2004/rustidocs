@@ -7,6 +7,7 @@ use crate::{
     cluster::{
         sharding::hash_slot::hash_slot,
         types::{KnownNode, NodeId},
+        state::node_data::NodeData,
     },
     command::{
         Instruction, ResponseType,
@@ -38,6 +39,7 @@ pub struct CommandExecutor {
     logger: Arc<AofLogger>,
     pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
     nodes_list: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    data_lock: Arc<RwLock<NodeData>>,
 }
 
 impl CommandExecutor {
@@ -48,6 +50,7 @@ impl CommandExecutor {
         logger: Arc<AofLogger>,
         pubsub_sender: Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
         nodes_list: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+        data_lock: Arc<RwLock<NodeData>>,
     ) -> Self {
         Self {
             ds_guard,
@@ -57,6 +60,7 @@ impl CommandExecutor {
             settings,
             pubsub_sender,
             nodes_list,
+            data_lock,
         }
     }
 
@@ -150,8 +154,8 @@ impl CommandExecutor {
 
         if let Some(key) = get_key_for_command(&command) {
             let slot = hash_slot(&key);
-
-            if !self.settings.owns_slot(slot) {
+            let data = self.data_lock.read().unwrap();
+            if !data.owns_slot(slot) {
                 // El nodo no maneja este slot, se debe redirigir
                 if let Some(redirect_ip) = get_node_ip_for_slot(slot, &self.nodes_list) {
                     return Ok(RespMessage::Error(format!(

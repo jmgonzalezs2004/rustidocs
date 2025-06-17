@@ -130,4 +130,11 @@ impl NodeData {
             self.role,
         )
     }
+    
+    pub fn owns_slot(&self, slot: u16) -> bool {
+        if self.slot_range.0 < slot && self.slot_range.1 > slot {
+            return true
+        }
+        false
+    }
 }
