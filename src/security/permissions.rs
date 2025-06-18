@@ -12,7 +12,11 @@ impl Permissions{
     }
 
     pub fn is_permited(&self, instruction: &str) ->bool {
-        return true;
+        self.autorized_instructions.contains(&instruction.to_string())
+    }
+
+    pub fn add_instruction(&mut self, instruction: String){
+        self.autorized_instructions.push(instruction);
     }
 }
 

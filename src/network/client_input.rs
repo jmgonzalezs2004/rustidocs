@@ -47,7 +47,7 @@ impl ClientInput {
 
     pub fn run(&mut self) {
         let mut reader = BufReader::new(&self.connection);
-        self.output_sender.send(RespMessage::Error("Debes iniciar sesion con AUTH user password".to_string()));
+        self.output_sender.send(RespMessage::SimpleString("Debes iniciar sesion con AUTH user password".to_string()));
 
         loop {
             // Llama a resp_parser para parsear el mensaje -> devuelve RespMessage
@@ -113,7 +113,7 @@ impl ClientInput {
                             self.permission = permissions;
                             self.is_logged = true;
                             println!("Usuario logeado correctamente");
-                             self.output_sender.send(RespMessage::SimpleString("Usuario logeado correctamente".to_string())).unwrap();
+                            self.output_sender.send(RespMessage::SimpleString("Usuario logeado correctamente".to_string())).unwrap();
 
 
                         }

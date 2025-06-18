@@ -8,7 +8,6 @@ use super::types::{Password,ValidationError};
 use std::collections::HashMap;
 
 
-
 pub struct UserBase{
     users: HashMap<String,User>,
 }
@@ -17,15 +16,9 @@ pub struct UserBase{
 impl UserBase{
 
     pub fn new() -> Self{
-        let mut user_base = Self{
+        Self{
             users: HashMap::new(),
-        };
-
-        /* ESTO ES SOLO DEBUG */
-
-        let user = User::new("jose".to_string(), "123".to_string(), Permissions::new());
-        user_base.add_user(user);
-        user_base
+        }
     }
 
     pub fn validate_user(&self,username: &str, password: &Password) -> Result<Permissions,ValidationError>  {

@@ -9,7 +9,7 @@ use crate::{
         },
         state::node_data::NodeData,
         types::{KnownNode, NodeId},
-    }, command::{command_executor::CommandExecutor, types::Command, Instruction}, config::node_settings::NodeSettings, logs::aof_logger::AofLogger, network::{connection_handler::Handler, RespMessage}, pubsub::channel_manager::ChannelManager, security::user_base::UserBase, storage::{DataStore, DiskLoader, SnapshotManager}
+    }, command::{command_executor::CommandExecutor, types::Command, Instruction}, config::node_settings::NodeSettings, logs::aof_logger::AofLogger, network::{connection_handler::Handler, RespMessage}, pubsub::channel_manager::ChannelManager, security::{acl::load_users_from_acl, user::User, user_base::UserBase}, storage::{DataStore, DiskLoader, SnapshotManager}
 };
 use std::{
     collections::HashMap,
@@ -126,12 +126,14 @@ impl ClusterNode {
         &self,
         instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
     ) {
+        
+        let user_base = load_users_from_acl("user.acl").unwrap_or(UserBase::new());
         // Handler
         let mut connection_handler = Handler::new(
             instruction_sender.clone(),
             self.settings.clone(),
             self.logger.clone(),
-            UserBase::new(),
+            user_base,
         );
         thread::spawn(move || {
             connection_handler.init();
