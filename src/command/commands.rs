@@ -4,10 +4,6 @@
 // IMPORTS
 use super::types::ResponseType;
 use crate::cluster::cluster_node::ClusterNode;
-use crate::cluster::comms::join_message::JoinMessage;
-use crate::cluster::types::GOSSIP_TYPE;
-use crate::cluster::types::JOIN_TYPE;
-use crate::cluster::types::{GossipEntry, GossipMessage, NodeMessage};
 use crate::command::types::Command;
 use crate::config::node_configs::NodeConfigs;
 use crate::logs::aof_logger::AofLogger;

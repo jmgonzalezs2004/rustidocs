@@ -9,7 +9,7 @@ use crate::{
     cluster::{
         comms::join_message::{JoinMessage, handle_join_message},
         sharding::rehash_message::RehashMessage,
-        types::{GOSSIP_TYPE, GossipMessage, JOIN_TYPE, KnownNode, NodeId, REHASH_TYPE},
+        types::{GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, REHASH_TYPE},
     },
     config::node_configs::NodeConfigs,
 };
@@ -22,6 +22,8 @@ use std::{
     sync::{Arc, RwLock, mpsc::Sender},
     thread,
 };
+use crate::cluster::comms::gossip_message::GossipMessage;
+use crate::cluster::time_tracker::TimeTracker;
 // TODO: estaría bueno poner la lógica de cada tipo de mensaje en una estructura
 // separada, para que node_input.rs no tenga toda la implementación de los mensajes,
 // sino que solo se encargue de recibirlos y despacharlos a la estructura correspondiente.
@@ -31,7 +33,9 @@ pub fn start_listening(
     configs: NodeConfigs,
     node_data: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
+    pong_sender: Sender<(NodeId, Vec<u8>)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    tracker_lock: Arc<RwLock<TimeTracker>>,
 ) {
     let addr = configs.get_addr();
     let port = addr.port();
@@ -50,17 +54,21 @@ pub fn start_listening(
                 println!("Nuevo stream con: {}", stream.peer_addr().unwrap());
                 let node_data_aux = node_data.clone();
                 let output_sender_aux = output_sender.clone();
+                let pong_sender_aux = pong_sender.clone();
                 let known_nodes_aux = known_nodes.clone();
                 let id_aux = id.clone();
                 let addr_aux = stream.peer_addr().unwrap();
+                let tracker_lock_aux = tracker_lock.clone();
                 thread::spawn(move || {
                     handle_connection(
                         stream,
                         id_aux,
                         node_data_aux,
                         output_sender_aux,
+                        pong_sender_aux,
                         known_nodes_aux,
                         addr_aux,
+                        tracker_lock_aux,
                     );
                 });
             }
@@ -76,8 +84,10 @@ fn handle_connection(
     node_id: NodeId,
     node_data: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
+    pong_sender: Sender<(NodeId, Vec<u8>)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     src_addr: SocketAddr,
+    tracker_lock: Arc<RwLock<TimeTracker>>,
 ) {
     println!("Node connected from: {}", stream.peer_addr().unwrap());
 
@@ -96,8 +106,10 @@ fn handle_connection(
                     node_id.clone(),
                     &node_data,
                     &output_sender,
+                    &pong_sender,
                     &known_nodes,
                     &src_addr,
+                    &tracker_lock,
                 ) {
                     println!("error al leer stream: {}", e);
                     break;
@@ -118,8 +130,10 @@ fn read_stream(
     node_id: NodeId,
     node_data: &Arc<RwLock<NodeData>>,
     output_sender: &Sender<(NodeId, SocketAddr)>,
+    pong_sender: &Sender<(NodeId, Vec<u8>)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     src_addr: &SocketAddr,
+    tracker_lock: &Arc<RwLock<TimeTracker>>,
 ) -> Result<(), String> {
     // Ahora sí intentamos leer los 3 bloques: tipo (1 byte), len (2 bytes), datos
     let mut src_port_bytes = [0u8; 2];
@@ -153,8 +167,10 @@ fn read_stream(
         node_id.clone(),
         node_data.clone(),
         output_sender.clone(),
+        pong_sender.clone(),
         known_nodes.clone(),
         src_addr,
+        tracker_lock.clone(),
     )
 }
 
@@ -165,11 +181,13 @@ fn process_message(
     node_id: NodeId,
     node_data: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
+    pong_sender: Sender<(NodeId, Vec<u8>)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     src_addr: SocketAddr,
+    tracker_lock: Arc<RwLock<TimeTracker>>,
 ) -> Result<(), String> {
     match request_type {
-        GOSSIP_TYPE => process_gossip_msg(data, node_data, output_sender, known_nodes),
+        GOSSIP_TYPE => process_gossip_msg(data, node_data, output_sender, pong_sender, known_nodes, tracker_lock),
         JOIN_TYPE => process_join_msg(data, node_id, node_data, output_sender, known_nodes),
         REHASH_TYPE => process_rehash_msg(data, node_data, src_addr),
         _ => Err("Wrong message type received".to_string()),
@@ -200,6 +218,8 @@ pub fn send_first_gossip(
             // TODO: Los campos de gossip message son los del header común, no van ahí.
             // TODO: Epoch sale del NodeData!
             let gossip_msg = GossipMessage::new(
+                1010,
+                0,
                 node_data.get_id(),
                 node_data.get_addr().ip().to_string(),
                 node_data.get_addr().port(),

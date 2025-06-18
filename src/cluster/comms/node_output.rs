@@ -1,26 +1,30 @@
-use crate::cluster::types::NodeId;
+use crate::cluster::types::{NodeId, GOSSIP_TYPE};
 use crate::cluster::types::NodeMessage;
 use std::collections::HashMap;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
+use crate::cluster::time_tracker::TimeTracker;
 
 /// Recibe un paquete de datos y a que nodo enviarselo
 /// a diferencia de ClientOutput que cada instancia contenia la salida de un solo cliente.
 /// node output contiene el socket de todos los nodos del cluster.
 pub struct NodeOutput {
     node_sockets: Arc<RwLock<HashMap<NodeId, TcpStream>>>,
+    tracker: Arc<RwLock<TimeTracker>>,
 }
 
 impl NodeOutput {
-    pub fn new(node_receiver: Receiver<(NodeId, SocketAddr)>) -> Self {
+    pub fn new(node_receiver: Receiver<(NodeId, SocketAddr)>, data_receiver: Receiver<(NodeId, Vec<u8>)>, tracker: Arc<RwLock<TimeTracker>>) -> Self {
         let mut res = NodeOutput {
             node_sockets: Arc::new(RwLock::new(HashMap::new())),
+            tracker,
         };
         res.run(node_receiver);
+        res.departure_handler(data_receiver);
         res
     }
 
@@ -35,6 +39,31 @@ impl NodeOutput {
                     }
                     Err(_) => {
                         thread::sleep(Duration::from_secs(2));
+                    }
+                }
+            }
+        });
+    }
+    
+    pub fn departure_handler(&mut self, data_receiver: Receiver<(NodeId, Vec<u8>)>) {
+        let aux = self.node_sockets.clone();
+        thread::spawn(move || {
+            loop {
+                match data_receiver.try_recv() {
+                    Ok(data) => {
+                        // TODO: Shutwdown msg o Drop!
+                        let mut connected_nodes = aux.write().unwrap();
+                        if let Some(stream) = connected_nodes.get_mut(&data.0) {
+                            match stream.write_all(&data.1) {
+                                Ok(_) => {},
+                                Err(_) => {
+                                    println!("ERROR AL MANDAR DATOS DESDE SENDER!!!");
+                                }
+                            }
+                        }
+                    }
+                    Err(_) => {
+                        thread::sleep(Duration::from_millis(200));
                     }
                 }
             }
@@ -64,10 +93,10 @@ impl NodeOutput {
                         attempt + 1,
                         max_retries,
                         node_addr,
-                        e
+                        e,
                     );
                     attempt += 1;
-                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    thread::sleep(Duration::from_millis(500));
                 }
             }
         }
@@ -78,12 +107,18 @@ impl NodeOutput {
         );
     }
 
-    pub fn send_to_node(&mut self, node_id: NodeId, data: NodeMessage) {
-        //data.to_binary();
+    pub fn send_to_node(&mut self, node_id: NodeId, msg: NodeMessage, ping_id: Option<u64>) {
+        // TODO redirigir al hilo sender!!! porque esto es lo mismo que el otro
         let map = self.node_sockets.read().unwrap();
         if let Some(mut stream) = map.get(&node_id) {
-            match stream.write_all(&*data.serialize()) {
-                Ok(_) => {}
+            match stream.write_all(&*msg.serialize()) {
+                Ok(_) => {
+                    if let Some(id) = ping_id {
+                        let mut tracker = self.tracker.write().unwrap();
+                        tracker.add_entry(node_id, id);
+                    }
+                    
+                }
                 Err(e) => {
                     println!("Error al enviar stream desde output: {}", e);
                 }

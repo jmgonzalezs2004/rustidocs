@@ -9,10 +9,10 @@ use crate::cluster::state::flags::*;
 use crate::cluster::types::NodeId;
 use crate::cluster::types::SlotRange;
 use crate::cluster::types::TimeStamp;
-use crate::cluster::types::{Epoch, GossipEntry};
+use crate::cluster::types::{Epoch};
+use crate::cluster::comms::gossip_message::GossipEntry;
 use crate::config::node_configs::NodeConfigs;
 use std::net::SocketAddr;
-use std::sync::Arc;
 
 #[derive(Debug, Clone)]
 pub struct NodeData {
@@ -132,6 +132,7 @@ impl NodeData {
             self.config_epoch,
             self.state,
             self.role,
+            self.node_flags.clone(),
         )
     }
 
