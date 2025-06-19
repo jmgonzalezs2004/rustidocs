@@ -108,6 +108,23 @@ mod tests {
         assert_eq!(engine.data, "HA");
         assert_eq!(engine.version, 2);
         assert_eq!(result2.base_version, 2);
+
+        // Cliente 3 envía operación concurrente generada desde base_version 0
+        let instr3 = new_instruction(
+            3,
+            1,
+            0,
+            TextOperation::Insert {
+                position: 0,
+                character: 'L',
+            },
+        );
+
+        let result3 = engine.apply_operation(instr3).unwrap();
+
+        assert_eq!(engine.data, "HAL");
+        assert_eq!(engine.version, 3);
+        assert_eq!(result3.base_version, 3);
     }
 
     #[test]
