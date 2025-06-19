@@ -1,5 +1,7 @@
+use crate::app::microservice::operation;
+
 use super::operation::generic::Applicable;
-use super::operation::generic::GenericOperation;
+use super::operation::generic::Intruction;
 use super::operation::generic::Transformable;
 /// Modulo de control generico, recibe la estructura de datos
 /// y las operaciones que se van a aplicar sobre ella.
@@ -17,7 +19,7 @@ where
     O: Applicable<D> + Transformable + Clone,
 {
     pub data: D,
-    pub operations_log: Vec<GenericOperation<O>>,
+    pub operations_log: Vec<Intruction<O>>,
     pub version: u64,
 }
 
@@ -25,7 +27,7 @@ impl<D, O> ControlService<D, O>
 where
     O: Applicable<D> + Transformable + Clone,
 {
-    fn new(data: D) -> Self {
+    pub fn new(data: D) -> Self {
         ControlService {
             data,
             operations_log: Vec::new(),
@@ -33,7 +35,47 @@ where
         }
     }
 
-    fn apply_operation(&mut self, operation: GenericOperation<O>) -> GenericOperation<O> {
-        let offset = operation.base_version - self.version;
+    // Dada una instruccion en bruto, se la transforma a la ultima version
+    // de la operacion, aplicando las operaciones que faltan desde la version base
+    // hasta la version actual del servicio de control.
+    // Si la version base es mayor a la version actual, se devuelve un error.
+    // Si la operacion es transformada correctamente, se aplica a los datos
+    // y se devuelve la instruccion transformada.
+    pub fn apply_operation(
+        &mut self,
+        mut instruction: Intruction<O>,
+    ) -> Result<Intruction<O>, ControlServiceError> {
+        // En caso de que la version base sea mayor a la version actual,
+        // se desbordaria el u64, por lo que es mayor a la version actual y se devuelve error.
+        if instruction.base_version > self.version {
+            return Err(ControlServiceError::VersionHigherThanCurrent);
+        }
+
+        // Aplico cada operacion faltante desde la version base hasta la version actual.
+        for operation_history in self
+            .operations_log
+            .iter()
+            .skip(instruction.base_version as usize)
+        {
+            instruction.operation = instruction
+                .operation
+                .transform(&operation_history.operation);
+        }
+
+        // Aplico la operacion transformada a los datos.
+        instruction.operation.apply(&mut self.data);
+
+        // Actualizo la version del servicio de control.
+        self.version += 1;
+
+        // Agrego la instruccion al log de operaciones.
+        self.operations_log.push(instruction.clone());
+
+        // Devuelvo la instruccion transformada.
+        Ok(instruction)
     }
+}
+
+pub enum ControlServiceError {
+    VersionHigherThanCurrent,
 }
