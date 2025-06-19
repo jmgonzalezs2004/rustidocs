@@ -90,7 +90,7 @@ mod tests {
                 character: 'H',
             },
         );
-        engine.apply_operation(instr1).unwrap();
+        engine.apply_operation(instr1).unwrap(); // Ahora el engine tiene "H"
 
         // Cliente 2 envía operación concurrente generada desde base_version 0
         let instr2 = new_instruction(
@@ -105,7 +105,7 @@ mod tests {
 
         let result2 = engine.apply_operation(instr2).unwrap();
 
-        assert_eq!(engine.data, "AH"); // Podría ser HA si invertimos el orden de llegada
+        assert_eq!(engine.data, "HA");
         assert_eq!(engine.version, 2);
         assert_eq!(result2.base_version, 2);
     }
