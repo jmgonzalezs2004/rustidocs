@@ -1,2 +1,2 @@
-pub mod control_service;
+pub mod control;
 pub mod operation;
