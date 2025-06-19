@@ -78,6 +78,9 @@ where
         // Agrego la instruccion al log de operaciones.
         self.operations_log.push(instruction.clone());
 
+        // Actualizo la version base de la instruccion a la version actual del servicio de control.
+        instruction.base_version = self.version;
+
         // Devuelvo la instruccion transformada.
         Ok(instruction)
     }
