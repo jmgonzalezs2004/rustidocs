@@ -5,23 +5,26 @@ use crate::app::microservice::operation::generic::{Applicable, Transformable};
 /// o eliminar texto de una posicion especifica.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextOperation {
-    InsertText { position: usize, text: String },
-    DeleteText { position: usize },
+    Insert { position: usize, character: char },
+    Delete { position: usize },
 }
 
 impl Applicable<String> for TextOperation {
     fn apply(&self, data: &mut String) {
         match self {
-            TextOperation::InsertText { position, text } => {
+            TextOperation::Insert {
+                position,
+                character,
+            } => {
                 if *position <= data.len() {
-                    data.insert_str(*position, text);
+                    data.insert(*position, *character);
                 } else {
-                    // Si la posicion es mayor que la longitud del texto,
-                    // simplemente se agrega el texto al final.
-                    data.push_str(text);
+                    // Si la posición es mayor que la longitud del texto,
+                    // simplemente se agrega el carácter al final.
+                    data.push(*character);
                 }
             }
-            TextOperation::DeleteText { position } => {
+            TextOperation::Delete { position } => {
                 if *position < data.len() {
                     data.remove(*position);
                 }
@@ -29,6 +32,7 @@ impl Applicable<String> for TextOperation {
         }
     }
 }
+
 impl TextOperation {
     fn transform_insert_insert(&self, other: &Self) -> Self {
         return self.clone();
