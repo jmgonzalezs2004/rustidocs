@@ -1,8 +1,8 @@
 use crate::app::microservice::operation::generic::{Applicable, Transformable};
 
 /// Operaciones de texto que pueden ser aplicadas a un documento de texto.
-/// Estas operaciones incluyen insertar texto en una posicion especifica
-/// o eliminar texto de una posicion especifica.
+/// Estas operaciones incluyen insertar un caracter en una posicion especifica
+/// o eliminar un caracter de una posicion especifica.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextOperation {
     Insert { position: usize, character: char },
