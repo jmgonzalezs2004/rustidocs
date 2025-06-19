@@ -2,8 +2,8 @@
 /// la version base y una operacion generica que idealmente deberia implementar los traits
 /// de Transformable y Applicable.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Intruction<T> {
-    pub operation_id: IntructionId,
+pub struct Instruction<T> {
+    pub operation_id: InstructionId,
     pub base_version: u64,
     pub operation: T,
 }
@@ -12,7 +12,7 @@ pub struct Intruction<T> {
 /// El identificador unico se corresponde al id del cliente emisor
 /// y el id local de la operacion dentro del cliente.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IntructionId {
+pub struct InstructionId {
     client_id: u64,
     local_seq: u64,
 }

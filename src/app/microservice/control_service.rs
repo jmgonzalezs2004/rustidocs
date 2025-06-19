@@ -1,7 +1,7 @@
 use crate::app::microservice::operation;
 
 use super::operation::generic::Applicable;
-use super::operation::generic::Intruction;
+use super::operation::generic::Instruction;
 use super::operation::generic::Transformable;
 /// Modulo de control generico, recibe la estructura de datos
 /// y las operaciones que se van a aplicar sobre ella.
@@ -19,7 +19,7 @@ where
     O: Applicable<D> + Transformable + Clone,
 {
     pub data: D,
-    pub operations_log: Vec<Intruction<O>>,
+    pub operations_log: Vec<Instruction<O>>,
     pub version: u64,
 }
 
@@ -43,8 +43,8 @@ where
     // y se devuelve la instruccion transformada.
     pub fn apply_operation(
         &mut self,
-        mut instruction: Intruction<O>,
-    ) -> Result<Intruction<O>, ControlServiceError> {
+        mut instruction: Instruction<O>,
+    ) -> Result<Instruction<O>, ControlServiceError> {
         // En caso de que la version base sea mayor a la version actual,
         // se desbordaria el u64, por lo que es mayor a la version actual y se devuelve error.
         if instruction.base_version > self.version {
