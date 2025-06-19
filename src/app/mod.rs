@@ -1,2 +1,3 @@
-pub mod client_network;
+pub mod client;
 pub mod microservice;
+pub mod network;
