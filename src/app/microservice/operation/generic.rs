@@ -1,7 +1,7 @@
 /// Instruccion generica que guarda metadatos, siendo el id de la operacion,
 /// la version base y una operacion generica que idealmente deberia implementar los traits
 /// de Transformable y Applicable.
-pub struct GenericOperation<T> {
+pub struct Operation<T> {
     pub operation_id: OperationId,
     pub base_version: u64,
     pub operation: T,
