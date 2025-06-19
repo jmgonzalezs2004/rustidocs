@@ -1,10 +1,10 @@
 /// Instruccion generica que guarda metadatos, siendo el id de la operacion,
-/// la version base y un dato generico que idealmente deberia implementar los traits
-/// de TRansformable y Applicable.
+/// la version base y una operacion generica que idealmente deberia implementar los traits
+/// de Transformable y Applicable.
 pub struct GenericOperation<T> {
     pub operation_id: OperationId,
     pub base_version: u64,
-    pub data: T,
+    pub operation: T,
 }
 
 /// Identificador de una operacion.
