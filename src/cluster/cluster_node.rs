@@ -1,6 +1,7 @@
 //! Módulo encargado de manejar el ciclo de vida del nodo dentro del cluster.
 
 // IMPORTS
+use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::NodeMessage;
 use crate::{
     cluster::{
@@ -29,7 +30,6 @@ use std::{
     },
     thread,
 };
-use crate::cluster::time_tracker::TimeTracker;
 
 pub struct ClusterNode {
     configs: NodeConfigs,
@@ -186,18 +186,16 @@ impl ClusterNode {
 
     fn start_node_port_comms(&self) {
         let (output_sender, output_receiver) = channel::<(NodeId, SocketAddr)>();
-        let (data_sender, data_receiver)  = channel::<(NodeId, Vec<u8>)>();
+        let (data_sender, data_receiver) = channel::<(NodeId, Vec<u8>)>();
         let settings_listener_clone = self.node_data.clone();
         let nodes_ref_clone = self.known_nodes.clone();
-        let configs = self.configs.clone();
-        let tracker = Arc::new(RwLock::new(TimeTracker::new(10000)));
+        let tracker = Arc::new(RwLock::new(TimeTracker::new(5000)));
         let tracker_clone = tracker.clone();
         //let node_data_clone = self.node_data.clone();
         let _ = thread::Builder::new()
             .name("node_listener".to_string())
             .spawn(move || {
                 start_listening(
-                    configs,
                     settings_listener_clone,
                     output_sender,
                     data_sender,
@@ -206,11 +204,9 @@ impl ClusterNode {
                 );
             });
 
-        
-        
         let node_output = NodeOutput::new(output_receiver, data_receiver, tracker.clone());
 
         let mut gossip_sender = GossipSender::new(node_output, tracker);
-        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 2, 5);
+        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 2, 1);
     }
 }

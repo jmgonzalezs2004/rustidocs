@@ -2,45 +2,40 @@
 //! y los mensajes propios de la comunicación internodal.
 
 // IMPORTS
+use crate::cluster::comms::gossip_message::GossipMessage;
 use crate::cluster::comms::gossip_receiver::process_gossip_msg;
 use crate::cluster::state::node_data::NodeData;
+use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::NodeMessage;
-use crate::{
-    cluster::{
-        comms::join_message::{JoinMessage, handle_join_message},
-        sharding::rehash_message::RehashMessage,
-        types::{GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, REHASH_TYPE},
-    },
-    config::node_configs::NodeConfigs,
+use crate::cluster::{
+    comms::join_message::{JoinMessage, handle_join_message},
+    sharding::rehash_message::RehashMessage,
+    types::{GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, REHASH_TYPE},
 };
 use std::sync::RwLockWriteGuard;
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
-    str::FromStr,
     sync::{Arc, RwLock, mpsc::Sender},
     thread,
 };
-use crate::cluster::comms::gossip_message::GossipMessage;
-use crate::cluster::time_tracker::TimeTracker;
 // TODO: estaría bueno poner la lógica de cada tipo de mensaje en una estructura
 // separada, para que node_input.rs no tenga toda la implementación de los mensajes,
 // sino que solo se encargue de recibirlos y despacharlos a la estructura correspondiente.
 
 pub fn start_listening(
-    //TODO: Orden de las llamadas, afecta
-    configs: NodeConfigs,
-    node_data: Arc<RwLock<NodeData>>,
+    node_data_lock: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
     pong_sender: Sender<(NodeId, Vec<u8>)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     tracker_lock: Arc<RwLock<TimeTracker>>,
 ) {
-    let addr = configs.get_addr();
+    let node_data = node_data_lock.read().unwrap();
+    let addr = node_data.get_addr();
     let port = addr.port();
     let ip = addr.ip();
-    let id = configs.get_id();
+    drop(node_data);
 
     let node_ip_str = format!("{}:{}", ip, port + 10000);
     let node_addr: SocketAddr = node_ip_str.parse().unwrap();
@@ -52,17 +47,15 @@ pub fn start_listening(
         match stream {
             Ok(stream) => {
                 println!("Nuevo stream con: {}", stream.peer_addr().unwrap());
-                let node_data_aux = node_data.clone();
+                let node_data_aux = node_data_lock.clone();
                 let output_sender_aux = output_sender.clone();
                 let pong_sender_aux = pong_sender.clone();
                 let known_nodes_aux = known_nodes.clone();
-                let id_aux = id.clone();
                 let addr_aux = stream.peer_addr().unwrap();
                 let tracker_lock_aux = tracker_lock.clone();
                 thread::spawn(move || {
                     handle_connection(
                         stream,
-                        id_aux,
                         node_data_aux,
                         output_sender_aux,
                         pong_sender_aux,
@@ -81,7 +74,6 @@ pub fn start_listening(
 
 fn handle_connection(
     stream: TcpStream,
-    node_id: NodeId,
     node_data: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
     pong_sender: Sender<(NodeId, Vec<u8>)>,
@@ -89,7 +81,7 @@ fn handle_connection(
     src_addr: SocketAddr,
     tracker_lock: Arc<RwLock<TimeTracker>>,
 ) {
-    println!("Node connected from: {}", stream.peer_addr().unwrap());
+    //println!("Node connected from: {}", stream.peer_addr().unwrap());
 
     let mut buffer = BufReader::new(&stream);
     loop {
@@ -103,7 +95,6 @@ fn handle_connection(
             Ok(_) => {
                 if let Err(e) = read_stream(
                     &mut buffer,
-                    node_id.clone(),
                     &node_data,
                     &output_sender,
                     &pong_sender,
@@ -127,7 +118,6 @@ fn handle_connection(
 
 fn read_stream(
     buffer: &mut BufReader<&TcpStream>,
-    node_id: NodeId,
     node_data: &Arc<RwLock<NodeData>>,
     output_sender: &Sender<(NodeId, SocketAddr)>,
     pong_sender: &Sender<(NodeId, Vec<u8>)>,
@@ -160,11 +150,9 @@ fn read_stream(
         .read_exact(&mut data)
         .map_err(|e| format!("Error while reading data itself {}", e))?;
     
-    println!("port: {}, type: {}, len: {}, data: {:?}", src_addr,  request_type, large_data_len, data);
     process_message(
         request_type,
         data,
-        node_id.clone(),
         node_data.clone(),
         output_sender.clone(),
         pong_sender.clone(),
@@ -178,7 +166,6 @@ fn process_message(
     // TODO: otro mas que cambia el orden
     request_type: u8,
     data: Vec<u8>,
-    node_id: NodeId,
     node_data: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
     pong_sender: Sender<(NodeId, Vec<u8>)>,
@@ -187,8 +174,15 @@ fn process_message(
     tracker_lock: Arc<RwLock<TimeTracker>>,
 ) -> Result<(), String> {
     match request_type {
-        GOSSIP_TYPE => process_gossip_msg(data, node_data, output_sender, pong_sender, known_nodes, tracker_lock),
-        JOIN_TYPE => process_join_msg(data, node_id, node_data, output_sender, known_nodes),
+        GOSSIP_TYPE => process_gossip_msg(
+            data,
+            node_data,
+            output_sender,
+            pong_sender,
+            known_nodes,
+            tracker_lock,
+        ),
+        JOIN_TYPE => process_join_msg(data, node_data, output_sender, known_nodes),
         REHASH_TYPE => process_rehash_msg(data, node_data, src_addr),
         _ => Err("Wrong message type received".to_string()),
     }
@@ -196,15 +190,14 @@ fn process_message(
 
 fn process_join_msg(
     data: Vec<u8>,
-    node_id: NodeId,
     node_data: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
 ) -> Result<(), String> {
     let join_msg = JoinMessage::from_bytes(&data)
         .map_err(|_| "Error when processing the join message".to_string())?;
-    println!("JoinMessage recibido: {:?}", join_msg);
-    handle_join_message(join_msg, &output_sender, &known_nodes, &node_id, &node_data);
+    //println!("JoinMessage recibido: {:?}", join_msg);
+    handle_join_message(join_msg, &output_sender, &known_nodes, &node_data);
     Ok(())
 }
 
@@ -225,7 +218,7 @@ pub fn send_first_gossip(
                 node_data.get_addr().port(),
                 node_data.get_slots(),
                 node_data.get_cepoch(),
-                [node_data.get_role(), 0],
+                node_data.get_flags(),
                 vec![entry],
             );
             let aux = gossip_msg.serialize();
@@ -260,7 +253,7 @@ fn process_rehash_msg(
 ) -> Result<(), String> {
     let rehash_msg = RehashMessage::from_bytes(&data)
         .map_err(|_| "Error when processing the rehash message".to_string())?;
-    println!("RehashMessage recibido: {:?}", rehash_msg);
+    //println!("RehashMessage recibido: {:?}", rehash_msg);
     // Guardo la conexión si es nueva.
 
     let mut node_data = node_data_lock.write().unwrap();
@@ -276,7 +269,6 @@ fn process_rehash_msg(
         // TODO ANTES de mandar un node msg, tengo que declarar en el header el puerto src (la ip si o si la conozco)
         node_data.add_cepoch();
         send_first_gossip(src_addr, node_data)?;
-        println!("Sali, cerre write del rehash");
         return Ok(());
     }
     println!(

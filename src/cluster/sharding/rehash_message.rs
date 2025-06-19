@@ -18,7 +18,7 @@ impl RehashMessage {
 
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut result = Vec::new();
-        
+
         let id_bytes = self.node_id.as_bytes();
         let id_len = id_bytes.len() as u16;
         result.extend_from_slice(&id_len.to_be_bytes());

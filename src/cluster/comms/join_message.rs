@@ -79,7 +79,6 @@ pub fn handle_join_message(
     join_msg: JoinMessage,
     output_sender: &Sender<(NodeId, SocketAddr)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-    node_id: &NodeId,
     node_data: &Arc<RwLock<NodeData>>,
 ) {
     let mut nodes = known_nodes.write().unwrap();
@@ -90,11 +89,10 @@ pub fn handle_join_message(
     }
 
     // Insertar nuevo nodo
-    let new_node = KnownNode::new(join_msg.node_id.clone(), join_msg.ip.clone(), join_msg.port);
     let mut new_node = KnownNode::new(join_msg.get_id(), join_msg.get_ip(), join_msg.get_port());
     let masters: Vec<_> = nodes
         .values()
-        .filter(|n| n.flags().is_set(MASTER))
+        .filter(|n| n.get_flags().is_set(MASTER))
         .cloned()
         .collect();
     println!(
@@ -108,7 +106,7 @@ pub fn handle_join_message(
     if nodes.len() < 3 {
         // Si hay menos de 3 nodos en total, lo asignamos como master
         println!("[CLUSTER] Nodo {} asignado como MASTER", new_id);
-        new_node.flags_mut().set(MASTER);
+        new_node.get_flags_mut().set(MASTER);
 
         // Redistribuir slots entre los masters
         rehash(&mut *nodes, &node_data, join_msg.clone());
@@ -258,7 +256,7 @@ fn join_slave(
         new_id, master_id
     );
 
-    new_node.flags_mut().set(SLAVE);
+    new_node.get_flags_mut().set(SLAVE);
     new_node.set_master(Some(master_id.clone()));
 
     if let Some(master_node) = nodes.get_mut(&master_id) {

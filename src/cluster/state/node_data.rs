@@ -5,61 +5,46 @@
 //! * Cambia dinámicamente;
 //! * No posee información sobre las configuraciones locales.
 
+use crate::cluster::comms::gossip_message::GossipEntry;
 use crate::cluster::state::flags::*;
+use crate::cluster::types::Epoch;
 use crate::cluster::types::NodeId;
 use crate::cluster::types::SlotRange;
-use crate::cluster::types::TimeStamp;
-use crate::cluster::types::{Epoch};
-use crate::cluster::comms::gossip_message::GossipEntry;
+use crate::cluster::utils::system_time_to_i64;
 use crate::config::node_configs::NodeConfigs;
 use std::net::SocketAddr;
+use std::time::SystemTime;
 
 #[derive(Debug, Clone)]
 pub struct NodeData {
     node_id: NodeId, // Id del nodo
     port: u16,
     addr: SocketAddr,
-
-    // TODO: Revisar si los definimos antes, o si van a cambiar en ejecucion
     slot_range: SlotRange, // Rango de slots asignados al nodo (ej: 0-16383)
-
     current_epoch: Epoch,  // Epoch global del cluster [CAMBIA]
     config_epoch: Epoch,   // Epoch de la configuración del nodo [CAMBIA]
-    node_flags: NodeFlags, // Bitmap de flags del nodo (ej: replica, master, etc) [CAMBIA]
-    //Sender Tcp(Puerto para recibir info del cluster)
-    state: u8,                 // Estado del nodo en el cluster (activo/inactivo) [CAMBIA]
+    node_flags: NodeFlags, // Bitmap de get_flags del nodo (ej: replica, master, etc) [CAMBIA]
     master_id: Option<NodeId>, // Id del nodo master, si es que existe [CAMBIA]
-
-    //Aca los campos relacionados al ping pong
-    ping_send: Option<TimeStamp>,     // [CAMBIA]
-    pong_received: Option<TimeStamp>, // [CAMBIA]
-    fail_time: Option<TimeStamp>,     // [CAMBIA]
-    role: u8,                         // [CAMBIA]
+                           //Aca los campos relacionados al ping pong
+                           //ping_send: Option<TimeStamp>,     // [CAMBIA]
+                           //pong_received: Option<TimeStamp>, // [CAMBIA]
+                           //fail_time: Option<TimeStamp>,     // [CAMBIA]
 }
 
 impl NodeData {
     pub fn new(configs: NodeConfigs, node_id: NodeId) -> Self {
         let addr = configs.get_addr();
         let port = configs.get_node_port();
-        let mut data = NodeData {
+        NodeData {
             node_id,
             current_epoch: 0,
             config_epoch: 0,
             node_flags: NodeFlags::new(),
             slot_range: configs.get_hash_slots(), // Rango vacio
-            state: 0,
             master_id: None,
-            ping_send: None,
-            pong_received: None,
-            fail_time: None,
             addr,
-            role: 0,
             port,
-        };
-
-        data.node_flags.set(ME); // Marca este nodo como "ME"
-
-        data
+        }
     }
 
     /// Define el nodo como replica, y asigna a su master.
@@ -84,7 +69,7 @@ impl NodeData {
     }
 
     pub fn get_state(&self) -> u8 {
-        self.state
+        self.node_flags.get_state()
     }
     pub fn get_id(&self) -> NodeId {
         self.node_id.to_string()
@@ -123,6 +108,10 @@ impl NodeData {
         self.port.to_string()
     }
 
+    pub fn get_flags(&self) -> NodeFlags {
+        self.node_flags.clone()
+    }
+
     pub fn get_own_gossip_entry(&self) -> GossipEntry {
         GossipEntry::new(
             self.node_id.clone(),
@@ -130,9 +119,8 @@ impl NodeData {
             self.port,
             self.slot_range,
             self.config_epoch,
-            self.state,
-            self.role,
             self.node_flags.clone(),
+            system_time_to_i64(SystemTime::now()), // Como lo voy a usar en el gossip, la información de mi mismo está actulizada.
         )
     }
 

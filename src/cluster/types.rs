@@ -1,12 +1,10 @@
-use crate::cluster::{
-    comms::gossip_message::{GossipEntry},
-    state::flags::NodeFlags,
-};
+use crate::cluster::state::flags::PFAIL;
+use crate::cluster::utils::system_time_to_i64;
+use crate::cluster::{comms::gossip_message::GossipEntry, state::flags::NodeFlags};
 use std::collections::HashMap;
-use std::io::Read;
 use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
-use crate::cluster::state::flags::PFAIL;
+use std::time::{SystemTime};
 
 pub type NodeId = String;
 pub type SlotRange = (u16, u16);
@@ -16,19 +14,16 @@ pub const GOSSIP_TYPE: u8 = 0; // Tipo de mensaje para gossip
 pub const JOIN_TYPE: u8 = 1;
 pub const REHASH_TYPE: u8 = 2;
 
-// PARA ESTOS DOS STRUCTS HAY QUE IMPLEMENTAR UN PARSEO A BINARIO
-// QUE ES EL PROTOCOLO DE ENVIO DE INFORMACION INTER NODAL
-// NO SE USA EL PROTOCOLO RESP, SE USA PROTOCOLO BINARIO PROPIO
+
 pub struct NodeMessage {
-    // Aca irian los atributos del gossip message
-    pub src_port: u16,
-    pub request_type: u8, // 0 = ping, 1 = pong, 2 = gossip
+    src_port: u16,
+    request_type: u8, // 0 = ping, 1 = pong, 2 = gossip
     //pub sender_id: NodeId,
     //pub entries: Vec<GossipEntry>,
     //pub timestamp: TimeStamp,
     //pub epoch: Epoch,
-    pub long_data: u16, // Opcional, para enviar datos adicionales, son bits
-    pub data: Vec<u8>,  // Opcional, para enviar datos adicionales, son bits
+    long_data: u16, // Opcional, para enviar datos adicionales, son bits
+    data: Vec<u8>,  // Opcional, para enviar datos adicionales, son bits
 }
 
 impl NodeMessage {
@@ -53,20 +48,17 @@ impl NodeMessage {
 
 #[derive(Clone, Debug)]
 pub struct KnownNode {
-    pub node_id: NodeId,
-    pub node_ip: String,
-    pub node_port: u16,
-    pub slots: SlotRange,
-    pub role: u8,
-    pub state: u8,
-    pub config_epoch: u64,
-    // Otros campos como
-    // slots
-    // role
-    // epoch
-    pub flags: NodeFlags,
-    pub master_id: Option<NodeId>,
-    pub replicas_ids: Vec<NodeId>,
+    node_id: NodeId,
+    node_ip: String,
+    node_port: u16,
+    slots: SlotRange,
+    config_epoch: u64,
+    // TODO: epoch normal
+    flags: NodeFlags,
+    last_ping_sent: TimeStamp,
+    last_pong_received: TimeStamp,
+    master_id: Option<NodeId>,
+    replicas_ids: Vec<NodeId>,
 }
 
 impl KnownNode {
@@ -77,10 +69,10 @@ impl KnownNode {
             node_ip,
             node_port,
             slots: (0 as u16, 0 as u16),
-            role: 0,
-            state: 0,
             config_epoch: 0,
             flags: NodeFlags::new(),
+            last_ping_sent: -1,
+            last_pong_received: -1,
             master_id: None,
             replicas_ids: vec![],
         }
@@ -94,13 +86,17 @@ impl KnownNode {
     }
 
     pub fn update(&mut self, latest: GossipEntry) {
-        if self.config_epoch > latest.get_cepoch() {
+        if self.config_epoch > latest.get_config_epoch()
+            || self.last_pong_received > latest.get_last_pong_time()
+        {
             return;
         }
         self.slots = latest.get_slots();
-        self.role = latest.get_role();
-        self.state = latest.get_state();
-        self.config_epoch = latest.get_cepoch();
+        self.flags.clear();
+        self.flags.set(latest.get_role());
+        self.flags.set(latest.get_state());
+        self.config_epoch = latest.get_config_epoch();
+        self.last_pong_received = latest.get_last_pong_time();
     }
 
     pub fn get_gossip_entry(&self) -> GossipEntry {
@@ -110,9 +106,8 @@ impl KnownNode {
             self.node_port,
             self.slots.clone(),
             self.config_epoch,
-            self.state,
-            self.role,
             self.flags.clone(),
+            self.last_pong_received,
         );
         res
     }
@@ -145,14 +140,14 @@ impl KnownNode {
         self.slots = slots;
     }
 
-    pub fn flags(&self) -> &NodeFlags {
+    pub fn get_flags(&self) -> &NodeFlags {
         &self.flags
     }
 
-    pub fn flags_mut(&mut self) -> &mut NodeFlags {
+    pub fn get_flags_mut(&mut self) -> &mut NodeFlags {
         &mut self.flags
     }
-    
+
     pub fn set_fail(&mut self) {
         self.flags.set(PFAIL);
     }
@@ -175,6 +170,19 @@ impl KnownNode {
 
     pub fn replica_count(&self) -> usize {
         self.replicas_ids.len()
+    }
+
+    pub fn set_last_ping_time(&mut self) {
+        self.last_ping_sent = system_time_to_i64(SystemTime::now());
+    }
+
+    pub fn set_last_pong_time(&mut self, time: Option<TimeStamp>) {
+        if let Some(last_ping_time) = time {
+            self.last_pong_received = last_ping_time;
+        } else {
+            self.last_pong_received = system_time_to_i64(SystemTime::now());
+        }
+        
     }
 }
 

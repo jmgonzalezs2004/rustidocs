@@ -1,7 +1,6 @@
 use rustidocs::cluster::cluster_node::ClusterNode;
 use rustidocs::config::node_configs::NodeConfigs;
 use std::io::Error;
-use std::sync::Arc;
 use std::{env, io};
 
 fn main() -> Result<(), Error> {

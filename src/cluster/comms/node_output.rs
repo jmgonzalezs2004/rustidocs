@@ -1,13 +1,13 @@
-use crate::cluster::types::{NodeId, GOSSIP_TYPE};
+use crate::cluster::time_tracker::TimeTracker;
+use crate::cluster::types::NodeId;
 use crate::cluster::types::NodeMessage;
 use std::collections::HashMap;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
-use crate::cluster::time_tracker::TimeTracker;
 
 /// Recibe un paquete de datos y a que nodo enviarselo
 /// a diferencia de ClientOutput que cada instancia contenia la salida de un solo cliente.
@@ -18,7 +18,11 @@ pub struct NodeOutput {
 }
 
 impl NodeOutput {
-    pub fn new(node_receiver: Receiver<(NodeId, SocketAddr)>, data_receiver: Receiver<(NodeId, Vec<u8>)>, tracker: Arc<RwLock<TimeTracker>>) -> Self {
+    pub fn new(
+        node_receiver: Receiver<(NodeId, SocketAddr)>,
+        data_receiver: Receiver<(NodeId, Vec<u8>)>,
+        tracker: Arc<RwLock<TimeTracker>>,
+    ) -> Self {
         let mut res = NodeOutput {
             node_sockets: Arc::new(RwLock::new(HashMap::new())),
             tracker,
@@ -44,7 +48,7 @@ impl NodeOutput {
             }
         });
     }
-    
+
     pub fn departure_handler(&mut self, data_receiver: Receiver<(NodeId, Vec<u8>)>) {
         let aux = self.node_sockets.clone();
         thread::spawn(move || {
@@ -55,7 +59,7 @@ impl NodeOutput {
                         let mut connected_nodes = aux.write().unwrap();
                         if let Some(stream) = connected_nodes.get_mut(&data.0) {
                             match stream.write_all(&data.1) {
-                                Ok(_) => {},
+                                Ok(_) => {}
                                 Err(_) => {
                                     println!("ERROR AL MANDAR DATOS DESDE SENDER!!!");
                                 }
@@ -117,7 +121,6 @@ impl NodeOutput {
                         let mut tracker = self.tracker.write().unwrap();
                         tracker.add_entry(node_id, id);
                     }
-                    
                 }
                 Err(e) => {
                     println!("Error al enviar stream desde output: {}", e);

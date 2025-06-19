@@ -11,8 +11,6 @@ use crate::network::RespMessage;
 use crate::storage::DataStore;
 use crate::storage::snapshot_manager::create_dump;
 use std::collections::HashSet;
-use std::io::Write;
-use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::sync::mpsc::Sender;
