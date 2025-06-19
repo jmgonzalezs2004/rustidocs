@@ -51,15 +51,19 @@ where
             return Err(ControlServiceError::VersionHigherThanCurrent);
         }
 
-        // Aplico cada operacion faltante desde la version base hasta la version actual.
-        for operation_history in self
-            .operations_log
-            .iter()
-            .skip(instruction.base_version as usize)
-        {
-            instruction.operation = instruction
-                .operation
-                .transform(&operation_history.operation);
+        // Si la version base es menor a la version actual, se transforma la operacion
+        // teniendo en cuenta las operaciones que ya se aplicaron.
+        if instruction.base_version != self.version {
+            // Aplico cada operacion faltante desde la version base hasta la version actual.
+            for operation_history in self
+                .operations_log
+                .iter()
+                .skip(instruction.base_version as usize)
+            {
+                instruction.operation = instruction
+                    .operation
+                    .transform(&operation_history.operation);
+            }
         }
 
         // Aplico la operacion transformada a los datos.
