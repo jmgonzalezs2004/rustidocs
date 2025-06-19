@@ -13,8 +13,8 @@ pub struct Instruction<T> {
 /// y el id local de la operacion dentro del cliente.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstructionId {
-    client_id: u64,
-    local_seq: u64,
+    pub client_id: u64,
+    pub local_seq: u64,
 }
 
 /// Trait que transforma una operacion teniendo en cuenta otra operacion
