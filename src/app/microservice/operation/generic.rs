@@ -26,5 +26,5 @@ pub trait Transformable {
 /// Por ejemplo, una operacion que inserte texto en un documento de texto
 /// o modifique una cuadricula en una planilla de calculo.
 pub trait Applicable<D> {
-    fn apply(&self, data: &D);
+    fn apply(&self, data: &mut D);
 }
