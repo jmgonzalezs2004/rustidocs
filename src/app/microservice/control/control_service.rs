@@ -1,6 +1,6 @@
-use crate::app::microservice::operation::generic::Applicable;
-use crate::app::microservice::operation::generic::Instruction;
-use crate::app::microservice::operation::generic::Transformable;
+use crate::app::operation::generic::Applicable;
+use crate::app::operation::generic::Instruction;
+use crate::app::operation::generic::Transformable;
 
 /// Modulo de control generico, recibe la estructura de datos
 /// y las operaciones que se van a aplicar sobre ella.

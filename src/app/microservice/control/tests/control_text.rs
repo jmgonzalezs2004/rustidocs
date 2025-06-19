@@ -2,9 +2,9 @@
 mod tests {
 
     use crate::app::microservice::control::control_service::ControlService;
-    use crate::app::microservice::operation::generic::Instruction;
-    use crate::app::microservice::operation::generic::InstructionId;
-    use crate::app::microservice::operation::text::TextOperation;
+    use crate::app::operation::generic::Instruction;
+    use crate::app::operation::generic::InstructionId;
+    use crate::app::operation::text::TextOperation;
 
     fn new_instruction<O>(
         client_id: u64,

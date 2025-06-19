@@ -1,4 +1,4 @@
-use crate::app::microservice::operation::generic::{Applicable, Transformable};
+use crate::app::operation::generic::{Applicable, Transformable};
 
 /// Operaciones de texto que pueden ser aplicadas a un documento de texto.
 /// Estas operaciones incluyen insertar un caracter en una posicion especifica
