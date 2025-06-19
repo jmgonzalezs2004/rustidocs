@@ -51,16 +51,16 @@ impl TextOperation {
 impl Transformable for TextOperation {
     fn transform(&self, other: &Self) -> Self {
         match (self, other) {
-            (TextOperation::InsertText { .. }, TextOperation::InsertText { .. }) => {
+            (TextOperation::Insert { .. }, TextOperation::Insert { .. }) => {
                 self.transform_insert_insert(other)
             }
-            (TextOperation::InsertText { .. }, TextOperation::DeleteText { .. }) => {
+            (TextOperation::Insert { .. }, TextOperation::Delete { .. }) => {
                 self.transform_insert_delete(other)
             }
-            (TextOperation::DeleteText { .. }, TextOperation::InsertText { .. }) => {
+            (TextOperation::Delete { .. }, TextOperation::Insert { .. }) => {
                 self.transform_delete_insert(other)
             }
-            (TextOperation::DeleteText { .. }, TextOperation::DeleteText { .. }) => {
+            (TextOperation::Delete { .. }, TextOperation::Delete { .. }) => {
                 self.transform_delete_delete(other)
             }
         }
