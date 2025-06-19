@@ -8,14 +8,19 @@ where
 {
     pub socket: TcpStream,
     pub receiver: Receiver<Instruction<O>>,
+    pub PLACEHOLDER: D,
 }
 
 impl<D, O> ClientOutput<D, O>
 where
     O: Applicable<D> + Transformable + Clone,
 {
-    pub fn new(socket: TcpStream, receiver: Receiver<Instruction<O>>) -> Self {
-        ClientOutput { socket, receiver }
+    pub fn new(socket: TcpStream, receiver: Receiver<Instruction<O>>, PLACEHOLDER: D) -> Self {
+        ClientOutput {
+            socket,
+            receiver,
+            PLACEHOLDER,
+        }
     }
 
     pub fn run(&mut self) {
