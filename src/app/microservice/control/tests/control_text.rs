@@ -1,12 +1,10 @@
-use crate::app::microservice::control::control_service::ControlService;
-use crate::app::microservice::control::control_service::ControlServiceError;
-use crate::app::microservice::operation::generic::InstructionId;
-use crate::app::microservice::operation::generic::{Applicable, Instruction, Transformable};
-use crate::app::microservice::operation::text::TextOperation;
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+
+    use crate::app::microservice::control::control_service::ControlService;
+    use crate::app::microservice::operation::generic::Instruction;
+    use crate::app::microservice::operation::generic::InstructionId;
+    use crate::app::microservice::operation::text::TextOperation;
 
     fn new_instruction<O>(
         client_id: u64,

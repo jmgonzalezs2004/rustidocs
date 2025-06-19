@@ -1,5 +1,3 @@
-use crate::app::microservice::operation;
-
 use crate::app::microservice::operation::generic::Applicable;
 use crate::app::microservice::operation::generic::Instruction;
 use crate::app::microservice::operation::generic::Transformable;
