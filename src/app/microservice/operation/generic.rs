@@ -1,16 +1,16 @@
 /// Instruccion generica que guarda metadatos, siendo el id de la operacion,
 /// la version base y una operacion generica que idealmente deberia implementar los traits
 /// de Transformable y Applicable.
-pub struct Operation<T> {
-    pub operation_id: OperationId,
+pub struct Intruction<T> {
+    pub operation_id: IntructionId,
     pub base_version: u64,
     pub operation: T,
 }
 
-/// Identificador de una operacion.
+/// Identificador de una instruction.
 /// El identificador unico se corresponde al id del cliente emisor
 /// y el id local de la operacion dentro del cliente.
-pub struct OperationId {
+pub struct IntructionId {
     client_id: u64,
     local_seq: u64,
 }
