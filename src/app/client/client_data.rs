@@ -1,11 +1,12 @@
 use crate::app::operation::generic::Applicable;
 use crate::app::operation::generic::Instruction;
 use crate::app::operation::generic::InstructionId;
+use crate::app::operation::generic::ParsableBytes;
 use crate::app::operation::generic::Transformable;
 
 pub struct Client<D, O>
 where
-    O: Applicable<D> + Transformable + Clone,
+    O: Applicable<D> + Transformable + Clone + ParsableBytes,
 {
     pub local_id: u64,
     pub local_operation_id: u64, // Contador de operaciones locales
@@ -16,7 +17,7 @@ where
 
 impl<D, O> Client<D, O>
 where
-    O: Applicable<D> + Transformable + Clone,
+    O: Applicable<D> + Transformable + Clone + ParsableBytes,
 {
     pub fn new(data: D, local_id: u64) -> Self {
         Client {

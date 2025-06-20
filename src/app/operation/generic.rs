@@ -1,8 +1,13 @@
+use std::clone;
+
 /// Instruccion generica que guarda metadatos, siendo el id de la operacion,
 /// la version base y una operacion generica que idealmente deberia implementar los traits
 /// de Transformable y Applicable.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Instruction<T> {
+pub struct Instruction<T>
+where
+    T: ParsableBytes,
+{
     pub operation_id: InstructionId,
     pub base_version: u64,
     pub operation: T,
@@ -29,4 +34,9 @@ pub trait Transformable {
 /// o modifique una cuadricula en una planilla de calculo.
 pub trait Applicable<D> {
     fn apply(&self, data: &mut D);
+}
+
+pub trait ParsableBytes: Sized {
+    fn to_bytes(&self) -> Vec<u8>;
+    fn from_bytes(bytes: &[u8]) -> Option<(Self, usize)>;
 }

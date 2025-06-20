@@ -1,10 +1,10 @@
-use crate::app::operation::generic::{Applicable, Instruction, Transformable};
+use crate::app::operation::generic::{Applicable, Instruction, ParsableBytes, Transformable};
 use std::net::TcpStream;
 use std::sync::mpsc::Receiver;
 
 pub struct ClientOutput<D, O>
 where
-    O: Applicable<D> + Transformable + Clone,
+    O: Applicable<D> + Transformable + Clone + ParsableBytes,
 {
     pub socket: TcpStream,
     pub receiver: Receiver<Instruction<O>>,
@@ -13,7 +13,7 @@ where
 
 impl<D, O> ClientOutput<D, O>
 where
-    O: Applicable<D> + Transformable + Clone,
+    O: Applicable<D> + Transformable + Clone + ParsableBytes,
 {
     pub fn new(socket: TcpStream, receiver: Receiver<Instruction<O>>, PLACEHOLDER: D) -> Self {
         ClientOutput {

@@ -1,5 +1,6 @@
 use crate::app::operation::generic::Applicable;
 use crate::app::operation::generic::Instruction;
+use crate::app::operation::generic::ParsableBytes;
 use crate::app::operation::generic::Transformable;
 
 /// Modulo de control generico, recibe la estructura de datos
@@ -17,7 +18,7 @@ use crate::app::operation::generic::Transformable;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ControlService<D, O>
 where
-    O: Applicable<D> + Transformable + Clone,
+    O: Applicable<D> + Transformable + Clone + ParsableBytes,
 {
     pub data: D,
     pub operations_log: Vec<Instruction<O>>,
@@ -26,7 +27,7 @@ where
 
 impl<D, O> ControlService<D, O>
 where
-    O: Applicable<D> + Transformable + Clone,
+    O: Applicable<D> + Transformable + Clone + ParsableBytes,
 {
     pub fn new(data: D) -> Self {
         ControlService {

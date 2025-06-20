@@ -6,7 +6,7 @@ mod tests {
     use crate::app::operation::generic::InstructionId;
     use crate::app::operation::text::TextOperation;
 
-    fn new_instruction<O>(
+    fn new_instruction<O: crate::app::operation::generic::ParsableBytes>(
         client_id: u64,
         local_seq: u64,
         base_version: u64,

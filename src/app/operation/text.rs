@@ -1,4 +1,8 @@
-use crate::app::operation::generic::{Applicable, Transformable};
+use crate::app::operation::generic::{Applicable, ParsableBytes, Transformable};
+
+const INSERT: u8 = 0;
+const DELETE: u8 = 1;
+const NO_OPERATION: u8 = 2;
 
 /// Operaciones de texto que pueden ser aplicadas a un documento de texto.
 /// Estas operaciones incluyen insertar un caracter en una posicion especifica
@@ -33,6 +37,68 @@ impl Applicable<String> for TextOperation {
             TextOperation::NoOperation => {
                 // No hacemos nada, la operación no tiene efecto.
             }
+        }
+    }
+}
+
+impl ParsableBytes for TextOperation {
+    fn to_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        match self {
+            TextOperation::Insert {
+                position,
+                character,
+            } => {
+                bytes.push(INSERT); // discriminante para Insert
+                bytes.extend(&position.to_be_bytes());
+                let c = *character as u32;
+                bytes.extend(&c.to_be_bytes());
+            }
+            TextOperation::Delete { position } => {
+                bytes.push(DELETE); // discriminante para Delete
+                bytes.extend(&position.to_be_bytes());
+            }
+            TextOperation::NoOperation => {
+                bytes.push(NO_OPERATION); // discriminante para NoOperation
+            }
+        }
+        bytes
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Option<(Self, usize)> {
+        if bytes.is_empty() {
+            return None;
+        }
+        match bytes[0] {
+            INSERT => {
+                // Insert
+                if bytes.len() < 1 + 8 + 4 {
+                    return None;
+                }
+                let position = usize::from_be_bytes(bytes[1..9].try_into().ok()?);
+                let c = u32::from_be_bytes(bytes[9..13].try_into().ok()?);
+                let character = std::char::from_u32(c)?;
+                Some((
+                    TextOperation::Insert {
+                        position,
+                        character,
+                    },
+                    13,
+                ))
+            }
+            DELETE => {
+                // Delete
+                if bytes.len() < 1 + 8 {
+                    return None;
+                }
+                let position = usize::from_be_bytes(bytes[1..9].try_into().ok()?);
+                Some((TextOperation::Delete { position }, 9))
+            }
+            NO_OPERATION => {
+                // NoOperation
+                Some((TextOperation::NoOperation, 1))
+            }
+            _ => None,
         }
     }
 }
@@ -265,5 +331,46 @@ mod tests {
         let op = TextOperation::NoOperation;
         op.apply(&mut doc);
         assert_eq!(doc, "hello"); // no cambia nada
+    }
+
+    // Teste de serializacion
+    #[test]
+    fn test_insert_serialization() {
+        let op = TextOperation::Insert {
+            position: 42,
+            character: 'ñ',
+        };
+        let bytes = op.to_bytes();
+        let (parsed, used) = TextOperation::from_bytes(&bytes).unwrap();
+        assert_eq!(op, parsed);
+        assert_eq!(used, bytes.len());
+    }
+
+    #[test]
+    fn test_delete_serialization() {
+        let op = TextOperation::Delete { position: 123456 };
+        let bytes = op.to_bytes();
+        let (parsed, used) = TextOperation::from_bytes(&bytes).unwrap();
+        assert_eq!(op, parsed);
+        assert_eq!(used, bytes.len());
+    }
+
+    #[test]
+    fn test_noop_serialization() {
+        let op = TextOperation::NoOperation;
+        let bytes = op.to_bytes();
+        let (parsed, used) = TextOperation::from_bytes(&bytes).unwrap();
+        assert_eq!(op, parsed);
+        assert_eq!(used, bytes.len());
+    }
+
+    #[test]
+    fn test_invalid_bytes() {
+        // Discriminante inválido
+        let bytes = vec![99];
+        assert!(TextOperation::from_bytes(&bytes).is_none());
+        // Bytes insuficientes para Insert
+        let bytes = vec![0, 0, 0];
+        assert!(TextOperation::from_bytes(&bytes).is_none());
     }
 }
