@@ -15,7 +15,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         None
     };
 
-    let mut cluster_node = ClusterNode::new(settings);
+    let mut cluster_node = ClusterNode::new(settings)?;
     cluster_node.start(known_node)?;
 
     Ok(())

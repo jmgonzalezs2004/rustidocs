@@ -1,8 +1,7 @@
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::app::client::client_data::Client;
-    use crate::app::operation::generic::{Applicable, Instruction, InstructionId, Transformable};
+    use crate::app::operation::generic::{Instruction, InstructionId};
     use crate::app::operation::text::TextOperation;
 
     fn make_op_id(client_id: u64, seq: u64) -> InstructionId {

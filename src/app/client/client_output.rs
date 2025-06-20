@@ -1,6 +1,5 @@
 use crate::app::network::header::Message;
-use crate::app::operation::generic::{Applicable, Instruction, ParsableBytes, Transformable};
-use crate::command::instruction;
+use crate::app::operation::generic::{Instruction, ParsableBytes};
 use std::io::Write;
 use std::net::TcpStream;
 use std::sync::mpsc::Receiver;

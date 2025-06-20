@@ -1,6 +1,4 @@
-use crate::app::operation::generic::Instruction;
-use crate::app::operation::generic::{Applicable, ParsableBytes, Transformable};
-use std::io::{BufRead, BufReader};
+use crate::app::operation::generic::{Instruction, ParsableBytes};
 use std::net::TcpStream;
 use std::sync::mpsc::Sender;
 

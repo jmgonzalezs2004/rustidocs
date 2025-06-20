@@ -1,6 +1,5 @@
 use rustidocs::app::client::client_data::Client;
 use rustidocs::app::microservice::control::control_service::ControlService;
-use rustidocs::app::operation::generic::{Applicable, Instruction, InstructionId, Transformable};
 use rustidocs::app::operation::text::TextOperation;
 
 #[test]
