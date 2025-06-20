@@ -21,34 +21,7 @@ where
     }
 
     pub fn run(&mut self) {
-        let reader = BufReader::new(&self.socket);
-        for line in reader.lines() {
-            match line {
-                Ok(message) => {
-                    let resp_string = extract_resp_string(&message);
-                    if let Some(resp) = resp_string {
-                        // Parse the RESP message into an Instruction
-                        if let Some((instruction, _)) = Instruction::from_bytes(resp.as_bytes()) {
-                            // Send the instruction to the sender channel
-                            if self.sender.send(instruction).is_err() {
-                                // Handle the error, e.g., log or break
-                                break;
-                            }
-                        } else {
-                            // Handle parsing error, e.g., log or break
-                            break;
-                        }
-                    } else {
-                        // Handle case where resp_string is None, e.g., log or break
-                        break;
-                    }
-                }
-                Err(e) => {
-                    // Handle the error, e.g., log or break
-                    break;
-                }
-            }
-        }
+        // A implementar
     }
 }
 
