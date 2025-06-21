@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::app::{
-    microservice::control::control_service::{self, ControlService},
+    microservice::control::control_service::ControlService,
     network::{
         header::{InstructionType, Message},
         redis_parser::read_resp_bulk_string,

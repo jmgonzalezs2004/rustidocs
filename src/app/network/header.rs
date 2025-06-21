@@ -77,27 +77,6 @@ fn create_pub(channel_name: String, argument_bytes: &[u8]) -> Vec<u8> {
     resp
 }
 
-fn validate_resp(resp: &[u8]) -> Option<&[u8]> {
-    // Verifica que empiece con '$'
-    if resp.first() != Some(&b'$') {
-        return None;
-    }
-    // Busca el primer "\r\n" para separar el header
-    let header_end = resp.windows(2).position(|w| w == b"\r\n")?;
-    let content_start = header_end + 2;
-    // Busca el siguiente "\r\n" para el final del contenido
-    let content_end = resp[content_start..]
-        .windows(2)
-        .position(|w| w == b"\r\n")?
-        + content_start;
-    let content = &resp[content_start..content_end];
-    if content.len() >= 2 {
-        Some(content)
-    } else {
-        None
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,15 +94,6 @@ mod tests {
             String::from_utf8_lossy(&argument)
         );
         assert_eq!(String::from_utf8_lossy(&pub_message), expected);
-    }
-
-    #[test]
-    fn test_validate_resp() {
-        let resp = b"$5\r\nhello\r\n";
-        assert_eq!(validate_resp(resp), Some(&b"hello"[..]));
-
-        let invalid_resp = b"invalid";
-        assert_eq!(validate_resp(invalid_resp), None);
     }
 
     #[test]

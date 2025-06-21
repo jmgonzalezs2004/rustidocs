@@ -3,14 +3,14 @@
 #[cfg(test)]
 mod command_tests {
     // IMPORTS
+    use crate::command::commands::CommandError;
     use crate::command::types::Command;
     use crate::command::*;
     use crate::storage::DataStore;
     use std::collections::HashSet;
 
     // CONSTANTES
-    static ERR_WRONG_TYPE: &str =
-        "WRONGTYPE Operation against a key holding the wrong kind of value";
+    //static ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
     static ERR_WRONG_NUM_ARGS: &str = "ERR wrong number of arguments for '_' command";
 
     // FUNCIONES AUXILIARES
@@ -81,7 +81,7 @@ mod command_tests {
         let cmd = Command::Append("Maps".to_string(), "Redwood dam".to_string());
         let result = cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -91,7 +91,7 @@ mod command_tests {
         let cmd = Command::Append("DPS".to_string(), "McCree".to_string());
         let result = cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE)
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     /* DEL */
@@ -174,7 +174,7 @@ mod command_tests {
         let mut store = DataStore::new();
         store
             .string_db
-            .insert("Map1".to_string(), "Petra".to_string());
+            .insert("Map1".to_string(), "Busan".to_string());
         store
             .list_db
             .insert("Map2".to_string(), vec!["Busan".to_string()]);
@@ -182,8 +182,8 @@ mod command_tests {
         let del_cmd = Command::Del(vec![]);
         let result = del_cmd.execute_write(&mut store, None, None);
 
-        let exp_err = ERR_WRONG_NUM_ARGS.replace("_", "del");
-        assert_eq!(result.unwrap_err(), exp_err);
+        let _exp_err = ERR_WRONG_NUM_ARGS.replace("_", "del");
+        assert!(matches!(result.unwrap_err(), CommandError::WrongNumArgs));
         assert!(store.string_db.get("Map1").is_some());
         assert!(store.list_db.get("Map2").is_some());
     }
@@ -269,7 +269,7 @@ mod command_tests {
         let result = get_cmd.execute_read(&mut store, None, None, None);
 
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         let list = store.list_db.get("DPS").unwrap();
         assert_eq!(list.len(), 5);
         assert_eq!(list[0], "Ashe".to_string());
@@ -286,7 +286,7 @@ mod command_tests {
         let result = get_cmd.execute_read(&mut store, None, None, None);
 
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         let expected: HashSet<String> = ["El Dorado", "Petra", "Busan"]
             .iter()
             .map(|s| s.to_string())
@@ -327,7 +327,7 @@ mod command_tests {
             assert_eq!(list[0], "B.O.B".to_string());
             assert_eq!(list[1], "F.R.E.D".to_string());
         }
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -341,7 +341,7 @@ mod command_tests {
         let getdel_cmd = Command::Getdel("DPS".to_string());
         let result = getdel_cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         assert!(store.set_db.get("DPS").is_some());
     }
 
@@ -430,7 +430,7 @@ mod command_tests {
         );
         let getrange_cmd = Command::Getrange("Ashe".to_string(), 0, 2);
         let result = getrange_cmd.execute_read(&mut store, None, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -443,7 +443,7 @@ mod command_tests {
 
         let getrange_cmd = Command::Getrange("DPS".to_string(), 0, 2);
         let result = getrange_cmd.execute_read(&mut store, None, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     /* SET */
@@ -537,7 +537,7 @@ mod command_tests {
 
         let strlen_cmd = Command::Strlen("Ashe".to_string());
         let result = strlen_cmd.execute_read(&mut store, None, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -549,7 +549,7 @@ mod command_tests {
 
         let strlen_cmd = Command::Strlen("Maps".to_string());
         let result = strlen_cmd.execute_read(&mut store, None, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     /* SUBSTR */
@@ -577,7 +577,7 @@ mod command_tests {
         let substr_cmd = Command::Substr("Llave1".to_string(), 0, 4);
 
         let result = substr_cmd.execute_read(&mut store, None, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -589,7 +589,7 @@ mod command_tests {
         let substr_cmd = Command::Substr("Maps".to_string(), 0, 4);
 
         let result = substr_cmd.execute_read(&mut store, None, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     /* LIST TESTS */
@@ -653,7 +653,7 @@ mod command_tests {
 
         let llen_cmd = Command::Llen("Ashe".to_string());
         let result = llen_cmd.execute_read(&mut store, None, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -665,7 +665,7 @@ mod command_tests {
 
         let llen_cmd = Command::Llen("Maps".to_string());
         let result = llen_cmd.execute_read(&mut store, None, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     /* LPOP */
@@ -788,7 +788,7 @@ mod command_tests {
         let lpop_cmd = Command::Lpop("WrongTypeStr".to_string(), 0);
         let result = lpop_cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -801,7 +801,7 @@ mod command_tests {
         let lpop_cmd = Command::Lpop("WrongTypeStr".to_string(), 10);
         let result = lpop_cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -1102,7 +1102,7 @@ mod command_tests {
             .insert("DPS".to_string(), "Soldier:76".to_string());
         let lrange_cmd = Command::Lrange("DPS".to_string(), 0, -1);
         let result = lrange_cmd.execute_read(&mut store, None, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     /* RPOP */
@@ -1225,7 +1225,7 @@ mod command_tests {
         let rpop_cmd = Command::Rpop("WrongTypeStr".to_string(), 0);
         let result = rpop_cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -1238,7 +1238,7 @@ mod command_tests {
         let rpop_cmd = Command::Rpop("WrongTypeStr".to_string(), 10);
         let result = rpop_cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -1248,7 +1248,7 @@ mod command_tests {
         let rpop_cmd = Command::Rpop("Maps".to_string(), 0);
         let result = rpop_cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -1258,7 +1258,7 @@ mod command_tests {
         let rpop_cmd = Command::Rpop("Maps".to_string(), 10);
         let result = rpop_cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -1328,7 +1328,7 @@ mod command_tests {
             vec!["Ana".to_string(), "Moira".to_string()],
         );
         let result = rpush_cmd.execute_write(&mut store, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         assert_eq!(store.string_db.len(), 1);
         assert_eq!(store.string_db.get("SUPPORT").unwrap(), "Kiriko");
     }
@@ -1395,7 +1395,7 @@ mod command_tests {
         let sadd_cmd = Command::Sadd("Ashe".to_string(), vec!["F.R.E.D".to_string()]);
         let result_sadd = sadd_cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result_sadd.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result_sadd.unwrap_err(), CommandError::WrongType));
         // La llave "Ashe" debe seguir en string_db.
         assert_eq!(store.string_db.len(), 1);
         assert_eq!(store.string_db.get("Ashe").unwrap(), "B.O.B");
@@ -1412,7 +1412,7 @@ mod command_tests {
         let sadd_cmd = Command::Sadd("Ashe".to_string(), vec!["F.R.E.D".to_string()]);
         let result_sadd = sadd_cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result_sadd.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result_sadd.unwrap_err(), CommandError::WrongType));
         // "Ashe" debe permanecer en el contenedor de listas.
         assert_eq!(store.list_db.len(), 1);
         let list = store.list_db.get("Ashe").unwrap();
@@ -1484,7 +1484,7 @@ mod command_tests {
         let scard_cmd = Command::Scard("Hammond".to_string());
         let result = scard_cmd.execute_read(&mut store, None, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         // "Hammond" debe permanecer en string_db.
         assert_eq!(store.string_db.get("Hammond").unwrap(), "Ball");
     }
@@ -1499,7 +1499,7 @@ mod command_tests {
         let scard_cmd = Command::Scard("Hammond".to_string());
         let result = scard_cmd.execute_read(&mut store, None, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     /* SISMEMBER */
@@ -1642,7 +1642,7 @@ mod command_tests {
         let sismember_cmd = Command::Sismember("Mei".to_string(), "Iceberg".to_string());
         let result = sismember_cmd.execute_read(&mut store, None, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         // "Mei" debe permanecer en string_db.
         assert_eq!(store.string_db.get("Mei").unwrap(), "Iceberg");
     }
@@ -1665,7 +1665,7 @@ mod command_tests {
         let sismember_cmd = Command::Sismember("DPS".to_string(), "F.R.E.D".to_string());
         let result = sismember_cmd.execute_read(&mut store, None, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         // La clave "DPS" debe seguir en list_db y sin cambios.
         let list = store.list_db.get("DPS").unwrap();
         assert_eq!(list.len(), 5);
@@ -1745,7 +1745,7 @@ mod command_tests {
         let smem_cmd = Command::Smembers("Ashe".to_string());
         let result = smem_cmd.execute_read(&mut store, None, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         // "Ashe" debe seguir en el contenedor de strings.
         assert_eq!(store.string_db.len(), 1);
         assert_eq!(store.string_db.get("Ashe").unwrap(), "B.O.B");
@@ -1762,7 +1762,7 @@ mod command_tests {
         let smem_cmd = Command::Smembers("Maps".to_string());
         let result = smem_cmd.execute_read(&mut store, None, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         // La clave "Maps" debe permanecer en list_db.
         let list = store.list_db.get("Maps").unwrap();
         assert_eq!(list.len(), 1);
@@ -1850,7 +1850,7 @@ mod command_tests {
             "Ball".to_string(),
         );
         let result = smove_cmd.execute_write(&mut store, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -1870,7 +1870,7 @@ mod command_tests {
             "Hammond".to_string(),
         );
         let result = smove_cmd.execute_write(&mut store, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -1890,7 +1890,7 @@ mod command_tests {
             "Honey".to_string(),
         );
         let result = smove_cmd.execute_write(&mut store, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -1904,7 +1904,7 @@ mod command_tests {
             "Ball".to_string(),
         );
         let result = smove_cmd.execute_write(&mut store, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -1922,7 +1922,7 @@ mod command_tests {
             "Glasses".to_string(),
         );
         let result = smove_cmd.execute_write(&mut store, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -1938,7 +1938,7 @@ mod command_tests {
             "Ball".to_string(),
         );
         let result = smove_cmd.execute_write(&mut store, None, None);
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -2108,7 +2108,7 @@ mod command_tests {
         let spop_cmd = Command::Spop("Perú".to_string(), 1);
         let result = spop_cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
@@ -2121,7 +2121,7 @@ mod command_tests {
         let spop_cmd = Command::Spop("AUS".to_string(), 1);
         let result = spop_cmd.execute_write(&mut store, None, None);
 
-        assert_eq!(result.unwrap_err(), ERR_WRONG_TYPE);
+        assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
     #[test]
