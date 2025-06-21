@@ -42,10 +42,74 @@ pub fn read_timestamp_from_buffer<R: Read>(reader: &mut R) -> Result<TimeStamp, 
     Ok(i64::from_be_bytes(buf))
 }
 
-pub fn read_payload_from_buffer<R: Read>(reader: &mut R, large_data_len: usize) -> Result<Vec<u8>, String> {
+pub fn read_payload_from_buffer<R: Read>(
+    reader: &mut R,
+    large_data_len: usize,
+) -> Result<Vec<u8>, String> {
     let mut data = vec![0u8; large_data_len];
     reader
         .read_exact(&mut data)
         .map_err(|e| format!("Error while reading data itself {}", e))?;
     Ok(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn test_system_time_to_i64() {
+        let now = SystemTime::now();
+        let now_secs = now.duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        assert!((system_time_to_i64(now) - now_secs).abs() <= 1);
+
+        let before_epoch = UNIX_EPOCH - Duration::from_secs(10);
+        assert_eq!(system_time_to_i64(before_epoch), -10);
+    }
+
+    #[test]
+    fn test_read_u64_from_buffer() {
+        let data = 123456789u64.to_be_bytes();
+        let mut cursor = Cursor::new(data);
+        assert_eq!(read_u64_from_buffer(&mut cursor).unwrap(), 123456789u64);
+    }
+
+    #[test]
+    fn test_read_u16_from_buffer() {
+        let data = 54321u16.to_be_bytes();
+        let mut cursor = Cursor::new(data);
+        assert_eq!(read_u16_from_buffer(&mut cursor).unwrap(), 54321u16);
+    }
+
+    #[test]
+    fn test_read_u8_from_buffer() {
+        let data = [200u8];
+        let mut cursor = Cursor::new(data);
+        assert_eq!(read_u8_from_buffer(&mut cursor).unwrap(), 200u8);
+    }
+
+    #[test]
+    fn test_read_string_from_buffer() {
+        let s = "hello";
+        let data = s.as_bytes();
+        let mut cursor = Cursor::new(data);
+        assert_eq!(read_string_from_buffer(&mut cursor, 5).unwrap(), "hello");
+    }
+
+    #[test]
+    fn test_read_timestamp_from_buffer() {
+        let ts: i64 = 1234567890;
+        let data = ts.to_be_bytes();
+        let mut cursor = Cursor::new(data);
+        assert_eq!(read_timestamp_from_buffer(&mut cursor).unwrap(), ts);
+    }
+
+    #[test]
+    fn test_read_payload_from_buffer() {
+        let data = vec![1, 2, 3, 4, 5];
+        let mut cursor = Cursor::new(data.clone());
+        assert_eq!(read_payload_from_buffer(&mut cursor, 5).unwrap(), data);
+    }
 }

@@ -5,7 +5,6 @@ use crate::cluster::utils::{
     read_u64_from_buffer,
 };
 use std::io::{Cursor, Read};
-use std::net::SocketAddr;
 
 pub static NO_PING_ID: u64 = 0;
 pub static NO_PONG_ID: u64 = 0;
@@ -14,11 +13,6 @@ pub static NO_PONG_ID: u64 = 0;
 pub struct GossipMessage {
     ping_id: u64,
     pong_id: u64,
-    sender_id: NodeId,
-    sender_ip: String,
-    sender_port: u16,
-    sender_slots: SlotRange,
-    config_epoch: Epoch,
     flags: NodeFlags,
     gossip_entries: Vec<GossipEntry>,
 }
@@ -27,22 +21,12 @@ impl GossipMessage {
     pub fn new(
         ping_id: u64,
         pong_id: u64,
-        sender_id: NodeId,
-        sender_ip: String,
-        sender_port: u16,
-        sender_slots: SlotRange,
-        config_epoch: Epoch,
         flags: NodeFlags,
         gossip_entries: Vec<GossipEntry>,
     ) -> Self {
         GossipMessage {
             ping_id,
             pong_id,
-            sender_id,
-            sender_ip,
-            sender_port,
-            sender_slots,
-            config_epoch,
             flags,
             gossip_entries,
         }
@@ -60,52 +44,12 @@ impl GossipMessage {
         self.gossip_entries.clone()
     }
 
-    pub fn get_sender_id(&self) -> String {
-        self.sender_id.to_string()
-    }
-
-    // TODO: Eliminar si no hacen falta
-    /*pub fn get_sender_ip(&self) -> String {
-        self.sender_ip.to_string()
-    }*/
-
-    pub fn get_sender_addr(&self) -> SocketAddr {
-        format!("{}:{}", self.sender_ip, self.sender_port + 10000)
-            .parse()
-            .unwrap() // Ver de donde seteo ese sender_port
-    }
-
-    /*pub fn get_sender_slots(&self) -> SlotRange {
-        self.sender_slots
-    }
-
-    pub fn get_config_epoch(&self) -> Epoch {
-        self.config_epoch
-    }*/
-
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
 
         res.extend_from_slice(&self.ping_id.to_be_bytes());
 
         res.extend_from_slice(&self.pong_id.to_be_bytes());
-
-        let sender_id_bytes = self.sender_id.as_bytes();
-        let sender_id_len = sender_id_bytes.len() as u16;
-        res.extend_from_slice(&sender_id_len.to_be_bytes());
-        res.extend_from_slice(sender_id_bytes);
-
-        let sender_ip_bytes = self.sender_ip.as_bytes();
-        let sender_ip_len = sender_ip_bytes.len() as u16;
-        res.extend_from_slice(&sender_ip_len.to_be_bytes());
-        res.extend_from_slice(sender_ip_bytes);
-
-        res.extend_from_slice(&self.sender_port.to_be_bytes());
-
-        res.extend_from_slice(&self.sender_slots.0.to_be_bytes());
-        res.extend_from_slice(&self.sender_slots.1.to_be_bytes());
-
-        res.extend_from_slice(&self.config_epoch.to_be_bytes());
 
         res.extend_from_slice(&self.flags.to_be_bytes());
 
@@ -121,42 +65,23 @@ impl GossipMessage {
         let ping_id = read_u64_from_buffer(&mut cursor)?;
         let pong_id = read_u64_from_buffer(&mut cursor)?;
 
-        let sender_id_len = read_u16_from_buffer(&mut cursor)?;
-        let sender_id = read_string_from_buffer(&mut cursor, sender_id_len as usize)?;
-
-        let sender_ip_len = read_u16_from_buffer(&mut cursor)?;
-        let sender_ip = read_string_from_buffer(&mut cursor, sender_ip_len as usize)?;
-
-        let sender_port = read_u16_from_buffer(&mut cursor)?;
-
-        let slot_start = read_u16_from_buffer(&mut cursor)?;
-        let slot_end = read_u16_from_buffer(&mut cursor)?;
-        let sender_slots = (slot_start, slot_end);
-
-        let config_epoch = read_u64_from_buffer(&mut cursor)?;
-
         let flag = read_u8_from_buffer(&mut cursor)?;
         let mut flags = NodeFlags::new();
         flags.set(flag);
 
         let entries_len = read_u16_from_buffer(&mut cursor)?;
 
-        let mut entries = Vec::with_capacity(entries_len as usize);
+        let mut gossip_entries = Vec::with_capacity(entries_len as usize);
         for _ in 0..entries_len {
             let entry = GossipEntry::from_bytes(&mut cursor).map_err(|e| e)?;
-            entries.push(entry);
+            gossip_entries.push(entry);
         }
 
         Ok(GossipMessage {
             ping_id,
             pong_id,
-            sender_id,
-            sender_ip,
-            sender_port,
-            sender_slots,
-            config_epoch,
             flags,
-            gossip_entries: entries,
+            gossip_entries,
         })
     }
 }
@@ -314,5 +239,100 @@ impl GossipEntry {
             flags,
             last_pong_received,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cluster::state::flags::NodeFlags;
+
+    fn sample_gossip_entry() -> GossipEntry {
+        GossipEntry::new(
+            "node1".to_string(),
+            "127.0.0.1".to_string(),
+            6379,
+            (0, 100),
+            1,
+            NodeFlags::new(),
+            1234567890,
+        )
+    }
+
+    #[test]
+    fn test_serialize_and_from_bytes() {
+        let entry1 = sample_gossip_entry();
+        let entry2 = GossipEntry::new(
+            "node2".to_string(),
+            "192.168.1.1".to_string(),
+            6380,
+            (101, 200),
+            2,
+            NodeFlags::new(),
+            987654321,
+        );
+        let msg = GossipMessage::new(
+            42,
+            84,
+            NodeFlags::new(),
+            vec![entry1.clone(), entry2.clone()],
+        );
+
+        let serialized = msg.serialize();
+        let deserialized = GossipMessage::from_bytes(&serialized).expect("Deserialization failed");
+
+        assert_eq!(deserialized.get_ping_id(), 42);
+        assert_eq!(deserialized.get_pong_id(), 84);
+        assert_eq!(deserialized.get_entries().len(), 2);
+
+        let d_entries = deserialized.get_entries();
+        assert_eq!(d_entries[0].get_id(), entry1.get_id());
+        assert_eq!(d_entries[1].get_id(), entry2.get_id());
+        assert_eq!(d_entries[0].get_ip(), entry1.get_ip());
+        assert_eq!(d_entries[1].get_ip(), entry2.get_ip());
+    }
+
+    #[test]
+    fn test_serialize_gossip_entry_and_from_bytes() {
+        let entry = sample_gossip_entry();
+        let serialized = entry.serialize();
+        let mut cursor = Cursor::new(&serialized);
+        let deserialized = GossipEntry::from_bytes(&mut cursor).expect("Deserialization failed");
+        assert_eq!(deserialized.get_id(), entry.get_id());
+        assert_eq!(deserialized.get_ip(), entry.get_ip());
+        assert_eq!(deserialized.get_port(), entry.get_port());
+        assert_eq!(deserialized.get_slots(), entry.get_slots());
+        assert_eq!(deserialized.get_config_epoch(), entry.get_config_epoch());
+        assert_eq!(deserialized.get_state(), entry.get_state());
+        assert_eq!(
+            deserialized.get_last_pong_time(),
+            entry.get_last_pong_time()
+        );
+    }
+
+    #[test]
+    fn test_serialize_gossip_entry_vector_and_from_bytes() {
+        let entry1 = sample_gossip_entry();
+        let entry2 = GossipEntry::new(
+            "node2".to_string(),
+            "192.168.1.1".to_string(),
+            6380,
+            (101, 200),
+            2,
+            NodeFlags::new(),
+            987654321,
+        );
+        let entries = vec![entry1.clone(), entry2.clone()];
+        let serialized_vec = GossipEntry::serialize_vector(&entries);
+
+        let mut cursor = Cursor::new(&serialized_vec);
+        let len = crate::cluster::utils::read_u16_from_buffer(&mut cursor).unwrap();
+        assert_eq!(len, 2);
+
+        let d1 = GossipEntry::from_bytes(&mut cursor).unwrap();
+        let d2 = GossipEntry::from_bytes(&mut cursor).unwrap();
+
+        assert_eq!(d1.get_id(), entry1.get_id());
+        assert_eq!(d2.get_id(), entry2.get_id());
     }
 }

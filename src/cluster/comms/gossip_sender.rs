@@ -74,7 +74,7 @@ impl GossipSender {
 
         if let Some(gossip_data) = set_gossip_data(&node_data, &known_nodes, k) {
             self.ping_id += 1;
-            let message = create_gossip_msg(self.ping_id, 0, node_data, gossip_data.0);
+            let message = create_gossip_msg(self.ping_id, 0, &node_data, gossip_data.0);
             println!("# Gossip a {}, _{}", gossip_data.1, self.ping_id);
 
             let mut aux = known_nodes.write().unwrap();
@@ -166,24 +166,16 @@ fn select_nodes_to_gossip(
 pub fn create_gossip_msg(
     ping_id: u64,
     pong_id: u64,
-    node_data_lock: Arc<RwLock<NodeData>>,
+    node_data_lock: &Arc<RwLock<NodeData>>,
     gossip_data: Vec<GossipEntry>,
 ) -> NodeMessage {
     let node_data = node_data_lock.read().unwrap();
-    let aux = GossipMessage::new(
-        ping_id,
-        pong_id,
-        node_data.get_id(),
-        node_data.get_addr().ip().to_string(),
-        node_data.get_addr().port(),
-        node_data.get_slots(),
-        node_data.get_cepoch(),
-        node_data.get_flags(),
-        gossip_data,
-    );
+    let aux = GossipMessage::new(ping_id, pong_id, node_data.get_flags(), gossip_data);
     let payload = aux.serialize();
 
     NodeMessage::new(
+        node_data.get_id(),
+        node_data.get_ip(),
         node_data.get_port(),
         GOSSIP_TYPE,
         payload.len() as u16,

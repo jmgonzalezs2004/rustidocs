@@ -2,12 +2,14 @@
 //! y los mensajes propios de la comunicación internodal.
 
 // IMPORTS
-use crate::cluster::comms::failing_node::{process_node_fail_msg};
-use crate::cluster::comms::gossip_receiver::{process_gossip_msg};
+use crate::cluster::comms::failing_node::process_node_fail_msg;
+use crate::cluster::comms::gossip_receiver::process_gossip_msg;
+use crate::cluster::comms::join_message::process_join_msg;
+use crate::cluster::sharding::rehash_message::process_rehash_msg;
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::time_tracker::TimeTracker;
-use crate::cluster::{
-    types::{FAIL_TYPE, GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, REHASH_TYPE},
+use crate::cluster::types::{
+    FAIL_TYPE, GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, NodeMessage, REHASH_TYPE,
 };
 use std::{
     collections::HashMap,
@@ -16,9 +18,10 @@ use std::{
     sync::{Arc, RwLock, mpsc::Sender},
     thread,
 };
-use crate::cluster::comms::join_message::process_join_msg;
-use crate::cluster::sharding::rehash_message::process_rehash_msg;
-use crate::cluster::utils::{read_payload_from_buffer, read_u16_from_buffer, read_u8_from_buffer};
+
+static NODAL_COMMS_PORT: u16 = 10000;
+static PEEK_INTERVAL: u64 = 10;
+
 // TODO: estaría bueno poner la lógica de cada tipo de mensaje en una estructura
 // separada, para que node_input.rs no tenga toda la implementación de los mensajes,
 // sino que solo se encargue de recibirlos y despacharlos a la estructura correspondiente.
@@ -35,7 +38,7 @@ pub fn start_listening(
     let ip = addr.ip();
     drop(node_data);
 
-    let node_ip_str = format!("{}:{}", ip, port + 10000);
+    let node_ip_str = format!("{}:{}", ip, port + NODAL_COMMS_PORT);
     let node_addr: SocketAddr = node_ip_str.parse().unwrap();
 
     let listener = TcpListener::bind(node_addr).unwrap();
@@ -44,11 +47,13 @@ pub fn start_listening(
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
-                println!("[CLUSTER] New TcpStream with {}", stream.peer_addr().unwrap());
+                println!(
+                    "[CLUSTER] New TcpStream with {}",
+                    stream.peer_addr().unwrap()
+                );
                 let node_data_aux = node_data_lock.clone();
                 let output_sender_aux = output_sender.clone();
                 let known_nodes_aux = known_nodes.clone();
-                let addr_aux = stream.peer_addr().unwrap();
                 let tracker_lock_aux = tracker_lock.clone();
                 thread::spawn(move || {
                     handle_connection(
@@ -56,7 +61,6 @@ pub fn start_listening(
                         node_data_aux,
                         output_sender_aux,
                         known_nodes_aux,
-                        addr_aux,
                         tracker_lock_aux,
                     );
                 });
@@ -71,7 +75,6 @@ fn handle_connection(
     node_data: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-    src_addr: SocketAddr,
     tracker_lock: Arc<RwLock<TimeTracker>>,
 ) {
     //println!("Node connected from: {}", stream.peer_addr().unwrap());
@@ -82,7 +85,7 @@ fn handle_connection(
         match buffer.get_ref().peek(&mut peek_buf) {
             Ok(0) => {
                 // El cliente no ha mandado nada todavía
-                thread::sleep(std::time::Duration::from_millis(10));
+                thread::sleep(std::time::Duration::from_millis(PEEK_INTERVAL));
                 continue;
             }
             Ok(_) => {
@@ -91,7 +94,6 @@ fn handle_connection(
                     &node_data,
                     &output_sender,
                     &known_nodes,
-                    &src_addr,
                     &tracker_lock,
                 ) {
                     println!("error al leer stream: {}", e);
@@ -104,7 +106,6 @@ fn handle_connection(
             }
         }
     }
-    // TODO: Canal al output para triggerear? Hay que responder con el pong/gossip de nuevo!
     println!("Closing node connection");
 }
 
@@ -113,20 +114,17 @@ fn read_stream(
     node_data: &Arc<RwLock<NodeData>>,
     output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-    src_addr: &SocketAddr,
     tracker_lock: &Arc<RwLock<TimeTracker>>,
 ) -> Result<(), String> {
-    let src_port = read_u16_from_buffer(buffer)?;
-    let src_addr = format!("{}:{}", src_addr.ip(), src_port).parse().unwrap();
-    let request_type = read_u8_from_buffer(buffer)?;
-    let large_data_len = read_u16_from_buffer(buffer)?;
-    let data = read_payload_from_buffer(buffer, large_data_len as usize)?;
+    let message = NodeMessage::from_bytes(buffer)?;
 
-    match request_type {
-        GOSSIP_TYPE => process_gossip_msg(data, node_data.clone(), output_sender.clone(), known_nodes.clone(), tracker_lock.clone()),
-        JOIN_TYPE => process_join_msg(data, node_data.clone(), output_sender.clone(), known_nodes.clone()),
-        REHASH_TYPE => process_rehash_msg(data, node_data.clone(), src_addr),
-        FAIL_TYPE => process_node_fail_msg(data, node_data.clone(), known_nodes.clone()),
+    match message.get_request_type() {
+        GOSSIP_TYPE => {
+            process_gossip_msg(message, node_data, output_sender, known_nodes, tracker_lock)
+        }
+        JOIN_TYPE => process_join_msg(message, node_data, output_sender, known_nodes),
+        REHASH_TYPE => process_rehash_msg(message, node_data, known_nodes, output_sender),
+        FAIL_TYPE => process_node_fail_msg(message, node_data, known_nodes),
         _ => Err("Wrong message type received".to_string()),
     }
 }

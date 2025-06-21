@@ -151,9 +151,9 @@ impl ClusterNode {
     }
 
     pub fn connect_to_cluster(
-        settings: NodeConfigs,
+        configs: NodeConfigs,
         known_node: Option<String>,
-        node_data: Option<Arc<RwLock<NodeData>>>,
+        node_data_lock: Option<Arc<RwLock<NodeData>>>,
     ) {
         // Inicializar conexión con otro nodo si se pasa
         if let Some(addr) = known_node {
@@ -161,13 +161,20 @@ impl ClusterNode {
             let addr_clone = addr.clone();
             if let Ok(mut stream) = TcpStream::connect(addr) {
                 let join_msg = JoinMessage::new(
-                    settings.get_id(),
-                    settings.get_node_ip().to_string(),
-                    settings.get_node_port(),
+                    configs.get_id(),
+                    configs.get_node_ip(),
+                    configs.get_node_port(),
                 );
                 let data = join_msg.to_bytes();
                 let length = data.len() as u16;
-                let aux = NodeMessage::new(settings.get_node_port(), JOIN_TYPE, length, data);
+                let aux = NodeMessage::new(
+                    configs.get_id(),
+                    configs.get_node_ip(),
+                    configs.get_node_port(),
+                    JOIN_TYPE,
+                    length,
+                    data,
+                );
                 stream.write_all(&aux.serialize()).unwrap();
                 println!("[CLUSTER] JoinMessage sent to {}", addr_clone);
             } else {
@@ -176,7 +183,7 @@ impl ClusterNode {
         } else {
             // Por default el nodo se inicia como master con todos los slots disponibles
             println!("[CLUSTER] First node of the cluster, taking every slot");
-            if let Some(node_data) = node_data {
+            if let Some(node_data) = node_data_lock {
                 node_data.write().unwrap().set_slots(SLOTS_RANGE);
                 node_data.write().unwrap().set_as_master();
             }
@@ -203,6 +210,11 @@ impl ClusterNode {
         let node_output = NodeOutput::new(output_receiver, tracker.clone());
 
         let mut gossip_sender = GossipSender::new(node_output, tracker);
-        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), GOSSIP_SECTION_ENTRIES,  PING_INTERVAL);
+        gossip_sender.ping(
+            self.node_data.clone(),
+            self.known_nodes.clone(),
+            GOSSIP_SECTION_ENTRIES,
+            PING_INTERVAL,
+        );
     }
 }

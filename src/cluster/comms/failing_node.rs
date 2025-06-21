@@ -1,3 +1,4 @@
+use crate::cluster::cluster_node::NODE_TIMEOUT;
 use crate::cluster::comms::gossip_message::GossipEntry;
 use crate::cluster::comms::gossip_receiver::process_gossip_entries;
 use crate::cluster::comms::gossip_sender::set_gossip_data;
@@ -9,7 +10,6 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
-use crate::cluster::cluster_node::NODE_TIMEOUT;
 
 static FAIL_REPORT_VALIDITY_MULT: u64 = 2;
 
@@ -20,7 +20,9 @@ pub fn start_pfail_procedure(
     broadcast_sender: Sender<Vec<u8>>,
 ) {
     thread::spawn(move || {
-        thread::sleep(Duration::from_millis(NODE_TIMEOUT * FAIL_REPORT_VALIDITY_MULT));
+        thread::sleep(Duration::from_millis(
+            NODE_TIMEOUT * FAIL_REPORT_VALIDITY_MULT,
+        ));
         let known_nodes = known_nodes_lock.read().unwrap();
         let mut masters = 0;
         let mut recognizes_pfail = 1; // Me cuento a mi mismo
@@ -34,9 +36,14 @@ pub fn start_pfail_procedure(
             }
         }
         drop(known_nodes);
-        
+
         if recognizes_pfail > masters / 2 {
-            start_fail_procedure(pfail_id, sender_data_lock, known_nodes_lock, broadcast_sender);
+            start_fail_procedure(
+                pfail_id,
+                sender_data_lock,
+                known_nodes_lock,
+                broadcast_sender,
+            );
         }
     });
 }
@@ -56,8 +63,14 @@ fn start_fail_procedure(
     let fail_message = FailMessage::new(pfail_id, &sender_data_lock, &known_nodes_lock);
     let bytes = fail_message.serialize();
     let sender_data = sender_data_lock.read().unwrap();
-    let broadcast_message =
-        NodeMessage::new(sender_data.get_port(), FAIL_TYPE, bytes.len() as u16, bytes);
+    let broadcast_message = NodeMessage::new(
+        sender_data.get_id(),
+        sender_data.get_ip(),
+        sender_data.get_port(),
+        FAIL_TYPE,
+        bytes.len() as u16,
+        bytes,
+    );
     drop(sender_data);
 
     if let Err(_) = broadcast_sender.send(broadcast_message.serialize()) {
@@ -66,11 +79,11 @@ fn start_fail_procedure(
 }
 
 pub fn process_node_fail_msg(
-    data: Vec<u8>,
-    node_data_lock: Arc<RwLock<NodeData>>,
-    known_nodes_lock: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    message: NodeMessage,
+    node_data_lock: &Arc<RwLock<NodeData>>,
+    known_nodes_lock: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
 ) -> Result<(), String> {
-    let fail_msg = FailMessage::from_bytes(&data)?;
+    let fail_msg = FailMessage::from_bytes(&message.get_payload())?;
     let failing_id = fail_msg.get_failing_id();
 
     if failing_id == node_data_lock.read().unwrap().get_id() {

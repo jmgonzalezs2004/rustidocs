@@ -7,9 +7,9 @@
 
 use crate::cluster::comms::gossip_message::GossipEntry;
 use crate::cluster::state::flags::*;
-use crate::cluster::types::Epoch;
 use crate::cluster::types::NodeId;
 use crate::cluster::types::SlotRange;
+use crate::cluster::types::{Epoch, NodeIp};
 use crate::cluster::utils::system_time_to_i64;
 use crate::config::node_configs::NodeConfigs;
 use std::net::SocketAddr;
@@ -37,7 +37,7 @@ impl NodeData {
         let port = configs.get_node_port();
         let mut node_flags = NodeFlags::new();
         node_flags.set(ME);
-        node_flags.set(ALIVE);
+        node_flags.set(CONNECTED);
         NodeData {
             node_id,
             current_epoch: 0,
@@ -105,6 +105,10 @@ impl NodeData {
 
     pub fn get_addr(&self) -> SocketAddr {
         self.addr.clone()
+    }
+
+    pub fn get_ip(&self) -> NodeIp {
+        self.addr.ip().to_string()
     }
 
     pub fn get_port(&self) -> u16 {

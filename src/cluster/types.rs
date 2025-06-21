@@ -1,12 +1,17 @@
-use crate::cluster::state::flags::{FAIL, MASTER, NOADDR, PFAIL};
-use crate::cluster::utils::system_time_to_i64;
+use crate::cluster::state::flags::{CONNECTED, FAIL, HANDSHAKE, MASTER, NOADDR, PFAIL};
+use crate::cluster::utils::{
+    read_payload_from_buffer, read_string_from_buffer,
+    read_u8_from_buffer, read_u16_from_buffer, system_time_to_i64,
+};
 use crate::cluster::{comms::gossip_message::GossipEntry, state::flags::NodeFlags};
 use std::collections::{HashMap, HashSet};
+use std::io::Read;
 use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
 use std::time::SystemTime;
 
 pub type NodeId = String;
+pub type NodeIp = String;
 pub type SlotRange = (u16, u16);
 pub type TimeStamp = i64;
 pub type Epoch = u64;
@@ -16,29 +21,94 @@ pub const REHASH_TYPE: u8 = 2;
 pub const FAIL_TYPE: u8 = 3;
 
 pub struct NodeMessage {
+    src_id: NodeId,
+    src_ip: NodeIp,
     src_port: u16,
     request_type: u8,
-    long_data: u16, // Opcional, para enviar datos adicionales
-    data: Vec<u8>,  // Opcional, para enviar datos adicionales
+    payload_len: u16, // Opcional, para enviar datos adicionales
+    payload: Vec<u8>, // Opcional, para enviar datos adicionales
 }
 
 impl NodeMessage {
-    pub fn new(src_port: u16, request_type: u8, long_data: u16, data: Vec<u8>) -> Self {
+    pub fn new(
+        src_id: NodeId,
+        src_ip: NodeIp,
+        src_port: u16,
+        request_type: u8,
+        payload_len: u16,
+        payload: Vec<u8>,
+    ) -> Self {
         NodeMessage {
+            src_id,
+            src_ip,
             src_port,
             request_type,
-            long_data,
-            data,
+            payload_len,
+            payload,
         }
+    }
+
+    pub fn get_src_id(&self) -> NodeId {
+        self.src_id.to_string()
+    }
+
+    pub fn get_request_type(&self) -> u8 {
+        self.request_type
+    }
+
+    pub fn get_addr(&self) -> SocketAddr {
+        format!("{}:{}", self.src_ip, self.src_port)
+            .parse()
+            .unwrap()
+    }
+
+    pub fn get_payload(&self) -> Vec<u8> {
+        self.payload.clone()
     }
 
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
+
+        let id_bytes = self.src_id.as_bytes();
+        let id_bytes_len = id_bytes.len() as u16;
+        res.extend_from_slice(&id_bytes_len.to_be_bytes());
+        res.extend_from_slice(id_bytes);
+
+        let ip_bytes = self.src_ip.as_bytes();
+        let ip_bytes_len = ip_bytes.len() as u16;
+        res.extend_from_slice(&ip_bytes_len.to_be_bytes());
+        res.extend_from_slice(ip_bytes);
+
         res.extend_from_slice(&self.src_port.to_be_bytes());
         res.push(self.request_type);
-        res.extend_from_slice(&self.long_data.to_be_bytes());
-        res.extend_from_slice(&self.data);
+        res.extend_from_slice(&self.payload_len.to_be_bytes());
+        res.extend_from_slice(&self.payload);
         res
+    }
+
+    pub fn from_bytes<R: Read>(reader: &mut R) -> Result<Self, String> {
+        let node_id_len = read_u16_from_buffer(reader)?;
+        let src_id = read_string_from_buffer(reader, node_id_len as usize)?;
+
+        let node_ip_len = read_u16_from_buffer(reader)?;
+        let src_ip = read_string_from_buffer(reader, node_ip_len as usize)?;
+
+        let src_port = read_u16_from_buffer(reader)?;
+
+        let request_type = read_u8_from_buffer(reader)?;
+
+        let payload_len = read_u16_from_buffer(reader)?;
+
+        let payload = read_payload_from_buffer(reader, payload_len as usize)?;
+
+        Ok(NodeMessage {
+            src_id,
+            src_ip,
+            src_port,
+            request_type,
+            payload_len,
+            payload,
+        })
     }
 }
 
@@ -171,6 +241,10 @@ impl KnownNode {
         &self.flags
     }
 
+    pub fn get_state(&self) -> u8 {
+        self.flags.get_state()
+    }
+
     pub fn flags_detail(&self) -> String {
         self.flags.print()
     }
@@ -189,6 +263,14 @@ impl KnownNode {
 
     pub fn set_fail(&mut self) {
         self.flags.set(FAIL);
+    }
+
+    pub fn set_handshake(&mut self) {
+        self.flags.set(HANDSHAKE);
+    }
+
+    pub fn set_connected(&mut self) {
+        self.flags.set(CONNECTED);
     }
 
     pub fn set_master(&mut self, master_id: Option<NodeId>) {
