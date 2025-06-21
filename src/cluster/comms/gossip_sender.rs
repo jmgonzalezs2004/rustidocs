@@ -11,6 +11,7 @@ use crate::cluster::{
     state::node_data::NodeData,
     types::{GossipEntry, GossipMessage, KnownNode, NodeId, NodeMessage},
 };
+use crate::logs::aof_logger::AofLogger;
 use std::sync::RwLockReadGuard;
 use std::{
     collections::HashMap,
@@ -51,6 +52,8 @@ impl std::error::Error for GossipSenderError {}
 pub struct GossipSender {
     /// Canal de salida para enviar mensajes a otros nodos
     node_output: NodeOutput,
+    /// Logger para registrar eventos de gossip
+    logger: Arc<AofLogger>,
 }
 
 impl GossipSender {
@@ -59,13 +62,17 @@ impl GossipSender {
     /// # Argumentos
     ///
     /// * `node_output` - Canal de salida para enviar mensajes a otros nodos
+    /// * `logger` - Logger para registrar eventos de gossip
     ///
     /// # Retorna
     ///
     /// Una nueva instancia de `GossipSender` lista para usar.
-    pub fn new(node_output: NodeOutput) -> Self {
-        println!("Gossip sender");
-        GossipSender { node_output }
+    pub fn new(node_output: NodeOutput, logger: Arc<AofLogger>) -> Self {
+        logger.log_notice("Gossip sender iniciado".to_string());
+        GossipSender {
+            node_output,
+            logger,
+        }
     }
 
     /// Inicia el bucle de envío periódico de mensajes gossip.
@@ -92,13 +99,38 @@ impl GossipSender {
         k: u64,
         t: u64,
     ) {
+        let mut consecutive_errors = 0;
+        const MAX_CONSECUTIVE_ERRORS: u32 = 5;
+
         loop {
             match self.send_gossip_round(node_data.clone(), known_nodes.clone(), k) {
                 Ok(()) => {
-                    println!("DEBUG: Ronda de gossip completada exitosamente");
+                    if consecutive_errors > 0 {
+                        self.logger.log_debug(format!(
+                            "Ronda de gossip completada exitosamente (después de {} errores consecutivos)",
+                            consecutive_errors
+                        ));
+                        consecutive_errors = 0;
+                    }
+                }
+                Err(GossipSenderError::NoKnownNodes) => {
+                    consecutive_errors += 1;
+                    if consecutive_errors <= MAX_CONSECUTIVE_ERRORS {
+                        self.logger.log_debug(format!(
+                            "No hay nodos conocidos disponibles para gossip (intento {}/{})",
+                            consecutive_errors, MAX_CONSECUTIVE_ERRORS
+                        ));
+                    } else if consecutive_errors == MAX_CONSECUTIVE_ERRORS + 1 {
+                        self.logger.log_warning(
+                            "No hay nodos conocidos disponibles para gossip (suprimiendo mensajes adicionales hasta que se resuelva)".to_string()
+                        );
+                    }
+                    // No mostrar más mensajes después del límite
                 }
                 Err(e) => {
-                    eprintln!("ERROR: Error en ronda de gossip: {}", e);
+                    consecutive_errors += 1;
+                    self.logger
+                        .log_error(format!("Error en ronda de gossip: {}", e));
                 }
             }
 
@@ -403,10 +435,18 @@ mod tests {
         NodeOutput::new(rx)
     }
 
+    /// Crea un AofLogger mock para pruebas
+    fn create_test_logger() -> Arc<AofLogger> {
+        let configs = NodeConfigs::new(&"./test/test_utils/test.conf".to_string())
+            .expect("No se pudo cargar la configuración de prueba");
+        AofLogger::new(configs)
+    }
+
     #[test]
     fn test_gossip_sender_new() {
         let node_output = create_test_node_output();
-        let gossip_sender = GossipSender::new(node_output);
+        let logger = create_test_logger();
+        let gossip_sender = GossipSender::new(node_output, logger);
 
         // Verificar que se creó correctamente
         // (No hay mucho que verificar ya que NodeOutput no es comparable)
@@ -415,7 +455,7 @@ mod tests {
 
     #[test]
     fn test_send_gossip_round_success() {
-        let mut gossip_sender = GossipSender::new(create_test_node_output());
+        let mut gossip_sender = GossipSender::new(create_test_node_output(), create_test_logger());
         let node_data = create_test_node_data("local_node");
         let known_nodes = create_test_known_nodes();
 
@@ -431,7 +471,7 @@ mod tests {
 
     #[test]
     fn test_send_gossip_round_no_known_nodes() {
-        let mut gossip_sender = GossipSender::new(create_test_node_output());
+        let mut gossip_sender = GossipSender::new(create_test_node_output(), create_test_logger());
         let node_data = create_test_node_data("local_node");
         let known_nodes = Arc::new(RwLock::new(HashMap::new())); // Sin nodos conocidos
 

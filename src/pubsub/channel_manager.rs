@@ -244,19 +244,21 @@ impl ChannelManager {
         message: RespMessage,
         response_sender: Sender<String>,
     ) -> Result<(), ChannelManagerError> {
+        let mut subscriber_count = 0;
+
         if let Some(subs) = self.channels.get(&channel_id) {
             // Enviar mensaje a todos los suscriptores
             for (_sub_id, sub_sender) in subs {
                 if let Err(e) = sub_sender.send(message.clone()) {
                     return Err(ChannelManagerError::SendToSubscriberError(e.to_string()));
                 }
+                subscriber_count += 1;
             }
-        } else {
-            return self.send_response(response_sender, "El canal no existe".to_string());
         }
+        // Si el canal no existe, subscriber_count será 0
 
-        // Confirmar publicación exitosa
-        self.send_response(response_sender, "".to_string())
+        // Confirmar publicación exitosa con el número de suscriptores
+        self.send_response(response_sender, subscriber_count.to_string())
     }
 
     /// Envía una respuesta al cliente.
@@ -658,7 +660,7 @@ mod tests {
 
         // Verificar respuesta de confirmación
         let response = response_receiver.recv().unwrap();
-        assert_eq!(response, "");
+        assert_eq!(response, "1");
 
         drop(sender);
     }
@@ -677,7 +679,7 @@ mod tests {
 
         // Verificar respuesta de error
         let response = response_receiver.recv().unwrap();
-        assert_eq!(response, "El canal no existe");
+        assert_eq!(response, "0");
 
         drop(sender);
     }

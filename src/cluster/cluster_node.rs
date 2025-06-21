@@ -20,7 +20,7 @@ use crate::{
     config::node_configs::NodeConfigs,
     logs::aof_logger::AofLogger,
     network::{RespMessage, connection_handler::Handler},
-    pubsub::channel_manager::ChannelManager,
+    pubsub::{ClusterCommunicationManager, DistributedPubSubManager, PubSubMessage},
     storage::{DataStore, DiskLoader, SnapshotManager},
 };
 use std::{
@@ -108,6 +108,10 @@ pub struct ClusterNode {
     logger: Arc<AofLogger>,
     /// Mapa de nodos conocidos en el cluster
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    /// Canal para notificar nuevas conexiones salientes (compartido)
+    output_sender: Option<Sender<(NodeId, SocketAddr)>>,
+    /// NodeOutput compartido
+    node_output: Option<NodeOutput>,
 }
 
 impl ClusterNode {
@@ -150,6 +154,8 @@ impl ClusterNode {
             node_data,
             logger,
             known_nodes,
+            output_sender: None,
+            node_output: None,
         })
     }
 
@@ -174,6 +180,8 @@ impl ClusterNode {
             node_data,
             logger,
             known_nodes,
+            output_sender: None,
+            node_output: None,
         }
     }
 
@@ -237,7 +245,8 @@ impl ClusterNode {
     /// 6. Inicia el handler de conexiones de clientes
     /// 7. Se conecta al cluster (si se especifica un nodo conocido)
     /// 8. Inicia comunicación internodal
-    /// 9. Entra en bucle principal
+    /// 9. Inicia protocolo gossip para diseminación de información del cluster
+    /// 10. Entra en bucle principal
     pub fn start(&mut self, known_node: Option<String>) -> Result<(), ClusterNodeError> {
         println!(
             "[CLUSTER_NODE] Iniciando nodo {} en {}",
@@ -256,9 +265,29 @@ impl ClusterNode {
             channel::<(String, Instruction, Sender<RespMessage>)>();
         let (pubsub_sender, pubsub_receiver) = channel();
 
+        // Canales para pub/sub distribuido
+        let (cluster_pubsub_sender, cluster_pubsub_receiver) = channel::<(NodeId, PubSubMessage)>();
+        let (node_pubsub_sender, node_pubsub_receiver) = channel::<PubSubMessage>();
+
+        // Crear canal único para conexiones salientes
+        let (output_sender, output_receiver) = channel::<(NodeId, SocketAddr)>();
+        let node_output = NodeOutput::new(output_receiver);
+        self.output_sender = Some(output_sender.clone());
+        self.node_output = Some(node_output.clone());
+
         // Iniciar componentes del nodo
         self.start_command_executor(ds.clone(), instruction_receiver, pubsub_sender)?;
-        self.start_pubsub_manager(pubsub_receiver)?;
+        self.start_pubsub_manager(
+            pubsub_receiver,
+            cluster_pubsub_sender.clone(),
+            node_pubsub_receiver,
+        )?;
+        self.start_cluster_communication_manager(
+            cluster_pubsub_receiver,
+            node_pubsub_sender.clone(),
+            output_sender.clone(),
+            node_output.clone(),
+        )?;
         self.start_client_connections_handler(instruction_sender.clone())?;
 
         // Conectar al cluster
@@ -275,7 +304,10 @@ impl ClusterNode {
         );
 
         // Iniciar comunicación internodal
-        self.start_node_port_comms()?;
+        self.start_node_port_comms(node_pubsub_sender, output_sender.clone())?;
+
+        // Iniciar protocolo gossip para diseminación de información del cluster
+        self.start_gossip_protocol(output_sender.clone())?;
 
         // Bucle principal del nodo
         println!("[CLUSTER_NODE] Entrando en bucle principal del nodo");
@@ -381,6 +413,8 @@ impl ClusterNode {
     /// # Argumentos
     ///
     /// * `pubsub_receiver` - Canal para recibir comandos pub/sub
+    /// * `cluster_pubsub_sender` - Canal para enviar mensajes a otros nodos
+    /// * `node_pubsub_receiver` - Canal para recibir mensajes de otros nodos
     ///
     /// # Retorna
     ///
@@ -389,15 +423,26 @@ impl ClusterNode {
     fn start_pubsub_manager(
         &self,
         pubsub_receiver: Receiver<(String, Command, Sender<String>, Sender<RespMessage>)>,
+        cluster_pubsub_sender: Sender<(NodeId, PubSubMessage)>,
+        node_pubsub_receiver: Receiver<PubSubMessage>,
     ) -> Result<(), ClusterNodeError> {
-        println!("[CLUSTER_NODE] Iniciando manager de pub/sub...");
+        println!("[CLUSTER_NODE] Iniciando manager de pub/sub distribuido...");
+
+        let local_node_id = self.configs.get_id();
+        let known_nodes_clone = self.known_nodes.clone();
 
         thread::Builder::new()
             .name("pubsub_manager".to_string())
             .spawn(move || {
-                let mut channel_manager = ChannelManager::new(pubsub_receiver);
-                if let Err(e) = channel_manager.run() {
-                    eprintln!("Error en ChannelManager: {}", e);
+                let mut distributed_manager = DistributedPubSubManager::new(
+                    pubsub_receiver,
+                    node_pubsub_receiver,
+                    local_node_id,
+                    known_nodes_clone,
+                    cluster_pubsub_sender,
+                );
+                if let Err(e) = distributed_manager.run() {
+                    eprintln!("Error en DistributedPubSubManager: {}", e);
                 }
             })
             .map_err(|e| {
@@ -407,6 +452,51 @@ impl ClusterNode {
                 ))
             })?;
 
+        Ok(())
+    }
+
+    /// Inicia el manager de comunicación de cluster en un hilo separado.
+    ///
+    /// # Argumentos
+    ///
+    /// * `cluster_pubsub_receiver` - Canal para recibir mensajes de otros nodos
+    /// * `node_pubsub_sender` - Canal para enviar mensajes al manager local
+    /// * `output_sender` - Canal para notificar nuevas conexiones salientes
+    /// * `node_output` - NodeOutput para enviar mensajes a otros nodos
+    ///
+    /// # Retorna
+    ///
+    /// * `Ok(())` - Manager iniciado exitosamente
+    /// * `Err(ClusterNodeError)` - Error durante la inicialización
+    fn start_cluster_communication_manager(
+        &self,
+        cluster_pubsub_receiver: Receiver<(NodeId, PubSubMessage)>,
+        node_pubsub_sender: Sender<PubSubMessage>,
+        _output_sender: Sender<(NodeId, SocketAddr)>,
+        node_output: NodeOutput,
+    ) -> Result<(), ClusterNodeError> {
+        self.logger
+            .log_notice("Iniciando manager de comunicación de cluster...".to_string());
+        let known_nodes_clone = self.known_nodes.clone();
+        thread::Builder::new()
+            .name("cluster_communication_manager".to_string())
+            .spawn(move || {
+                let mut cluster_manager = ClusterCommunicationManager::new(
+                    cluster_pubsub_receiver,
+                    node_output,
+                    known_nodes_clone,
+                    node_pubsub_sender,
+                );
+                if let Err(e) = cluster_manager.run() {
+                    eprintln!("Error en ClusterCommunicationManager: {}", e);
+                }
+            })
+            .map_err(|e| {
+                ClusterNodeError::ComponentError(format!(
+                    "Error iniciando hilo del manager de comunicación de cluster: {}",
+                    e
+                ))
+            })?;
         Ok(())
     }
 
@@ -508,9 +598,20 @@ impl ClusterNode {
     /// * `Ok(())` - Mensaje de unión enviado exitosamente
     /// * `Err(ClusterNodeError)` - Error durante la conexión o envío
     fn join_existing_cluster(settings: &NodeConfigs, addr: &str) -> Result<(), ClusterNodeError> {
-        // Conectar al nodo conocido
-        let mut stream = TcpStream::connect(addr).map_err(|e| {
-            ClusterNodeError::ConnectionError(format!("No se pudo conectar con {}: {}", addr, e))
+        // Parsear la dirección del nodo conocido
+        let known_addr: SocketAddr = addr.parse().map_err(|e| {
+            ClusterNodeError::ConnectionError(format!("Dirección inválida '{}': {}", addr, e))
+        })?;
+
+        // Construir la dirección de comunicación internodal (puerto + 10000)
+        let cluster_addr = format!("{}:{}", known_addr.ip(), known_addr.port() + 10000);
+
+        // Conectar al nodo conocido en el puerto de comunicación internodal
+        let mut stream = TcpStream::connect(&cluster_addr).map_err(|e| {
+            ClusterNodeError::ConnectionError(format!(
+                "No se pudo conectar con {}: {}",
+                cluster_addr, e
+            ))
         })?;
 
         // Crear mensaje de unión
@@ -530,11 +631,14 @@ impl ClusterNode {
         stream.write_all(&node_message.serialize()).map_err(|e| {
             ClusterNodeError::ConnectionError(format!(
                 "Error enviando JoinMessage a {}: {}",
-                addr, e
+                cluster_addr, e
             ))
         })?;
 
-        println!("[CLUSTER_NODE] JoinMessage enviado exitosamente a {}", addr);
+        println!(
+            "[CLUSTER_NODE] JoinMessage enviado exitosamente a {} (puerto de comunicación internodal)",
+            cluster_addr
+        );
         Ok(())
     }
 
@@ -586,22 +690,25 @@ impl ClusterNode {
     /// - Sistema de output para enviar mensajes a otros nodos
     /// - Protocolo gossip para diseminación de estado
     ///
+    /// # Argumentos
+    ///
+    /// * `node_pubsub_sender` - Canal para enviar mensajes pub/sub al manager local
+    /// * `output_sender` - Canal para notificar nuevas conexiones salientes
+    ///
     /// # Retorna
     ///
     /// * `Ok(())` - Comunicación iniciada exitosamente
     /// * `Err(ClusterNodeError)` - Error durante la inicialización
-    fn start_node_port_comms(&self) -> Result<(), ClusterNodeError> {
-        println!("[CLUSTER_NODE] Iniciando comunicación internodal...");
-
-        // Canal para notificar nuevas conexiones salientes
-        let (output_sender, output_receiver) = channel::<(NodeId, SocketAddr)>();
-
-        // Clonar referencias necesarias
+    fn start_node_port_comms(
+        &self,
+        node_pubsub_sender: Sender<PubSubMessage>,
+        output_sender: Sender<(NodeId, SocketAddr)>,
+    ) -> Result<(), ClusterNodeError> {
+        self.logger
+            .log_notice("Iniciando comunicación internodal...".to_string());
         let node_data_clone = self.node_data.clone();
         let known_nodes_clone = self.known_nodes.clone();
         let configs_clone = self.configs.clone();
-
-        // Iniciar listener para mensajes entrantes
         thread::Builder::new()
             .name("node_listener".to_string())
             .spawn(move || {
@@ -610,6 +717,7 @@ impl ClusterNode {
                     node_data_clone,
                     output_sender,
                     known_nodes_clone,
+                    node_pubsub_sender,
                 );
             })
             .map_err(|e| {
@@ -618,15 +726,58 @@ impl ClusterNode {
                     e
                 ))
             })?;
+        Ok(())
+    }
 
-        // Inicializar sistema de output para conexiones salientes
-        let node_output = NodeOutput::new(output_receiver);
+    /// Inicia el protocolo gossip para diseminación de información del cluster.
+    ///
+    /// Esta función inicia el `GossipSender` que se encarga de enviar periódicamente
+    /// información sobre el estado del cluster a otros nodos, permitiendo que todos
+    /// los nodos conozcan a todos los demás nodos del cluster.
+    ///
+    /// # Argumentos
+    ///
+    /// * `output_sender` - Canal para notificar nuevas conexiones salientes
+    ///
+    /// # Retorna
+    ///
+    /// * `Ok(())` - Protocolo gossip iniciado exitosamente
+    /// * `Err(ClusterNodeError)` - Error durante la inicialización
+    fn start_gossip_protocol(
+        &self,
+        _output_sender: Sender<(NodeId, SocketAddr)>,
+    ) -> Result<(), ClusterNodeError> {
+        self.logger
+            .log_notice("Iniciando protocolo gossip...".to_string());
 
-        // Inicializar y ejecutar protocolo gossip
-        let mut gossip_sender = GossipSender::new(node_output);
-        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 2, 2);
+        let node_data_clone = self.node_data.clone();
+        let known_nodes_clone = self.known_nodes.clone();
+        let logger_clone = self.logger.clone();
 
-        println!("[CLUSTER_NODE] Comunicación internodal iniciada exitosamente");
+        // Usar el node_output existente si está disponible
+        if let Some(node_output) = &self.node_output {
+            let node_output_clone = node_output.clone();
+
+            // Iniciar GossipSender
+            thread::Builder::new()
+                .name("gossip_sender".to_string())
+                .spawn(move || {
+                    let mut gossip_sender = GossipSender::new(node_output_clone, logger_clone);
+                    // Configuración del gossip: k=3 nodos por mensaje, t=5 segundos entre envíos
+                    gossip_sender.ping(node_data_clone, known_nodes_clone, 3, 5);
+                })
+                .map_err(|e| {
+                    ClusterNodeError::ComponentError(format!(
+                        "Error iniciando hilo del gossip sender: {}",
+                        e
+                    ))
+                })?;
+        } else {
+            return Err(ClusterNodeError::ComponentError(
+                "NodeOutput no disponible para iniciar gossip".to_string(),
+            ));
+        }
+
         Ok(())
     }
 

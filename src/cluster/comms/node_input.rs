@@ -8,13 +8,17 @@
 use crate::cluster::comms::gossip_receiver::process_gossip_msg;
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::types::NodeMessage;
+use crate::pubsub::PubSubMessage;
 use crate::{
     cluster::{
         comms::join_message::{JoinMessage, handle_join_message},
         sharding::rehash_message::RehashMessage,
-        types::{GOSSIP_TYPE, GossipMessage, JOIN_TYPE, KnownNode, NodeId, REHASH_TYPE},
+        types::{
+            GOSSIP_TYPE, GossipMessage, JOIN_TYPE, KnownNode, NodeId, PUBSUB_TYPE, REHASH_TYPE,
+        },
     },
     config::node_configs::NodeConfigs,
+    pubsub::ClusterCommunicationManager,
 };
 use std::sync::RwLockWriteGuard;
 use std::{
@@ -37,6 +41,8 @@ pub enum NodeInputError {
     MessageProcessingError(String),
     /// Tipo de mensaje no reconocido
     UnknownMessageType(u8),
+    /// Error al procesar mensaje pub/sub
+    PubSubError(String),
 }
 
 impl std::fmt::Display for NodeInputError {
@@ -48,6 +54,9 @@ impl std::fmt::Display for NodeInputError {
             }
             NodeInputError::UnknownMessageType(msg_type) => {
                 write!(f, "Tipo de mensaje desconocido: {}", msg_type)
+            }
+            NodeInputError::PubSubError(msg) => {
+                write!(f, "Error procesando mensaje pub/sub: {}", msg)
             }
         }
     }
@@ -67,6 +76,7 @@ impl std::error::Error for NodeInputError {}
 /// * `node_data` - Estado compartido del nodo local
 /// * `output_sender` - Canal para notificar nuevas conexiones salientes
 /// * `known_nodes` - Mapa compartido de nodos conocidos en el cluster
+/// * `pubsub_sender` - Canal para notificar mensajes pub/sub
 ///
 /// # Comportamiento
 ///
@@ -79,11 +89,11 @@ impl std::error::Error for NodeInputError {}
 /// Esta función puede hacer panic si no puede parsear la dirección o
 /// establecer el listener TCP.
 pub fn start_listening(
-    //TODO: Orden de las llamadas, afecta
     configs: NodeConfigs,
     node_data: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    pubsub_sender: Sender<PubSubMessage>,
 ) {
     let addr = configs.get_addr();
     let port = addr.port();
@@ -119,6 +129,7 @@ pub fn start_listening(
                 let output_sender_clone = output_sender.clone();
                 let known_nodes_clone = known_nodes.clone();
                 let id_clone = id.clone();
+                let pubsub_sender_clone = pubsub_sender.clone();
 
                 thread::spawn(move || {
                     if let Err(e) = handle_connection(
@@ -128,6 +139,7 @@ pub fn start_listening(
                         output_sender_clone,
                         known_nodes_clone,
                         peer_addr,
+                        pubsub_sender_clone,
                     ) {
                         eprintln!(
                             "[NODE_INPUT] Error manejando conexión desde {}: {}",
@@ -156,6 +168,7 @@ pub fn start_listening(
 /// * `output_sender` - Canal para notificar conexiones salientes
 /// * `known_nodes` - Mapa de nodos conocidos
 /// * `src_addr` - Dirección del nodo remoto
+/// * `pubsub_sender` - Canal para notificar mensajes pub/sub
 ///
 /// # Retorna
 ///
@@ -174,6 +187,7 @@ fn handle_connection(
     output_sender: Sender<(NodeId, SocketAddr)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     src_addr: SocketAddr,
+    pubsub_sender: Sender<PubSubMessage>,
 ) -> Result<(), NodeInputError> {
     println!("[NODE_INPUT] Procesando conexión desde: {}", src_addr);
 
@@ -197,6 +211,7 @@ fn handle_connection(
                     &output_sender,
                     &known_nodes,
                     &src_addr,
+                    &pubsub_sender,
                 )?;
             }
             Err(e) => {
@@ -226,6 +241,7 @@ fn handle_connection(
 /// * `output_sender` - Canal para conexiones salientes
 /// * `known_nodes` - Mapa de nodos conocidos
 /// * `src_addr` - Dirección del nodo remoto
+/// * `pubsub_sender` - Canal para notificar mensajes pub/sub
 ///
 /// # Retorna
 ///
@@ -244,6 +260,7 @@ fn read_stream(
     output_sender: &Sender<(NodeId, SocketAddr)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     src_addr: &SocketAddr,
+    pubsub_sender: &Sender<PubSubMessage>,
 ) -> Result<(), NodeInputError> {
     // Leer puerto origen (2 bytes)
     let mut src_port_bytes = [0u8; 2];
@@ -293,7 +310,8 @@ fn read_stream(
         node_data.clone(),
         output_sender.clone(),
         known_nodes.clone(),
-        complete_src_addr,
+        *src_addr,
+        pubsub_sender.clone(),
     )
 }
 
@@ -311,6 +329,7 @@ fn read_stream(
 /// * `output_sender` - Canal para conexiones salientes
 /// * `known_nodes` - Mapa de nodos conocidos
 /// * `src_addr` - Dirección del nodo remoto
+/// * `pubsub_sender` - Canal para notificar mensajes pub/sub
 ///
 /// # Retorna
 ///
@@ -330,6 +349,7 @@ fn process_message(
     output_sender: Sender<(NodeId, SocketAddr)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     src_addr: SocketAddr,
+    pubsub_sender: Sender<PubSubMessage>,
 ) -> Result<(), NodeInputError> {
     match request_type {
         GOSSIP_TYPE => {
@@ -352,6 +372,9 @@ fn process_message(
                 "Error procesando mensaje rehash: {}",
                 e
             ))
+        }),
+        PUBSUB_TYPE => process_pubsub_message(data, pubsub_sender).map_err(|e| {
+            NodeInputError::PubSubError(format!("Error procesando mensaje pub/sub: {}", e))
         }),
         _ => Err(NodeInputError::UnknownMessageType(request_type)),
     }
@@ -522,6 +545,44 @@ fn process_rehash_message(
             rehash_msg.node_id
         ))
     }
+}
+
+/// Procesa un mensaje de pub/sub entre nodos.
+///
+/// Esta función maneja los mensajes de comunicación pub/sub
+/// que se propagan entre nodos del cluster.
+///
+/// # Argumentos
+///
+/// * `data` - Datos serializados del mensaje pub/sub
+/// * `pubsub_sender` - Canal para notificar mensajes pub/sub
+///
+/// # Retorna
+///
+/// * `Ok(())` - Mensaje procesado exitosamente
+/// * `Err(String)` - Error durante el procesamiento
+///
+/// # Comportamiento
+///
+/// 1. Deserializa el `PubSubMessage`
+/// 2. Reenvía el mensaje al gestor de pub/sub local
+/// 3. El gestor local se encarga de entregar el mensaje a los clientes suscritos
+fn process_pubsub_message(
+    data: Vec<u8>,
+    pubsub_sender: Sender<crate::pubsub::PubSubMessage>,
+) -> Result<(), String> {
+    // Deserializar directamente el mensaje pub/sub
+    let pubsub_msg = ClusterCommunicationManager::deserialize_pubsub_message(&data)
+        .map_err(|e| format!("Error deserializando mensaje pub/sub: {}", e))?;
+
+    println!("[NODE_INPUT] PubSubMessage recibido: {:?}", pubsub_msg);
+
+    // Enviar directamente al canal pubsub_sender
+    pubsub_sender
+        .send(pubsub_msg)
+        .map_err(|e| format!("Error enviando mensaje pub/sub: {}", e))?;
+
+    Ok(())
 }
 
 /// Serializa un vector de bytes en un formato específico para transmisión.
@@ -732,6 +793,38 @@ pub fn start_replica_sync(
     });
 }
 
+fn process_cluster_info_message(
+    data: Vec<u8>,
+    _node_data: Arc<RwLock<NodeData>>,
+    _output_sender: Sender<(NodeId, SocketAddr)>,
+    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+) -> Result<(), String> {
+    let cluster_info = String::from_utf8(data)
+        .map_err(|e| format!("Error deserializando información del cluster: {}", e))?;
+    let mut nodes = known_nodes
+        .write()
+        .map_err(|e| format!("Error al obtener write lock en known_nodes: {}", e))?;
+    for line in cluster_info.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = line.split('|').collect();
+        if parts.len() != 3 {
+            continue;
+        }
+        let node_id = parts[0].to_string();
+        let ip = parts[1].to_string();
+        let port = parts[2]
+            .parse::<u16>()
+            .map_err(|e| format!("Error parseando puerto '{}': {}", parts[2], e))?;
+        if !nodes.contains_key(&node_id) {
+            let new_node = KnownNode::new(node_id.clone(), ip, port);
+            nodes.insert(node_id, new_node);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -826,12 +919,15 @@ mod tests {
 
     #[test]
     fn test_process_message_unknown_type() {
-        let (tx, _rx) = mpsc::channel();
+        let (tx_pubsub, _rx_pubsub) = mpsc::channel::<crate::pubsub::PubSubMessage>();
+        let (tx_output, _rx_output) = mpsc::channel::<(String, std::net::SocketAddr)>();
         let known_nodes = Arc::new(RwLock::new(HashMap::new()));
         // Crear un NodeData mínimo para testing (puede fallar pero es solo para verificar tipos)
         let configs = match NodeConfigs::new(&"./test/test_utils/test.conf".to_string()) {
             Ok(configs) => configs,
-            Err(_) => return, // Skip test si no hay config disponible
+            Err(_) => {
+                return;
+            } // Skip test si no hay config disponible
         };
         let node_data = Arc::new(RwLock::new(
             NodeData::new(configs, "test_node".to_string()).unwrap(),
@@ -843,9 +939,10 @@ mod tests {
             vec![1, 2, 3],
             "test_node".to_string(),
             node_data,
-            tx,
+            tx_output,
             known_nodes,
             src_addr,
+            tx_pubsub,
         );
 
         assert!(result.is_err());

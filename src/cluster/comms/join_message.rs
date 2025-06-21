@@ -5,12 +5,16 @@
 //! redistribución de slots de hash, y registro de nuevos nodos en el cluster.
 
 use crate::cluster::{
+    comms::node_output::NodeOutput,
     sharding::rehash_message::RehashMessage,
     state::{
         flags::{MASTER, SLAVE},
         node_data::NodeData,
     },
-    types::{KnownNode, NodeId, NodeMessage, REHASH_TYPE},
+    types::{
+        CLUSTER_INFO_TYPE, ClusterTypesError, GOSSIP_TYPE, GossipMessage, JOIN_TYPE, KnownNode,
+        NodeId, NodeMessage, REHASH_TYPE,
+    },
 };
 use std::{
     collections::HashMap,
@@ -254,6 +258,9 @@ pub fn handle_join_message(
 
     // Establecer conexión con el nuevo nodo
     establish_connection(&join_msg, output_sender)?;
+
+    // Enviar información sobre todos los nodos existentes al nuevo nodo
+    send_cluster_info(&join_msg, &nodes, node_data)?;
 
     println!(
         "[CLUSTER] Nuevo nodo agregado exitosamente: {}",
@@ -506,6 +513,59 @@ fn send_rehash_message(
         join_msg.node_id, slots.0, slots.1
     );
 
+    Ok(())
+}
+
+fn send_cluster_info(
+    join_msg: &JoinMessage,
+    nodes: &HashMap<NodeId, KnownNode>,
+    node_data: &Arc<RwLock<NodeData>>,
+) -> Result<(), JoinMessageError> {
+    let node_data_guard = node_data.read().map_err(|e| {
+        JoinMessageError::LockError(format!("Error al obtener read lock en node_data: {}", e))
+    })?;
+    let mut all_nodes = nodes.clone();
+    let local_node = KnownNode::new(
+        node_data_guard.get_id(),
+        node_data_guard.get_addr().ip().to_string(),
+        node_data_guard.get_addr().port(),
+    );
+    all_nodes.insert(node_data_guard.get_id(), local_node);
+    let mut cluster_info = Vec::new();
+    for (node_id, node) in &all_nodes {
+        let node_info = format!(
+            "{}|{}|{}\n",
+            node_id,
+            node.get_addr().ip(),
+            node.get_addr().port()
+        );
+        cluster_info.extend_from_slice(node_info.as_bytes());
+    }
+    let node_message = NodeMessage::new_unchecked(
+        node_data_guard.get_addr().port(),
+        CLUSTER_INFO_TYPE,
+        cluster_info.len() as u16,
+        cluster_info,
+    );
+    let addr_str = format!("{}:{}", join_msg.get_ip(), join_msg.get_port());
+    let socket_addr: SocketAddr = addr_str.parse().map_err(|e| {
+        JoinMessageError::NetworkError(format!(
+            "Error al parsear dirección del nuevo nodo '{}': {}",
+            addr_str, e
+        ))
+    })?;
+    let mut stream = std::net::TcpStream::connect(socket_addr).map_err(|e| {
+        JoinMessageError::NetworkError(format!(
+            "No se pudo conectar con el nuevo nodo {} en {}: {}",
+            join_msg.node_id, addr_str, e
+        ))
+    })?;
+    stream.write_all(&node_message.serialize()).map_err(|e| {
+        JoinMessageError::NetworkError(format!(
+            "Error enviando información del cluster a {}: {}",
+            join_msg.node_id, e
+        ))
+    })?;
     Ok(())
 }
 

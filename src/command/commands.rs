@@ -522,7 +522,10 @@ pub fn publish(
     if response.is_empty() {
         Ok(ResponseType::Str("Successfully published".to_string()))
     } else {
-        Err(CommandError::Custom(response))
+        match response.parse::<i64>() {
+            Ok(subscriber_count) => Ok(ResponseType::Int(subscriber_count)),
+            Err(_) => Err(CommandError::Custom(response)),
+        }
     }
 }
 

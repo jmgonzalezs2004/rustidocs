@@ -15,6 +15,8 @@
 //! - `GOSSIP_TYPE` (0) - Mensajes de protocolo gossip para diseminación de estado
 //! - `JOIN_TYPE` (1) - Mensajes de solicitud de unión al cluster  
 //! - `REHASH_TYPE` (2) - Mensajes de redistribución de slots de hash
+//! - `PUBSUB_TYPE` (3) - Mensajes de comunicación de pub/sub entre nodos
+//! - `CLUSTER_INFO_TYPE` (4) - Mensajes de información del cluster
 
 use crate::cluster::state::flags::NodeFlags;
 use std::collections::HashMap;
@@ -42,6 +44,12 @@ pub const JOIN_TYPE: u8 = 1;
 
 /// Tipo de mensaje para redistribución de slots de hash.
 pub const REHASH_TYPE: u8 = 2;
+
+/// Tipo de mensaje para comunicación de pub/sub entre nodos.
+pub const PUBSUB_TYPE: u8 = 3;
+
+/// Tipo de mensaje para información del cluster.
+pub const CLUSTER_INFO_TYPE: u8 = 4;
 
 /// Errores específicos del procesamiento de tipos del cluster.
 #[derive(Debug, PartialEq)]
@@ -177,7 +185,10 @@ impl NodeMessage {
     ///
     /// `true` si el tipo es válido, `false` en caso contrario.
     pub fn is_valid_message_type(msg_type: u8) -> bool {
-        matches!(msg_type, GOSSIP_TYPE | JOIN_TYPE | REHASH_TYPE)
+        matches!(
+            msg_type,
+            GOSSIP_TYPE | JOIN_TYPE | REHASH_TYPE | PUBSUB_TYPE
+        )
     }
 
     /// Serializa el mensaje a formato binario.
@@ -1151,6 +1162,7 @@ mod tests {
         assert!(NodeMessage::is_valid_message_type(GOSSIP_TYPE));
         assert!(NodeMessage::is_valid_message_type(JOIN_TYPE));
         assert!(NodeMessage::is_valid_message_type(REHASH_TYPE));
+        assert!(NodeMessage::is_valid_message_type(PUBSUB_TYPE));
         assert!(!NodeMessage::is_valid_message_type(99));
     }
 
@@ -1593,5 +1605,7 @@ mod tests {
         assert_eq!(GOSSIP_TYPE, 0);
         assert_eq!(JOIN_TYPE, 1);
         assert_eq!(REHASH_TYPE, 2);
+        assert_eq!(PUBSUB_TYPE, 3);
+        assert_eq!(CLUSTER_INFO_TYPE, 4);
     }
 }

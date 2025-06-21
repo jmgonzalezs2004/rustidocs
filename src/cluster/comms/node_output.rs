@@ -7,6 +7,7 @@
 
 use crate::cluster::types::NodeId;
 use crate::cluster::types::NodeMessage;
+use crate::cluster::types::PUBSUB_TYPE;
 use std::collections::HashMap;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
@@ -54,6 +55,7 @@ impl std::error::Error for NodeOutputError {}
 /// - Reintentos automáticos para conexiones fallidas
 /// - Manejo thread-safe de conexiones concurrentes
 /// - Logging detallado de operaciones de red
+#[derive(Clone)]
 pub struct NodeOutput {
     /// Pool de sockets TCP indexados por ID de nodo
     node_sockets: Arc<RwLock<HashMap<NodeId, TcpStream>>>,
@@ -299,6 +301,64 @@ impl NodeOutput {
             NodeOutputError::LockError(format!("Error obteniendo read lock: {}", e))
         })?;
         Ok(sockets.contains_key(node_id))
+    }
+
+    /// Envía un mensaje pub/sub a un nodo específico.
+    ///
+    /// # Arguments
+    ///
+    /// * `node_id` - ID del nodo destino
+    /// * `data` - Datos del mensaje pub/sub a enviar
+    ///
+    /// # Returns
+    ///
+    /// * `Ok(())` - Mensaje enviado exitosamente
+    /// * `Err(NodeOutputError)` - Error durante el envío
+    pub fn send_pubsub_message(
+        &self,
+        node_id: &NodeId,
+        data: &[u8],
+    ) -> Result<(), NodeOutputError> {
+        let sockets = self.node_sockets.read().map_err(|e| {
+            NodeOutputError::LockError(format!(
+                "Error obteniendo read lock para nodo {}: {}",
+                node_id, e
+            ))
+        })?;
+
+        let stream = sockets.get(node_id).ok_or_else(|| {
+            NodeOutputError::NodeNotFound(format!("Nodo {} no encontrado en el pool", node_id))
+        })?;
+
+        // Obtener una referencia mutable del stream
+        let mut stream_clone = stream.try_clone().map_err(|e| {
+            NodeOutputError::SendError(format!("Error clonando stream para {}: {}", node_id, e))
+        })?;
+
+        // Crear un NodeMessage completo con el header correcto
+        let node_message = NodeMessage::new_unchecked(
+            0, // Puerto origen (no crítico para pub/sub)
+            PUBSUB_TYPE,
+            data.len() as u16,
+            data.to_vec(),
+        );
+
+        // Serializar y enviar el mensaje completo
+        let serialized_message = node_message.serialize();
+        stream_clone.write_all(&serialized_message).map_err(|e| {
+            NodeOutputError::SendError(format!(
+                "Error enviando mensaje pub/sub a {}: {}",
+                node_id, e
+            ))
+        })?;
+
+        println!(
+            "[NODE_OUTPUT] Mensaje pub/sub enviado a {} ({} bytes)",
+            node_id,
+            serialized_message.len()
+        );
+
+        Ok(())
     }
 }
 
