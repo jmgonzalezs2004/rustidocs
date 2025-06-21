@@ -1,0 +1,96 @@
+use std::{
+    io::{BufReader, Write},
+    net::TcpStream,
+};
+
+use crate::app::{
+    microservice::control::control_service::{self, ControlService},
+    network::{
+        header::{InstructionType, Message},
+        redis_parser::read_resp_bulk_string,
+    },
+    operation::generic::{Applicable, ParsableBytes, Transformable},
+};
+
+#[derive(Debug)]
+pub struct Service<D, O>
+where
+    O: Applicable<D> + Transformable + Clone + ParsableBytes,
+{
+    pub doc_name: String,
+    pub doc_hash: String,
+    pub doc_channel: String,
+    pub redis_stream: TcpStream,
+    pub control_service: ControlService<D, O>,
+}
+
+impl<D, O> Service<D, O>
+where
+    O: Applicable<D> + Transformable + Clone + ParsableBytes,
+{
+    pub fn new(
+        doc_name: String,
+        doc_hash: String,
+        doc_channel: String,
+        redis_stream: TcpStream,
+        data: D,
+    ) -> Self {
+        Service {
+            doc_name,
+            doc_hash,
+            doc_channel,
+            redis_stream,
+            control_service: ControlService::new(data),
+        }
+    }
+
+    pub fn run(&mut self) {
+        let mut reader = BufReader::new(self.redis_stream.try_clone().unwrap());
+        loop {
+            match read_resp_bulk_string(&mut reader) {
+                Err(ref e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    println!("Socket cerrado por el servidor.");
+                    break;
+                }
+                Err(e) => {
+                    eprintln!("Error leyendo del socket: {}", e);
+                    break;
+                }
+                Ok(contenido) => {
+                    if let Some(message) = Message::<D, O>::resp_to_message(&contenido) {
+                        match message {
+                            Message::State(_) => {
+                                // Manejar el estado si es necesario
+                                println!("Recibido estado, pero no implementado.");
+                            }
+
+                            Message::Instruction(instruction_type, instruction) => {
+                                match instruction_type {
+                                    // Ignora las responses propias
+                                    InstructionType::Response => {
+                                        continue;
+                                    }
+                                    // Aplica las instrucciones recibidas
+                                    InstructionType::Request => {
+                                        let instruction = self
+                                            .control_service
+                                            .apply_operation(instruction)
+                                            .unwrap();
+                                        let response: Message<D, O> =
+                                            Message::create_response(instruction);
+                                        let pub_message =
+                                            response.message_to_pub(self.doc_channel.clone());
+                                        self.redis_stream.write_all(&pub_message).unwrap();
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        eprintln!("No se pudo parsear la oepracion: {:?}", contenido);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
