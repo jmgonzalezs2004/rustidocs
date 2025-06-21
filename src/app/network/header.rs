@@ -43,18 +43,18 @@ where
     }
 
     pub fn resp_to_message(resp: &[u8]) -> Option<Message<D, O>> {
-        let content = validate_resp(&resp)?;
-        match content.first() {
+        //let content = validate_resp(&resp)?;
+        match resp.first() {
             Some(&INSTRUCTION) => {
-                if content.len() < 3 {
+                if resp.len() < 3 {
                     return None; // No hay suficiente contenido para procesar
                 }
-                let instruction_type = match content[1] {
+                let instruction_type = match resp[1] {
                     0 => InstructionType::Request,
                     1 => InstructionType::Response,
                     _ => return None, // Tipo de instrucción desconocido
                 };
-                let instruction_bytes = &content[2..];
+                let instruction_bytes = &resp[2..];
                 let (instruction, _) = Instruction::<O>::from_bytes(instruction_bytes)?;
                 Some(Message::Instruction(instruction_type, instruction))
             }
@@ -96,4 +96,36 @@ fn validate_resp(resp: &[u8]) -> Option<&[u8]> {
     } else {
         None
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_create_pub() {
+        let channel_name = "test_channel".to_string();
+        let argument = vec![INSTRUCTION, 0, 1, 2, 3];
+        let pub_message = create_pub(channel_name.clone(), &argument);
+        let expected = format!(
+            "*3\r\n$3\r\nPUB\r\n${}\r\n{}\r\n${}\r\n{}\r\n",
+            channel_name.len(),
+            channel_name,
+            argument.len(),
+            String::from_utf8_lossy(&argument)
+        );
+        assert_eq!(String::from_utf8_lossy(&pub_message), expected);
+    }
+
+    #[test]
+    fn test_validate_resp() {
+        let resp = b"$5\r\nhello\r\n";
+        assert_eq!(validate_resp(resp), Some(&b"hello"[..]));
+
+        let invalid_resp = b"invalid";
+        assert_eq!(validate_resp(invalid_resp), None);
+    }
+
+    #[test]
+    fn test_to_message() {}
 }
