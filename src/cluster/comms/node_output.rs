@@ -72,7 +72,10 @@ impl NodeOutput {
             }
         }
 
-        println!("No se pudo establecer conexión con nodo {} en {}", node_id, node_addr);
+        println!(
+            "No se pudo establecer conexión con nodo {} en {}",
+            node_id, node_addr
+        );
     }
 
     pub fn send_to_node(&mut self, node_id: NodeId, data: NodeMessage) {
