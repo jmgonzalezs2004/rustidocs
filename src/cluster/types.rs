@@ -1,10 +1,10 @@
-use crate::cluster::state::flags::PFAIL;
+use crate::cluster::state::flags::{FAIL, MASTER, NOADDR, PFAIL};
 use crate::cluster::utils::system_time_to_i64;
 use crate::cluster::{comms::gossip_message::GossipEntry, state::flags::NodeFlags};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
-use std::time::{SystemTime};
+use std::time::SystemTime;
 
 pub type NodeId = String;
 pub type SlotRange = (u16, u16);
@@ -13,7 +13,7 @@ pub type Epoch = u64;
 pub const GOSSIP_TYPE: u8 = 0; // Tipo de mensaje para gossip
 pub const JOIN_TYPE: u8 = 1;
 pub const REHASH_TYPE: u8 = 2;
-
+pub const FAIL_TYPE: u8 = 3;
 
 pub struct NodeMessage {
     src_port: u16,
@@ -59,6 +59,7 @@ pub struct KnownNode {
     last_pong_received: TimeStamp,
     master_id: Option<NodeId>,
     replicas_ids: Vec<NodeId>,
+    pfail_ids: HashSet<NodeId>,
 }
 
 impl KnownNode {
@@ -75,6 +76,27 @@ impl KnownNode {
             last_pong_received: -1,
             master_id: None,
             replicas_ids: vec![],
+            pfail_ids: HashSet::new(),
+        }
+    }
+
+    pub fn new_from_entry(entry: &GossipEntry) -> Self {
+        let mut flags = NodeFlags::new();
+        flags.clear();
+        flags.set(entry.get_state());
+        flags.set(NOADDR);
+        KnownNode {
+            node_id: entry.get_id(),
+            node_ip: entry.get_ip(),
+            node_port: entry.get_port(),
+            slots: entry.get_slots(),
+            config_epoch: entry.get_config_epoch(),
+            flags,
+            last_ping_sent: -1,
+            last_pong_received: entry.get_last_pong_time(),
+            master_id: None,      // TODO: entry.get_master(),
+            replicas_ids: vec![], // TODO: entry.get_replicas(),
+            pfail_ids: HashSet::new(),
         }
     }
 
@@ -88,12 +110,22 @@ impl KnownNode {
     pub fn update(&mut self, latest: GossipEntry) {
         if self.config_epoch > latest.get_config_epoch()
             || self.last_pong_received > latest.get_last_pong_time()
+            || self.flags.is_set(FAIL) // Si está como FAIL ya no lo puedo tocar más
         {
             return;
         }
         self.slots = latest.get_slots();
-        self.flags.clear();
-        self.flags.set(latest.get_role());
+        self.flags.set(latest.get_state());
+        self.config_epoch = latest.get_config_epoch();
+        self.last_pong_received = latest.get_last_pong_time();
+    }
+
+    pub fn force_update(&mut self, latest: GossipEntry) {
+        if self.config_epoch > latest.get_config_epoch()
+        {
+            return;
+        }
+        self.slots = latest.get_slots();
         self.flags.set(latest.get_state());
         self.config_epoch = latest.get_config_epoch();
         self.last_pong_received = latest.get_last_pong_time();
@@ -144,12 +176,24 @@ impl KnownNode {
         &self.flags
     }
 
+    pub fn flags_detail(&self) -> String {
+        self.flags.print()
+    }
+
     pub fn get_flags_mut(&mut self) -> &mut NodeFlags {
         &mut self.flags
     }
 
-    pub fn set_fail(&mut self) {
+    pub fn is_master(&self) -> bool {
+        self.flags.is_set(MASTER)
+    }
+
+    pub fn set_pfail(&mut self) {
         self.flags.set(PFAIL);
+    }
+
+    pub fn set_fail(&mut self) {
+        self.flags.set(FAIL);
     }
 
     pub fn set_master(&mut self, master_id: Option<NodeId>) {
@@ -182,7 +226,30 @@ impl KnownNode {
         } else {
             self.last_pong_received = system_time_to_i64(SystemTime::now());
         }
-        
+    }
+
+    pub fn recognize_as_pfail(&mut self, node_id: NodeId) {
+        self.pfail_ids.insert(node_id);
+    }
+
+    pub fn recognize_as_alive(&mut self, node_id: NodeId) {
+        self.pfail_ids.remove(&node_id);
+    }
+
+    pub fn recognized_as_pfail(&self, node_id: &NodeId) -> bool {
+        self.pfail_ids.contains(node_id)
+    }
+
+    pub fn get_pfails(&self) -> HashSet<NodeId> {
+        self.pfail_ids.clone()
+    }
+
+    pub fn has_addr(&mut self) -> bool {
+        !self.flags.is_set(NOADDR)
+    }
+
+    pub fn addr_is_set(&mut self) {
+        self.flags.unset(NOADDR)
     }
 }
 
@@ -192,7 +259,7 @@ pub fn get_node_ip_for_slot(
 ) -> Option<SocketAddr> {
     let known_nodes_aux = known_nodes.read().unwrap();
     for (_node_id, neighbor) in known_nodes_aux.iter() {
-        println!("Neigbour {:?}, slot {:?}", neighbor, slot);
+        println!("Neighbour {:?}, slot {:?}", neighbor, slot);
         if neighbor.contains(&slot) {
             // Assuming KnownNode has `ip` and `port` fields similar to NodeSettings
             let addr_str = format!("{}:{}", neighbor.node_ip, neighbor.node_port);

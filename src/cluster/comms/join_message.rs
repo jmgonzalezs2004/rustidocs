@@ -1,3 +1,4 @@
+use crate::cluster::state::flags::{ALIVE, NOADDR};
 use crate::cluster::{
     sharding::rehash_message::RehashMessage,
     state::{
@@ -77,7 +78,7 @@ impl JoinMessage {
 ///
 pub fn handle_join_message(
     join_msg: JoinMessage,
-    output_sender: &Sender<(NodeId, SocketAddr)>,
+    output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     node_data: &Arc<RwLock<NodeData>>,
 ) {
@@ -90,6 +91,8 @@ pub fn handle_join_message(
 
     // Insertar nuevo nodo
     let mut new_node = KnownNode::new(join_msg.get_id(), join_msg.get_ip(), join_msg.get_port());
+    new_node.get_flags_mut().set(ALIVE);
+    //new_node.get_flags_mut().set(NOADDR);
     let masters: Vec<_> = nodes
         .values()
         .filter(|n| n.get_flags().is_set(MASTER))
@@ -112,6 +115,7 @@ pub fn handle_join_message(
         rehash(&mut *nodes, &node_data, join_msg.clone());
     } else {
         // Si ya hay suficientes masters, asignar como slave
+        new_node.get_flags_mut().set(SLAVE);
         if masters.is_empty() {
             println!(
                 "[CLUSTER] Error: No hay masters disponibles para asignar réplica a {}",
@@ -126,9 +130,9 @@ pub fn handle_join_message(
 
     nodes.insert(new_id.clone(), new_node);
 
-    let addr_str = format!("{}:{}", join_msg.ip, join_msg.port,);
+    let addr_str = format!("{}:{}", join_msg.ip, join_msg.port);
     let addr = addr_str.parse().unwrap();
-    let _ = output_sender.send((join_msg.get_id(), addr));
+    let _ = output_sender.send((join_msg.get_id(), addr, None));
 
     println!("Nuevo nodo agregado: {}", join_msg.node_id);
 }

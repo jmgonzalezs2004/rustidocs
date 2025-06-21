@@ -2,15 +2,16 @@
 //! y los mensajes propios de la comunicación internodal.
 
 // IMPORTS
+use crate::cluster::comms::failing_node::{process_node_fail_msg, FailMessage};
 use crate::cluster::comms::gossip_message::GossipMessage;
-use crate::cluster::comms::gossip_receiver::process_gossip_msg;
+use crate::cluster::comms::gossip_receiver::{process_gossip_entries, process_gossip_msg};
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::NodeMessage;
 use crate::cluster::{
     comms::join_message::{JoinMessage, handle_join_message},
     sharding::rehash_message::RehashMessage,
-    types::{GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, REHASH_TYPE},
+    types::{FAIL_TYPE, GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, REHASH_TYPE},
 };
 use std::sync::RwLockWriteGuard;
 use std::{
@@ -20,14 +21,14 @@ use std::{
     sync::{Arc, RwLock, mpsc::Sender},
     thread,
 };
+use eframe::egui::accesskit::Node;
 // TODO: estaría bueno poner la lógica de cada tipo de mensaje en una estructura
 // separada, para que node_input.rs no tenga toda la implementación de los mensajes,
 // sino que solo se encargue de recibirlos y despacharlos a la estructura correspondiente.
 
 pub fn start_listening(
     node_data_lock: Arc<RwLock<NodeData>>,
-    output_sender: Sender<(NodeId, SocketAddr)>,
-    pong_sender: Sender<(NodeId, Vec<u8>)>,
+    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     tracker_lock: Arc<RwLock<TimeTracker>>,
 ) {
@@ -40,7 +41,7 @@ pub fn start_listening(
     let node_ip_str = format!("{}:{}", ip, port + 10000);
     let node_addr: SocketAddr = node_ip_str.parse().unwrap();
 
-    let listener = TcpListener::bind(node_addr).unwrap();
+    let listener = TcpListener::bind(node_addr).unwrap(); // TODO: Si inicio dos en un mismo puerto rompe
     println!("Listening node communication on: {}", node_addr);
 
     for stream in listener.incoming() {
@@ -49,7 +50,6 @@ pub fn start_listening(
                 println!("Nuevo stream con: {}", stream.peer_addr().unwrap());
                 let node_data_aux = node_data_lock.clone();
                 let output_sender_aux = output_sender.clone();
-                let pong_sender_aux = pong_sender.clone();
                 let known_nodes_aux = known_nodes.clone();
                 let addr_aux = stream.peer_addr().unwrap();
                 let tracker_lock_aux = tracker_lock.clone();
@@ -58,7 +58,6 @@ pub fn start_listening(
                         stream,
                         node_data_aux,
                         output_sender_aux,
-                        pong_sender_aux,
                         known_nodes_aux,
                         addr_aux,
                         tracker_lock_aux,
@@ -75,8 +74,7 @@ pub fn start_listening(
 fn handle_connection(
     stream: TcpStream,
     node_data: Arc<RwLock<NodeData>>,
-    output_sender: Sender<(NodeId, SocketAddr)>,
-    pong_sender: Sender<(NodeId, Vec<u8>)>,
+    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     src_addr: SocketAddr,
     tracker_lock: Arc<RwLock<TimeTracker>>,
@@ -97,7 +95,6 @@ fn handle_connection(
                     &mut buffer,
                     &node_data,
                     &output_sender,
-                    &pong_sender,
                     &known_nodes,
                     &src_addr,
                     &tracker_lock,
@@ -119,8 +116,7 @@ fn handle_connection(
 fn read_stream(
     buffer: &mut BufReader<&TcpStream>,
     node_data: &Arc<RwLock<NodeData>>,
-    output_sender: &Sender<(NodeId, SocketAddr)>,
-    pong_sender: &Sender<(NodeId, Vec<u8>)>,
+    output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     src_addr: &SocketAddr,
     tracker_lock: &Arc<RwLock<TimeTracker>>,
@@ -149,13 +145,12 @@ fn read_stream(
     buffer
         .read_exact(&mut data)
         .map_err(|e| format!("Error while reading data itself {}", e))?;
-    
+
     process_message(
         request_type,
         data,
         node_data.clone(),
         output_sender.clone(),
-        pong_sender.clone(),
         known_nodes.clone(),
         src_addr,
         tracker_lock.clone(),
@@ -167,23 +162,16 @@ fn process_message(
     request_type: u8,
     data: Vec<u8>,
     node_data: Arc<RwLock<NodeData>>,
-    output_sender: Sender<(NodeId, SocketAddr)>,
-    pong_sender: Sender<(NodeId, Vec<u8>)>,
+    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     src_addr: SocketAddr,
     tracker_lock: Arc<RwLock<TimeTracker>>,
 ) -> Result<(), String> {
     match request_type {
-        GOSSIP_TYPE => process_gossip_msg(
-            data,
-            node_data,
-            output_sender,
-            pong_sender,
-            known_nodes,
-            tracker_lock,
-        ),
+        GOSSIP_TYPE => process_gossip_msg(data, node_data, output_sender, known_nodes, tracker_lock),
         JOIN_TYPE => process_join_msg(data, node_data, output_sender, known_nodes),
-        REHASH_TYPE => process_rehash_msg(data, node_data, src_addr),
+        REHASH_TYPE => process_rehash_msg(data, node_data, src_addr, output_sender),
+        FAIL_TYPE => process_node_fail_msg(data, node_data, known_nodes),
         _ => Err("Wrong message type received".to_string()),
     }
 }
@@ -191,7 +179,7 @@ fn process_message(
 fn process_join_msg(
     data: Vec<u8>,
     node_data: Arc<RwLock<NodeData>>,
-    output_sender: Sender<(NodeId, SocketAddr)>,
+    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
 ) -> Result<(), String> {
     let join_msg = JoinMessage::from_bytes(&data)
@@ -210,9 +198,10 @@ pub fn send_first_gossip(
             let entry = node_data.get_own_gossip_entry();
             // TODO: Los campos de gossip message son los del header común, no van ahí.
             // TODO: Epoch sale del NodeData!
+            // TODO: Debería pasar por el node output
             let gossip_msg = GossipMessage::new(
-                1010,
-                0,
+                "_".to_string(),
+                "_".to_string(),
                 node_data.get_id(),
                 node_data.get_addr().ip().to_string(),
                 node_data.get_addr().port(),
@@ -224,12 +213,8 @@ pub fn send_first_gossip(
             let aux = gossip_msg.serialize();
 
             //println!("puerto seleccionado: {}", node_data.get_port());
-            let message = NodeMessage::new(
-                node_data.get_port().parse::<u16>().unwrap(),
-                0,
-                aux.len() as u16,
-                aux,
-            );
+            let message =
+                NodeMessage::new(node_data.get_port(), GOSSIP_TYPE, aux.len() as u16, aux);
             match stream
                 .write_all(&message.serialize())
                 .map_err(|_| "Error {}")
@@ -250,6 +235,7 @@ fn process_rehash_msg(
     data: Vec<u8>,
     node_data_lock: Arc<RwLock<NodeData>>,
     src_addr: SocketAddr,
+    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
 ) -> Result<(), String> {
     let rehash_msg = RehashMessage::from_bytes(&data)
         .map_err(|_| "Error when processing the rehash message".to_string())?;
@@ -258,7 +244,6 @@ fn process_rehash_msg(
 
     let mut node_data = node_data_lock.write().unwrap();
     if rehash_msg.node_id == node_data.get_id() {
-        // TODO: No va a andar, este cambio tiene que ser en NodeData ya no mas settings!
         node_data.set_slots((rehash_msg.start_slot, rehash_msg.end_slot));
         println!(
             "Actualizado hash_slots del nodo {}: {:?}",
@@ -278,52 +263,12 @@ fn process_rehash_msg(
     Err("Wrong rehash msg".to_string())
 }
 
-pub fn save_data_from_vector(vec: Vec<u8>) -> Vec<u8> {
-    let mut vec_serialized: Vec<u8> = Vec::new();
-
-    let len_bits = (vec.len() * 8) as u8;
-    let len_bits_bytes = len_bits.to_be_bytes();
-    vec_serialized.extend_from_slice(&len_bits_bytes);
-
-    for &element in &vec {
-        let elem_len_bits = 8u8;
-        vec_serialized.push(elem_len_bits);
-        vec_serialized.push(element);
-    }
-
-    vec_serialized
-}
-
-pub fn reconstruct_vector(vec_serialized: Vec<u8>) -> Vec<u8> {
-    let mut vec_reconstructed: Vec<u8> = Vec::new();
-
-    if vec_serialized.len() < 2 {
-        return vec_reconstructed;
-    }
-
-    let total_bits = vec_serialized[0] as usize;
-    let len = total_bits / 8;
-
-    let mut index = 1;
-    for _ in 0..len {
-        if index + 1 >= vec_serialized.len() {
-            break;
-        }
-        let _elem_len_bits = vec_serialized[index];
-        let elem = vec_serialized[index + 1];
-        vec_reconstructed.push(elem);
-        index += 2;
-    }
-
-    vec_reconstructed
-}
-
 //metodo para que las réplicas se sincronicen con el master
 pub fn start_replica_sync(
     local_node_id: NodeId,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
 ) {
-    std::thread::spawn(move || {
+    thread::spawn(move || {
         let master_id;
         let master_addr;
 
@@ -400,7 +345,46 @@ pub fn start_replica_sync(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+
+    pub fn save_data_from_vector(vec: Vec<u8>) -> Vec<u8> {
+        let mut vec_serialized: Vec<u8> = Vec::new();
+
+        let len_bits = (vec.len() * 8) as u8;
+        let len_bits_bytes = len_bits.to_be_bytes();
+        vec_serialized.extend_from_slice(&len_bits_bytes);
+
+        for &element in &vec {
+            let elem_len_bits = 8u8;
+            vec_serialized.push(elem_len_bits);
+            vec_serialized.push(element);
+        }
+
+        vec_serialized
+    }
+
+    pub fn reconstruct_vector(vec_serialized: Vec<u8>) -> Vec<u8> {
+        let mut vec_reconstructed: Vec<u8> = Vec::new();
+
+        if vec_serialized.len() < 2 {
+            return vec_reconstructed;
+        }
+
+        let total_bits = vec_serialized[0] as usize;
+        let len = total_bits / 8;
+
+        let mut index = 1;
+        for _ in 0..len {
+            if index + 1 >= vec_serialized.len() {
+                break;
+            }
+            let _elem_len_bits = vec_serialized[index];
+            let elem = vec_serialized[index + 1];
+            vec_reconstructed.push(elem);
+            index += 2;
+        }
+
+        vec_reconstructed
+    }
 
     #[test]
     fn test_save_data_from_vector() {

@@ -1,6 +1,7 @@
 //! Módulo encargado de la preparación de los mensajes tipo gossip.
 
 // IMPORTS
+use crate::cluster::comms::failing_node::start_pfail_procedure;
 use crate::cluster::state::flags::PFAIL;
 use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::GOSSIP_TYPE;
@@ -54,19 +55,46 @@ impl GossipSender {
         known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
         k: u64,
     ) {
-        if let Some(gossip_data) = set_gossip_data(&node_data, known_nodes, &self.tracker, k) {
+        let mut tracker = self.tracker.write().unwrap();
+        if let Some(node_id) = tracker.verify_timeout() {
+            let mut k_nodes_write = known_nodes.write().unwrap();
+            let failing_node = k_nodes_write.get_mut(&node_id).unwrap();
+            println!("# SEETEE COMO PFAIL {}", node_id);
+            failing_node.get_flags_mut().set(PFAIL);
+            let failing_node_id = failing_node.get_id();
+            drop(k_nodes_write);
+            start_pfail_procedure(
+                failing_node_id,
+                node_data.clone(),
+                known_nodes.clone(),
+                self.node_output.set_broadcast_channel(),
+            ); // TODO: Ojo que esto puede dar un race!!!
+        }
+        drop(tracker);
+
+        if let Some(gossip_data) = set_gossip_data(&node_data, &known_nodes, k) {
             self.ping_id += 1;
-            let message = create_gossip_msg(self.ping_id, 0, node_data, gossip_data.0);
+            let origin_id = node_data.read().unwrap().get_id().clone();
+            let message = create_gossip_msg(add_id_to_number(origin_id.clone(), self.ping_id), "_".to_string(), node_data, gossip_data.0);
+            println!("# Gossip a {}, _{}", gossip_data.1, self.ping_id);
+
+            let mut aux = known_nodes.write().unwrap();
+            let dst_node = aux.get_mut(&gossip_data.1).unwrap();
+            if !dst_node.has_addr() {
+                self.node_output
+                    .open_connection_with(dst_node.get_id(), dst_node.get_addr());
+                dst_node.addr_is_set();
+            }
+
             self.node_output
-                .send_to_node(gossip_data.1, message, Some(self.ping_id));
+                .send_to_node(&gossip_data.1, message, Some(add_id_to_number(origin_id, self.ping_id)));
         }
     }
 }
 
 pub fn set_gossip_data(
     node_data: &Arc<RwLock<NodeData>>,
-    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-    tracker_lock: &Arc<RwLock<TimeTracker>>,
+    known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     k: u64,
 ) -> Option<(Vec<GossipEntry>, NodeId)> {
     // Nodo no manda gossip a B si B está en la lista de los gossipeados.
@@ -79,7 +107,7 @@ pub fn set_gossip_data(
     let node_data_aux = node_data.read().unwrap();
 
     println!(
-        "####\nID {:?} SLOTS {:?} STATE {:?}",
+        "####\nID {:?} SLOTS {:?} FLAGS {:?} PFAILS ----",
         node_data_aux.get_id(),
         node_data_aux.get_slots(),
         node_data_aux.get_flags(),
@@ -88,18 +116,6 @@ pub fn set_gossip_data(
 
     // La selección del dst no tiene que estar sesgada, para poder enviarle al que creo fallado, por si revive
     let dst = select_dst_node(&node_data_aux.get_id(), &ids);
-    drop(known_nodes_aux);
-
-    let mut tracker = tracker_lock.write().unwrap();
-    if let Some(node_id) = tracker.verify_timeout() {
-        let mut k_nodes_write = known_nodes.write().unwrap();
-        let failing_node = k_nodes_write.get_mut(&node_id).unwrap();
-        failing_node.get_flags_mut().set(PFAIL);
-        drop(k_nodes_write);
-    }
-    drop(tracker);
-
-    let known_nodes_aux = known_nodes.read().unwrap();
     let mut gossip_data = select_nodes_to_gossip(&known_nodes_aux, &ids, &dst, k);
     gossip_data.push(node_data_aux.get_own_gossip_entry());
     Some((gossip_data, dst))
@@ -108,10 +124,11 @@ pub fn set_gossip_data(
 fn print_slots(known_node: &RwLockReadGuard<HashMap<NodeId, KnownNode>>) {
     for node in known_node.values() {
         println!(
-            "ID {:?} SLOTS {:?} STATE {:?}",
+            "ID {:?} SLOTS {:?} FLAGS {:?} PFAILS {:?}",
             node.get_id(),
             node.get_slots(),
-            node.get_flags()
+            node.flags_detail(),
+            node.get_pfails(),
         );
     }
 }
@@ -148,8 +165,8 @@ fn select_nodes_to_gossip(
 }
 
 pub fn create_gossip_msg(
-    ping_id: u64,
-    pong_id: u64,
+    ping_id: String,
+    pong_id: String,
     node_data_lock: Arc<RwLock<NodeData>>,
     gossip_data: Vec<GossipEntry>,
 ) -> NodeMessage {
@@ -168,11 +185,15 @@ pub fn create_gossip_msg(
     let payload = aux.serialize();
 
     NodeMessage::new(
-        node_data.get_port().parse::<u16>().unwrap(),
+        node_data.get_port(),
         GOSSIP_TYPE,
         payload.len() as u16,
         payload,
     )
+}
+
+fn add_id_to_number(id: String, num: u64) -> String {
+    format!("{}_{}", id, num)
 }
 
 fn select_dst_node(node_id: &NodeId, ids: &Vec<NodeId>) -> NodeId {

@@ -35,11 +35,14 @@ impl NodeData {
     pub fn new(configs: NodeConfigs, node_id: NodeId) -> Self {
         let addr = configs.get_addr();
         let port = configs.get_node_port();
+        let mut node_flags = NodeFlags::new();
+        node_flags.set(ME);
+        node_flags.set(ALIVE);
         NodeData {
             node_id,
             current_epoch: 0,
             config_epoch: 0,
-            node_flags: NodeFlags::new(),
+            node_flags,
             slot_range: configs.get_hash_slots(), // Rango vacio
             master_id: None,
             addr,
@@ -104,8 +107,8 @@ impl NodeData {
         self.addr.clone()
     }
 
-    pub fn get_port(&self) -> String {
-        self.port.to_string()
+    pub fn get_port(&self) -> u16 {
+        self.port
     }
 
     pub fn get_flags(&self) -> NodeFlags {

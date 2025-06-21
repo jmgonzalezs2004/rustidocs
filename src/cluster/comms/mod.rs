@@ -1,3 +1,4 @@
+pub mod failing_node;
 pub(crate) mod gossip_message;
 mod gossip_receiver;
 pub mod gossip_sender;

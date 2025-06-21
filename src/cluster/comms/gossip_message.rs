@@ -1,24 +1,28 @@
 use crate::cluster::state::flags::NodeFlags;
 use crate::cluster::types::{Epoch, NodeId, SlotRange, TimeStamp};
+use crate::cluster::utils::system_time_to_i64;
 use std::io::{Cursor, Read};
+use std::net::SocketAddr;
+use std::time::SystemTime;
 
 #[derive(Debug)]
 pub struct GossipMessage {
-    ping_id: u64,
-    pong_id: u64,
+    ping_id: String, // TODO MANEJAR SERIALIZER
+    pong_id: String, // TODO IDEM
     sender_id: NodeId,
     sender_ip: String,
     sender_port: u16,
     sender_slots: SlotRange,
     config_epoch: Epoch,
     flags: NodeFlags,
+    sender_entry: GossipEntry,
     entries: Vec<GossipEntry>,
 }
 
 impl GossipMessage {
     pub fn new(
-        ping_id: u64,
-        pong_id: u64,
+        ping_id: String,
+        pong_id: String,
         sender_id: NodeId,
         sender_ip: String,
         sender_port: u16,
@@ -27,6 +31,15 @@ impl GossipMessage {
         flags: NodeFlags,
         entries: Vec<GossipEntry>,
     ) -> Self {
+        let sender_entry = GossipEntry::new(
+            sender_id.clone(),
+            sender_ip.clone(),
+            sender_port,
+            sender_slots,
+            config_epoch,
+            flags.clone(),
+            system_time_to_i64(SystemTime::now()),
+        );
         GossipMessage {
             ping_id,
             pong_id,
@@ -36,16 +49,17 @@ impl GossipMessage {
             sender_slots,
             config_epoch,
             flags,
+            sender_entry,
             entries,
         }
     }
 
-    pub fn get_ping_id(&self) -> u64 {
-        self.ping_id
+    pub fn get_ping_id(&self) -> String {
+        self.ping_id.clone()
     }
 
-    pub fn get_pong_id(&self) -> u64 {
-        self.pong_id
+    pub fn get_pong_id(&self) -> String {
+        self.pong_id.clone()
     }
 
     pub fn get_entries(&self) -> Vec<GossipEntry> {
@@ -56,27 +70,39 @@ impl GossipMessage {
         self.sender_id.to_string()
     }
 
-    pub fn get_sender_ip(&self) -> String {
+    pub fn get_sender_entry(&self) -> GossipEntry {
+        self.sender_entry.clone()
+    }
+
+    // TODO: Eliminar si no hacen falta
+    /*pub fn get_sender_ip(&self) -> String {
         self.sender_ip.to_string()
+    }*/
+
+    pub fn get_sender_addr(&self) -> SocketAddr {
+        format!("{}:{}", self.sender_ip, self.sender_port+10000).parse().unwrap() // Ver de donde seteo ese sender_port
     }
 
-    pub fn get_sender_port(&self) -> u16 {
-        self.sender_port
-    }
-
-    pub fn get_sender_slots(&self) -> SlotRange {
+    /*pub fn get_sender_slots(&self) -> SlotRange {
         self.sender_slots
     }
 
     pub fn get_config_epoch(&self) -> Epoch {
         self.config_epoch
-    }
+    }*/
 
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
 
-        res.extend_from_slice(&self.ping_id.to_be_bytes());
-        res.extend_from_slice(&self.pong_id.to_be_bytes());
+        let ping_id_bytes = self.ping_id.as_bytes();
+        let ping_id_len = ping_id_bytes.len() as u16;
+        res.extend_from_slice(&ping_id_len.to_be_bytes());
+        res.extend_from_slice(ping_id_bytes);
+
+        let pong_id_bytes = self.pong_id.as_bytes();
+        let pong_id_len = pong_id_bytes.len() as u16;
+        res.extend_from_slice(&pong_id_len.to_be_bytes());
+        res.extend_from_slice(pong_id_bytes);
 
         let sender_id_bytes = self.sender_id.as_bytes();
         let sender_id_len = sender_id_bytes.len() as u16;
@@ -97,6 +123,8 @@ impl GossipMessage {
 
         res.extend_from_slice(&self.flags.to_be_bytes());
 
+        res.extend(&self.sender_entry.serialize());
+
         let entries_len = self.entries.len() as u16;
         res.extend_from_slice(&entries_len.to_be_bytes());
         for entry in &self.entries {
@@ -110,17 +138,29 @@ impl GossipMessage {
     pub fn from_bytes(mut data: &[u8]) -> Result<Self, String> {
         let mut cursor = Cursor::new(&mut data);
 
-        let mut ping_id_buf = [0u8; 8];
+        let mut len_ping_id_buf = [0u8; 2];
         cursor
-            .read_exact(&mut ping_id_buf)
-            .map_err(|_| "ping_id err")?;
-        let ping_id = u64::from_be_bytes(ping_id_buf);
+            .read_exact(&mut len_ping_id_buf)
+            .map_err(|_| "ping_id len err")?;
+        let ping_id_len = u16::from_be_bytes(len_ping_id_buf) as usize;
 
-        let mut pong_id_buf = [0u8; 8];
+        let mut ping_id_bytes = vec![0u8; ping_id_len];
         cursor
-            .read_exact(&mut pong_id_buf)
-            .map_err(|_| "ping_id err")?;
-        let pong_id = u64::from_be_bytes(pong_id_buf);
+            .read_exact(&mut ping_id_bytes)
+            .map_err(|_| "ping_id len err")?;
+        let ping_id = String::from_utf8(ping_id_bytes).map_err(|_| "ping_id len str err")?;
+
+        let mut len_pong_id_buf = [0u8; 2];
+        cursor
+            .read_exact(&mut len_pong_id_buf)
+            .map_err(|_| "pong_id len err")?;
+        let pong_id_len = u16::from_be_bytes(len_pong_id_buf) as usize;
+
+        let mut pong_id_bytes = vec![0u8; pong_id_len];
+        cursor
+            .read_exact(&mut pong_id_bytes)
+            .map_err(|_| "pong_id len err")?;
+        let pong_id = String::from_utf8(pong_id_bytes).map_err(|_| "pong_id len str err")?;
 
         let mut len_id_buf = [0u8; 2];
         cursor
@@ -168,15 +208,13 @@ impl GossipMessage {
             .map_err(|_| "epoch")?;
         let config_epoch = u64::from_be_bytes(config_epoch_buf);
 
-        let mut role_buf = [0u8; 1];
-        let mut state_buf = [0u8; 1];
-        cursor.read_exact(&mut role_buf).map_err(|_| "role")?;
-        let role = u8::from_be_bytes(role_buf);
-        cursor.read_exact(&mut state_buf).map_err(|_| "state")?;
-        let state = u8::from_be_bytes(state_buf);
+        let mut flag_buf = [0u8; 1];
+        cursor.read_exact(&mut flag_buf).map_err(|_| "role")?;
+        let flag = u8::from_be_bytes(flag_buf);
         let mut flags = NodeFlags::new();
-        flags.set(role);
-        flags.set(state);
+        flags.set(flag);
+
+        let sender_entry = GossipEntry::from_bytes(&mut cursor).map_err(|_| "sender entry")?;
 
         // Leer cantidad de entries (u16)
         let mut entries_len_buf = [0u8; 2];
@@ -201,6 +239,7 @@ impl GossipMessage {
             sender_slots,
             config_epoch,
             flags,
+            sender_entry,
             entries,
         })
     }
@@ -245,12 +284,24 @@ impl GossipEntry {
         self.node_id.clone()
     }
 
+    pub fn set_id(&mut self, node_id: NodeId) {
+        self.node_id = node_id;
+    }
+
     pub fn get_ip(&self) -> String {
         self.node_ip.clone()
     }
 
+    pub fn set_ip(&mut self, ip: String) {
+        self.node_ip = ip;
+    }
+
     pub fn get_port(&self) -> u16 {
         self.node_port
+    }
+
+    pub fn set_port(&mut self, port: u16) {
+        self.node_port = port;
     }
 
     pub fn set_slots(&mut self, slots: SlotRange) {
@@ -271,10 +322,6 @@ impl GossipEntry {
 
     pub fn get_config_epoch(&self) -> Epoch {
         self.config_epoch
-    }
-
-    pub fn get_role(&self) -> u8 {
-        self.flags.get_role()
     }
 
     pub fn get_state(&self) -> u8 {
@@ -353,19 +400,14 @@ impl GossipEntry {
             .map_err(|_| "config epoch buf")?;
         let config_epoch = u64::from_be_bytes(config_epoch_buf);
 
-        let mut role_bytes = [0u8; 1];
+        let mut flag_bytes = [0u8; 1];
         reader
-            .read_exact(&mut role_bytes)
+            .read_exact(&mut flag_bytes)
             .map_err(|_| "role bytes")?;
-        let role = u8::from_be_bytes(role_bytes);
-
-        let mut state_buf = [0u8; 1];
-        reader.read_exact(&mut state_buf).map_err(|_| "state buf")?;
-        let state = u8::from_be_bytes(state_buf);
+        let flag = u8::from_be_bytes(flag_bytes);
 
         let mut flags = NodeFlags::new();
-        flags.set(role);
-        flags.set(state);
+        flags.set(flag);
 
         let mut last_pong_buf = [0u8; 8];
         reader
