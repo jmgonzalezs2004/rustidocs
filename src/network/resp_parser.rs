@@ -58,6 +58,9 @@ pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Result<RespMessage, RespPa
     if n == 0 {
         return Err(RespParserError::FormatError("Fin de stream".to_string()));
     }
+    if !line.ends_with("\r\n") {
+        return Err(RespParserError::FormatError("Línea no termina en CRLF".to_string()));
+    }
 
     let prefix = line
         .chars()
@@ -68,6 +71,9 @@ pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Result<RespMessage, RespPa
     match prefix {
         // Arrays
         '*' => {
+            if content == "-1" {
+                return Ok(RespMessage::BulkString(None));
+            }
             let count = usize::from_str(content).map_err(|e: std::num::ParseIntError| {
                 RespParserError::ParseIntError(e.to_string())
             })?;
@@ -122,6 +128,9 @@ pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Result<RespMessage, RespPa
                 reader
                     .read_line(&mut buf)
                     .map_err(|e| RespParserError::IoError(e.to_string()))?;
+                if !buf.ends_with("\r\n") {
+                    return Err(RespParserError::FormatError("BulkError no termina en CRLF".to_string()));
+                }
                 let value = buf.trim_end_matches("\r\n").to_string();
                 if value.len() != len as usize {
                     return Err(RespParserError::InvalidLength);
@@ -141,6 +150,9 @@ pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Result<RespMessage, RespPa
                 reader
                     .read_line(&mut buf)
                     .map_err(|e| RespParserError::IoError(e.to_string()))?;
+                if !buf.ends_with("\r\n") {
+                    return Err(RespParserError::FormatError("BulkString no termina en CRLF".to_string()));
+                }
                 let value = buf.trim_end_matches("\r\n").to_string();
                 if value.len() != len as usize {
                     return Err(RespParserError::InvalidLength);

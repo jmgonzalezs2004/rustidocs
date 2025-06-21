@@ -793,38 +793,6 @@ pub fn start_replica_sync(
     });
 }
 
-fn process_cluster_info_message(
-    data: Vec<u8>,
-    _node_data: Arc<RwLock<NodeData>>,
-    _output_sender: Sender<(NodeId, SocketAddr)>,
-    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-) -> Result<(), String> {
-    let cluster_info = String::from_utf8(data)
-        .map_err(|e| format!("Error deserializando información del cluster: {}", e))?;
-    let mut nodes = known_nodes
-        .write()
-        .map_err(|e| format!("Error al obtener write lock en known_nodes: {}", e))?;
-    for line in cluster_info.lines() {
-        if line.is_empty() {
-            continue;
-        }
-        let parts: Vec<&str> = line.split('|').collect();
-        if parts.len() != 3 {
-            continue;
-        }
-        let node_id = parts[0].to_string();
-        let ip = parts[1].to_string();
-        let port = parts[2]
-            .parse::<u16>()
-            .map_err(|e| format!("Error parseando puerto '{}': {}", parts[2], e))?;
-        if !nodes.contains_key(&node_id) {
-            let new_node = KnownNode::new(node_id.clone(), ip, port);
-            nodes.insert(node_id, new_node);
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
