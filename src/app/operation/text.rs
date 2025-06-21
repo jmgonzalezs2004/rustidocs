@@ -157,7 +157,6 @@ impl TextOperation {
             _ => self.clone(),
         }
     }
-
     /// Transformación cuando esta operación es delete y la otra es insert.
     /// Si la otra insert está antes o igual que esta delete, desplazamos hacia adelante la posición.
     fn transform_delete_insert(&self, other: &Self) -> Self {

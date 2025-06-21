@@ -36,7 +36,6 @@ where
             version: 0,
         }
     }
-
     // Dada una instruccion en bruto, se la transforma a la ultima version
     // de la operacion, aplicando las operaciones que faltan desde la version base
     // hasta la version actual del servicio de control.
