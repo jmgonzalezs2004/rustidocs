@@ -147,7 +147,10 @@ impl RedisApp {
                                             .zip(old_content.chars())
                                             .position(|(a, b)| a != b)
                                             .unwrap_or_else(|| {
-                                                std::cmp::min(new_content.len(), old_content.len())
+                                                std::cmp::min(
+                                                    new_content.chars().count(),
+                                                    old_content.chars().count(),
+                                                )
                                             });
 
                                         // Encuentra el último índice común desde el final
@@ -162,35 +165,48 @@ impl RedisApp {
                                             end_old -= 1;
                                         }
 
-                                        let change_description =
-                                            if new_content.len() > old_content.len() {
-                                                // Inserción (uno o varios caracteres)
+                                        let change_description = if new_content.chars().count()
+                                            > old_content.chars().count()
+                                        {
+                                            // Inserción (uno o varios caracteres)
+                                            let count = end_new.saturating_sub(start);
+                                            if count > 0 {
                                                 let added: String = new_content
                                                     .chars()
                                                     .skip(start)
-                                                    .take(end_new - start)
+                                                    .take(count)
                                                     .collect();
                                                 format!(
                                                     "Texto agregado en posición {}: \"{}\"",
                                                     start, added
                                                 )
-                                            } else if new_content.len() < old_content.len() {
-                                                // Eliminación (uno o varios caracteres)
+                                            } else {
+                                                "Texto agregado (sin detalles)".to_string()
+                                            }
+                                        } else if new_content.chars().count()
+                                            < old_content.chars().count()
+                                        {
+                                            // Eliminación (uno o varios caracteres)
+                                            let count = end_old.saturating_sub(start);
+                                            if count > 0 {
                                                 let removed: String = old_content
                                                     .chars()
                                                     .skip(start)
-                                                    .take(end_old - start)
+                                                    .take(count)
                                                     .collect();
                                                 format!(
                                                     "Texto eliminado en posición {}: \"{}\"",
                                                     start, removed
                                                 )
-                                            } else if new_content != old_content {
-                                                "Texto modificado".to_string()
                                             } else {
-                                                "Cambio detectado (sin diferencias significativas)"
-                                                    .to_string()
-                                            };
+                                                "Texto eliminado (sin detalles)".to_string()
+                                            }
+                                        } else if new_content != old_content {
+                                            "Texto modificado".to_string()
+                                        } else {
+                                            "Cambio detectado (sin diferencias significativas)"
+                                                .to_string()
+                                        };
 
                                         *last_content_lock = Some(new_content);
 
