@@ -48,7 +48,6 @@ impl NodeOutput {
                                 println!("#### NO HAY UNA CONEXION #############");
                             }
                         }
-                        
                     }
                     Err(_) => {
                         thread::sleep(Duration::from_secs(2));
@@ -81,9 +80,9 @@ impl NodeOutput {
         node_addr: SocketAddr,
     ) {
         if map.read().unwrap().contains_key(&node_id) {
-            return
+            return;
         }
-        
+
         let max_retries = 5;
         let mut attempt = 0;
 
@@ -119,7 +118,7 @@ impl NodeOutput {
         NodeOutput::add_node_socket(self.node_sockets.clone(), node_id, node_addr);
     }
 
-    pub fn send_to_node(&mut self, node_id: &NodeId, msg: NodeMessage, ping_id: Option<String>) {
+    pub fn send_to_node(&mut self, node_id: &NodeId, msg: NodeMessage, ping_id: Option<u64>) {
         // TODO redirigir al hilo sender!!! porque esto es lo mismo que el otro
         let map = self.node_sockets.read().unwrap();
 

@@ -45,7 +45,7 @@ impl GossipSender {
     ) {
         loop {
             self._ping(node_data.clone(), known_nodes.clone(), k);
-            thread::sleep(Duration::from_secs(t));
+            thread::sleep(Duration::from_millis(t));
         }
     }
 
@@ -68,14 +68,13 @@ impl GossipSender {
                 node_data.clone(),
                 known_nodes.clone(),
                 self.node_output.set_broadcast_channel(),
-            ); // TODO: Ojo que esto puede dar un race!!!
+            );
         }
         drop(tracker);
 
         if let Some(gossip_data) = set_gossip_data(&node_data, &known_nodes, k) {
             self.ping_id += 1;
-            let origin_id = node_data.read().unwrap().get_id().clone();
-            let message = create_gossip_msg(add_id_to_number(origin_id.clone(), self.ping_id), "_".to_string(), node_data, gossip_data.0);
+            let message = create_gossip_msg(self.ping_id, 0, node_data, gossip_data.0);
             println!("# Gossip a {}, _{}", gossip_data.1, self.ping_id);
 
             let mut aux = known_nodes.write().unwrap();
@@ -87,7 +86,7 @@ impl GossipSender {
             }
 
             self.node_output
-                .send_to_node(&gossip_data.1, message, Some(add_id_to_number(origin_id, self.ping_id)));
+                .send_to_node(&gossip_data.1, message, Some(self.ping_id));
         }
     }
 }
@@ -165,8 +164,8 @@ fn select_nodes_to_gossip(
 }
 
 pub fn create_gossip_msg(
-    ping_id: String,
-    pong_id: String,
+    ping_id: u64,
+    pong_id: u64,
     node_data_lock: Arc<RwLock<NodeData>>,
     gossip_data: Vec<GossipEntry>,
 ) -> NodeMessage {
@@ -177,7 +176,7 @@ pub fn create_gossip_msg(
         node_data.get_id(),
         node_data.get_addr().ip().to_string(),
         node_data.get_addr().port(),
-        node_data.get_slots(), // TODO, identificar y guardar el ping id
+        node_data.get_slots(),
         node_data.get_cepoch(),
         node_data.get_flags(),
         gossip_data,
@@ -190,10 +189,6 @@ pub fn create_gossip_msg(
         payload.len() as u16,
         payload,
     )
-}
-
-fn add_id_to_number(id: String, num: u64) -> String {
-    format!("{}_{}", id, num)
 }
 
 fn select_dst_node(node_id: &NodeId, ids: &Vec<NodeId>) -> NodeId {

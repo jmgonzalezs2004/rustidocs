@@ -2,7 +2,7 @@
 
 // IMPORTS
 use crate::cluster::time_tracker::TimeTracker;
-use crate::cluster::types::NodeMessage;
+use crate::cluster::types::{NodeMessage, SlotRange};
 use crate::{
     cluster::{
         comms::{
@@ -31,6 +31,11 @@ use std::{
     thread,
 };
 
+pub static NODE_TIMEOUT: u64 = 10000; // Tiempo en ms hasta timeout para ping/pong.
+pub static PING_INTERVAL: u64 = 1000; // Tiempo en ms hasta el próximo ping.
+pub static GOSSIP_SECTION_ENTRIES: u64 = 3;
+pub static SLOTS_RANGE: SlotRange = (0, 16383);
+
 pub struct ClusterNode {
     configs: NodeConfigs,
     node_data: Arc<RwLock<NodeData>>,
@@ -39,15 +44,15 @@ pub struct ClusterNode {
 }
 
 impl ClusterNode {
-    pub fn new(settings: NodeConfigs) -> Self {
-        let logger = AofLogger::new(settings.clone());
+    pub fn new(configs: NodeConfigs) -> Self {
+        let logger = AofLogger::new(configs.clone());
         let node_data = Arc::new(RwLock::new(NodeData::new(
-            settings.clone(),
-            settings.get_id(),
+            configs.clone(),
+            configs.get_id(),
         )));
         let known_nodes = Arc::new(RwLock::new(HashMap::<NodeId, KnownNode>::new()));
         ClusterNode {
-            configs: settings,
+            configs,
             node_data,
             logger,
             known_nodes,
@@ -72,7 +77,7 @@ impl ClusterNode {
             Some(self.node_data.clone()),
         );
         println!(
-            "Node stated in {} with ID: {}",
+            "[NODE] Node started, addr {} with ID {}",
             self.configs.get_addr(),
             self.configs.get_id()
         );
@@ -152,7 +157,7 @@ impl ClusterNode {
     ) {
         // Inicializar conexión con otro nodo si se pasa
         if let Some(addr) = known_node {
-            println!("Intentando conectar con nodo conocido: {}", addr);
+            println!("[CLUSTER] Trying to connect with {}", addr);
             let addr_clone = addr.clone();
             if let Ok(mut stream) = TcpStream::connect(addr) {
                 let join_msg = JoinMessage::new(
@@ -163,22 +168,16 @@ impl ClusterNode {
                 let data = join_msg.to_bytes();
                 let length = data.len() as u16;
                 let aux = NodeMessage::new(settings.get_node_port(), JOIN_TYPE, length, data);
-
-                // Armamos el paquete completo: tipo (1 byte), largo (2 bytes), data
-                //let mut msg = vec![JOIN_TYPE];
-                //msg.extend_from_slice(&length.to_be_bytes());
-                //msg.extend_from_slice(&data);
-
                 stream.write_all(&aux.serialize()).unwrap();
-                println!("JoinMessage enviado a {}", addr_clone);
+                println!("[CLUSTER] JoinMessage sent to {}", addr_clone);
             } else {
-                println!("No se pudo conectar con {}", addr_clone);
+                println!("[CLUSTER] couldn't connect with {}", addr_clone);
             }
         } else {
-            // por default el nodo se inicia como master con todos los slots disponibles
-            println!("Soy el primer nodo, me quedo con todos los slots disponibles");
+            // Por default el nodo se inicia como master con todos los slots disponibles
+            println!("[CLUSTER] First node of the cluster, taking every slot");
             if let Some(node_data) = node_data {
-                node_data.write().unwrap().set_slots((0, 16383));
+                node_data.write().unwrap().set_slots(SLOTS_RANGE);
                 node_data.write().unwrap().set_as_master();
             }
         }
@@ -188,9 +187,8 @@ impl ClusterNode {
         let (output_sender, output_receiver) = channel::<(NodeId, SocketAddr, Option<Vec<u8>>)>();
         let settings_listener_clone = self.node_data.clone();
         let nodes_ref_clone = self.known_nodes.clone();
-        let tracker = Arc::new(RwLock::new(TimeTracker::new(10000)));
+        let tracker = Arc::new(RwLock::new(TimeTracker::new(NODE_TIMEOUT)));
         let tracker_clone = tracker.clone();
-        //let node_data_clone = self.node_data.clone();
         let _ = thread::Builder::new()
             .name("node_listener".to_string())
             .spawn(move || {
@@ -205,6 +203,6 @@ impl ClusterNode {
         let node_output = NodeOutput::new(output_receiver, tracker.clone());
 
         let mut gossip_sender = GossipSender::new(node_output, tracker);
-        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), 2, 1);
+        gossip_sender.ping(self.node_data.clone(), self.known_nodes.clone(), GOSSIP_SECTION_ENTRIES,  PING_INTERVAL);
     }
 }

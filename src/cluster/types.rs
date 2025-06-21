@@ -17,13 +17,9 @@ pub const FAIL_TYPE: u8 = 3;
 
 pub struct NodeMessage {
     src_port: u16,
-    request_type: u8, // 0 = ping, 1 = pong, 2 = gossip
-    //pub sender_id: NodeId,
-    //pub entries: Vec<GossipEntry>,
-    //pub timestamp: TimeStamp,
-    //pub epoch: Epoch,
-    long_data: u16, // Opcional, para enviar datos adicionales, son bits
-    data: Vec<u8>,  // Opcional, para enviar datos adicionales, son bits
+    request_type: u8,
+    long_data: u16, // Opcional, para enviar datos adicionales
+    data: Vec<u8>,  // Opcional, para enviar datos adicionales
 }
 
 impl NodeMessage {
@@ -48,12 +44,12 @@ impl NodeMessage {
 
 #[derive(Clone, Debug)]
 pub struct KnownNode {
+    // TODO: epoch normal
     node_id: NodeId,
     node_ip: String,
     node_port: u16,
     slots: SlotRange,
-    config_epoch: u64,
-    // TODO: epoch normal
+    config_epoch: Epoch,
     flags: NodeFlags,
     last_ping_sent: TimeStamp,
     last_pong_received: TimeStamp,
@@ -64,12 +60,11 @@ pub struct KnownNode {
 
 impl KnownNode {
     pub fn new(node_id: String, node_ip: String, node_port: u16) -> Self {
-        // defaults, auxs
         KnownNode {
             node_id,
             node_ip,
             node_port,
-            slots: (0 as u16, 0 as u16),
+            slots: (0u16, 0u16),
             config_epoch: 0,
             flags: NodeFlags::new(),
             last_ping_sent: -1,
@@ -110,7 +105,8 @@ impl KnownNode {
     pub fn update(&mut self, latest: GossipEntry) {
         if self.config_epoch > latest.get_config_epoch()
             || self.last_pong_received > latest.get_last_pong_time()
-            || self.flags.is_set(FAIL) // Si está como FAIL ya no lo puedo tocar más
+            || self.flags.is_set(FAIL)
+        // Si está como FAIL ya no lo puedo tocar más
         {
             return;
         }
@@ -121,8 +117,7 @@ impl KnownNode {
     }
 
     pub fn force_update(&mut self, latest: GossipEntry) {
-        if self.config_epoch > latest.get_config_epoch()
-        {
+        if self.config_epoch > latest.get_config_epoch() {
             return;
         }
         self.slots = latest.get_slots();

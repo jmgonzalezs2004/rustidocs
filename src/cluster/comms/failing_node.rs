@@ -1,89 +1,94 @@
 use crate::cluster::comms::gossip_message::GossipEntry;
+use crate::cluster::comms::gossip_receiver::process_gossip_entries;
 use crate::cluster::comms::gossip_sender::set_gossip_data;
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::types::{Epoch, FAIL_TYPE, KnownNode, NodeId, NodeMessage};
+use crate::cluster::utils::{read_string_from_buffer, read_u16_from_buffer, read_u64_from_buffer};
 use std::collections::HashMap;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
-use crate::cluster::comms::gossip_receiver::process_gossip_entries;
+use crate::cluster::cluster_node::NODE_TIMEOUT;
+
+static FAIL_REPORT_VALIDITY_MULT: u64 = 2;
 
 pub fn start_pfail_procedure(
     pfail_id: NodeId,
-    sender_data: Arc<RwLock<NodeData>>,
-    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    sender_data_lock: Arc<RwLock<NodeData>>,
+    known_nodes_lock: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     broadcast_sender: Sender<Vec<u8>>,
 ) {
     thread::spawn(move || {
-        thread::sleep(Duration::from_millis(10000 * 2)); // TODO: NUMEROS MAGICOS!!!!!
-        let known_nodes_aux = known_nodes.read().unwrap();
+        thread::sleep(Duration::from_millis(NODE_TIMEOUT * FAIL_REPORT_VALIDITY_MULT));
+        let known_nodes = known_nodes_lock.read().unwrap();
         let mut masters = 0;
         let mut recognizes_pfail = 1; // Me cuento a mi mismo
 
-        for node in known_nodes_aux.iter() {
+        for node in known_nodes.iter() {
             if node.1.is_master() {
                 masters += 1;
                 if node.1.recognized_as_pfail(&pfail_id) {
-                    // HashSet para buscar mas rápio
                     recognizes_pfail += 1;
                 }
             }
         }
-
-        drop(known_nodes_aux);
+        drop(known_nodes);
+        
         if recognizes_pfail > masters / 2 {
-
-            start_fail_procedure(pfail_id, sender_data, known_nodes, broadcast_sender);
+            start_fail_procedure(pfail_id, sender_data_lock, known_nodes_lock, broadcast_sender);
         }
     });
 }
 
 fn start_fail_procedure(
     pfail_id: NodeId,
-    sender_data: Arc<RwLock<NodeData>>,
+    sender_data_lock: Arc<RwLock<NodeData>>,
     known_nodes_lock: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     broadcast_sender: Sender<Vec<u8>>,
 ) {
-    println!("Se seteo uno como fail {}", pfail_id);
+    println!("[CLUSTER] Node {} is declared as FAIL", pfail_id);
     let mut known_nodes = known_nodes_lock.write().unwrap();
     let failing_node = known_nodes.get_mut(&pfail_id).unwrap();
     failing_node.set_fail();
     drop(known_nodes);
 
-    let fail_message = FailMessage::new(pfail_id, &sender_data, &known_nodes_lock);
+    let fail_message = FailMessage::new(pfail_id, &sender_data_lock, &known_nodes_lock);
     let bytes = fail_message.serialize();
-    let aux = sender_data.read().unwrap();
-    let broadcast_message = NodeMessage::new(aux.get_port(), FAIL_TYPE, bytes.len() as u16, bytes);
-    
-    drop(aux);
+    let sender_data = sender_data_lock.read().unwrap();
+    let broadcast_message =
+        NodeMessage::new(sender_data.get_port(), FAIL_TYPE, bytes.len() as u16, bytes);
+    drop(sender_data);
+
     if let Err(_) = broadcast_sender.send(broadcast_message.serialize()) {
-        println!("Error al enviar el mensaje broadcast por el pipe");
+        println!("[NODE] Error when sending the broadcast message");
     }
 }
 
-
 pub fn process_node_fail_msg(
     data: Vec<u8>,
-    node_data: Arc<RwLock<NodeData>>,
+    node_data_lock: Arc<RwLock<NodeData>>,
     known_nodes_lock: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
 ) -> Result<(), String> {
     let fail_msg = FailMessage::from_bytes(&data)?;
     let failing_id = fail_msg.get_failing_id();
 
+    if failing_id == node_data_lock.read().unwrap().get_id() {
+        return Err("[CLUSTER] Error - Node isn't failing".to_string());
+    }
+
     let mut known_nodes = known_nodes_lock.write().unwrap();
-    println!("#### KNOWN {:?} NODO {} BUSCA DECLARAR FAIL A {}", known_nodes, fail_msg.get_sender_id(), failing_id);
-    let failing_node = known_nodes.get_mut(&failing_id).unwrap(); // TODO: Esta linea tiro un PANIC! -> De alguna manera me busco a mi mismo
+    let failing_node = known_nodes.get_mut(&failing_id).unwrap();
     failing_node.set_fail();
     drop(known_nodes);
 
     process_gossip_entries(
         &known_nodes_lock,
-        &node_data,
+        &node_data_lock,
         fail_msg.get_gossip_entries(),
         fail_msg.get_sender_id(),
     );
-    // TODO: Triggerear las demás acciones que le sigan al nodo declarado como FAIl!
+    // TODO: Triggerear las demás acciones que le sigan al nodo declarado como FAIl
     Ok(())
 }
 
@@ -155,62 +160,27 @@ impl FailMessage {
         buffer.extend_from_slice(&pfail_id_len.to_be_bytes());
         buffer.extend_from_slice(pfail_id_bytes);
 
-        // TODO: Modularizar con el de gossip message
-        let entries_len = self.gossip_entries.len() as u16;
-        buffer.extend_from_slice(&entries_len.to_be_bytes());
-        for entry in &self.gossip_entries {
-            buffer.extend(entry.serialize());
-        }
+        buffer.extend(GossipEntry::serialize_vector(&self.gossip_entries));
 
         buffer
     }
 
     pub fn from_bytes(mut data: &[u8]) -> Result<Self, String> {
-        use std::io::Read;
+        let sender_id_len = read_u16_from_buffer(&mut data)?;
+        let sender_id = read_string_from_buffer(&mut data, sender_id_len as usize)?;
 
-        // TODO: Rehusar con el resto!
-        fn read_u16(data: &mut &[u8]) -> Result<u16, String> {
-            let mut buf = [0u8; 2];
-            data.read_exact(&mut buf)
-                .map_err(|_| "Unable to read u16")?;
-            Ok(u16::from_be_bytes(buf))
-        }
+        let sender_ip_len = read_u16_from_buffer(&mut data)?;
+        let sender_ip = read_string_from_buffer(&mut data, sender_ip_len as usize)?;
 
-        // Read sender_id
-        let sender_id_len = read_u16(&mut data)? as usize;
-        let mut sender_id_bytes = vec![0u8; sender_id_len];
-        data.read_exact(&mut sender_id_bytes)
-            .map_err(|_| "sender_id buf")?;
-        let sender_id = String::from_utf8(sender_id_bytes).map_err(|_| "sender_id")?;
+        let sender_port = read_u16_from_buffer(&mut data)?;
 
-        // Read sender_ip
-        let sender_ip_len = read_u16(&mut data)? as usize;
-        let mut sender_ip_bytes = vec![0u8; sender_ip_len];
-        data.read_exact(&mut sender_ip_bytes)
-            .map_err(|_| "sender_ip buf")?;
-        let sender_ip = String::from_utf8(sender_ip_bytes).map_err(|_| "sender_ip")?;
+        let sender_config_epoch = read_u64_from_buffer(&mut data)?;
 
-        // Read sender_port
-        let mut port_buf = [0u8; 2];
-        data.read_exact(&mut port_buf)
-            .map_err(|_| "sender_port buf")?;
-        let sender_port = u16::from_be_bytes(port_buf);
+        let pfail_id_len = read_u16_from_buffer(&mut data)?;
+        let failing_id = read_string_from_buffer(&mut data, pfail_id_len as usize)?;
 
-        // Read sender_config_epoch
-        let mut config_epoch_buf = [0u8; 8];
-        data.read_exact(&mut config_epoch_buf)
-            .map_err(|_| "sender_config_epoch buf")?;
-        let sender_config_epoch = u64::from_be_bytes(config_epoch_buf);
-
-        // Read failing_id
-        let pfail_id_len = read_u16(&mut data)? as usize;
-        let mut pfail_id_bytes = vec![0u8; pfail_id_len];
-        data.read_exact(&mut pfail_id_bytes)
-            .map_err(|_| "fail_id buf")?;
-        let failing_id = String::from_utf8(pfail_id_bytes).map_err(|_| "fail_id")?;
-        // Read gossip_entries
-        let entries_len = read_u16(&mut data)? as usize;
-        let mut gossip_entries = Vec::with_capacity(entries_len);
+        let entries_len = read_u16_from_buffer(&mut data)?;
+        let mut gossip_entries = Vec::with_capacity(entries_len as usize);
         for _ in 0..entries_len {
             if let Ok(entry) = GossipEntry::from_bytes(&mut data) {
                 gossip_entries.push(entry);

@@ -13,7 +13,6 @@ pub const ME: u8 = 0b0100_0000; // 64
 pub struct NodeFlags(u8);
 
 impl NodeFlags {
-    
     /// Devuelve un nuevo conjunto con todas las get_flags desactivadas.
     pub fn new() -> Self {
         NodeFlags(0)
@@ -41,6 +40,8 @@ impl NodeFlags {
             }
             MASTER => self.unset(SLAVE),
             SLAVE => self.unset(MASTER),
+            HANDSHAKE => self.unset(NOADDR),
+            NOADDR => self.unset(HANDSHAKE),
             _ => {}
         }
     }
@@ -79,7 +80,7 @@ impl NodeFlags {
         if self.is_set(SLAVE) {
             aux.set(SLAVE);
         }
-        
+
         bytes.extend_from_slice(&aux.get_state().to_be_bytes());
         bytes
     }
@@ -99,12 +100,14 @@ impl NodeFlags {
         };
         let noaddr = if self.is_set(NOADDR) {
             "NOADDR"
+        } else if self.is_set(HANDSHAKE) {
+            "HANDSHAKE"
         } else {
             "CONNECTED"
         };
         format!("({},{},{})", role, state, noaddr)
     }
-    
+
     pub fn state_contains(state: u8, flag: u8) -> bool {
         (state & flag) == flag
     }

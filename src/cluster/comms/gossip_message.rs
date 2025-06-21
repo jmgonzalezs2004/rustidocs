@@ -1,45 +1,40 @@
 use crate::cluster::state::flags::NodeFlags;
 use crate::cluster::types::{Epoch, NodeId, SlotRange, TimeStamp};
-use crate::cluster::utils::system_time_to_i64;
+use crate::cluster::utils::{
+    read_string_from_buffer, read_timestamp_from_buffer, read_u8_from_buffer, read_u16_from_buffer,
+    read_u64_from_buffer,
+};
 use std::io::{Cursor, Read};
 use std::net::SocketAddr;
-use std::time::SystemTime;
+
+pub static NO_PING_ID: u64 = 0;
+pub static NO_PONG_ID: u64 = 0;
 
 #[derive(Debug)]
 pub struct GossipMessage {
-    ping_id: String, // TODO MANEJAR SERIALIZER
-    pong_id: String, // TODO IDEM
+    ping_id: u64,
+    pong_id: u64,
     sender_id: NodeId,
     sender_ip: String,
     sender_port: u16,
     sender_slots: SlotRange,
     config_epoch: Epoch,
     flags: NodeFlags,
-    sender_entry: GossipEntry,
-    entries: Vec<GossipEntry>,
+    gossip_entries: Vec<GossipEntry>,
 }
 
 impl GossipMessage {
     pub fn new(
-        ping_id: String,
-        pong_id: String,
+        ping_id: u64,
+        pong_id: u64,
         sender_id: NodeId,
         sender_ip: String,
         sender_port: u16,
         sender_slots: SlotRange,
         config_epoch: Epoch,
         flags: NodeFlags,
-        entries: Vec<GossipEntry>,
+        gossip_entries: Vec<GossipEntry>,
     ) -> Self {
-        let sender_entry = GossipEntry::new(
-            sender_id.clone(),
-            sender_ip.clone(),
-            sender_port,
-            sender_slots,
-            config_epoch,
-            flags.clone(),
-            system_time_to_i64(SystemTime::now()),
-        );
         GossipMessage {
             ping_id,
             pong_id,
@@ -49,29 +44,24 @@ impl GossipMessage {
             sender_slots,
             config_epoch,
             flags,
-            sender_entry,
-            entries,
+            gossip_entries,
         }
     }
 
-    pub fn get_ping_id(&self) -> String {
-        self.ping_id.clone()
+    pub fn get_ping_id(&self) -> u64 {
+        self.ping_id
     }
 
-    pub fn get_pong_id(&self) -> String {
-        self.pong_id.clone()
+    pub fn get_pong_id(&self) -> u64 {
+        self.pong_id
     }
 
     pub fn get_entries(&self) -> Vec<GossipEntry> {
-        self.entries.clone()
+        self.gossip_entries.clone()
     }
 
     pub fn get_sender_id(&self) -> String {
         self.sender_id.to_string()
-    }
-
-    pub fn get_sender_entry(&self) -> GossipEntry {
-        self.sender_entry.clone()
     }
 
     // TODO: Eliminar si no hacen falta
@@ -80,7 +70,9 @@ impl GossipMessage {
     }*/
 
     pub fn get_sender_addr(&self) -> SocketAddr {
-        format!("{}:{}", self.sender_ip, self.sender_port+10000).parse().unwrap() // Ver de donde seteo ese sender_port
+        format!("{}:{}", self.sender_ip, self.sender_port + 10000)
+            .parse()
+            .unwrap() // Ver de donde seteo ese sender_port
     }
 
     /*pub fn get_sender_slots(&self) -> SlotRange {
@@ -94,15 +86,9 @@ impl GossipMessage {
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
 
-        let ping_id_bytes = self.ping_id.as_bytes();
-        let ping_id_len = ping_id_bytes.len() as u16;
-        res.extend_from_slice(&ping_id_len.to_be_bytes());
-        res.extend_from_slice(ping_id_bytes);
+        res.extend_from_slice(&self.ping_id.to_be_bytes());
 
-        let pong_id_bytes = self.pong_id.as_bytes();
-        let pong_id_len = pong_id_bytes.len() as u16;
-        res.extend_from_slice(&pong_id_len.to_be_bytes());
-        res.extend_from_slice(pong_id_bytes);
+        res.extend_from_slice(&self.pong_id.to_be_bytes());
 
         let sender_id_bytes = self.sender_id.as_bytes();
         let sender_id_len = sender_id_bytes.len() as u16;
@@ -123,13 +109,7 @@ impl GossipMessage {
 
         res.extend_from_slice(&self.flags.to_be_bytes());
 
-        res.extend(&self.sender_entry.serialize());
-
-        let entries_len = self.entries.len() as u16;
-        res.extend_from_slice(&entries_len.to_be_bytes());
-        for entry in &self.entries {
-            res.extend(entry.serialize());
-        }
+        res.extend(GossipEntry::serialize_vector(&self.gossip_entries));
 
         res
     }
@@ -138,93 +118,30 @@ impl GossipMessage {
     pub fn from_bytes(mut data: &[u8]) -> Result<Self, String> {
         let mut cursor = Cursor::new(&mut data);
 
-        let mut len_ping_id_buf = [0u8; 2];
-        cursor
-            .read_exact(&mut len_ping_id_buf)
-            .map_err(|_| "ping_id len err")?;
-        let ping_id_len = u16::from_be_bytes(len_ping_id_buf) as usize;
+        let ping_id = read_u64_from_buffer(&mut cursor)?;
+        let pong_id = read_u64_from_buffer(&mut cursor)?;
 
-        let mut ping_id_bytes = vec![0u8; ping_id_len];
-        cursor
-            .read_exact(&mut ping_id_bytes)
-            .map_err(|_| "ping_id len err")?;
-        let ping_id = String::from_utf8(ping_id_bytes).map_err(|_| "ping_id len str err")?;
+        let sender_id_len = read_u16_from_buffer(&mut cursor)?;
+        let sender_id = read_string_from_buffer(&mut cursor, sender_id_len as usize)?;
 
-        let mut len_pong_id_buf = [0u8; 2];
-        cursor
-            .read_exact(&mut len_pong_id_buf)
-            .map_err(|_| "pong_id len err")?;
-        let pong_id_len = u16::from_be_bytes(len_pong_id_buf) as usize;
+        let sender_ip_len = read_u16_from_buffer(&mut cursor)?;
+        let sender_ip = read_string_from_buffer(&mut cursor, sender_ip_len as usize)?;
 
-        let mut pong_id_bytes = vec![0u8; pong_id_len];
-        cursor
-            .read_exact(&mut pong_id_bytes)
-            .map_err(|_| "pong_id len err")?;
-        let pong_id = String::from_utf8(pong_id_bytes).map_err(|_| "pong_id len str err")?;
+        let sender_port = read_u16_from_buffer(&mut cursor)?;
 
-        let mut len_id_buf = [0u8; 2];
-        cursor
-            .read_exact(&mut len_id_buf)
-            .map_err(|_| "sender_id len")?;
-        let sender_id_len = u16::from_be_bytes(len_id_buf) as usize;
-        let mut sender_id_bytes = vec![0u8; sender_id_len];
-        cursor
-            .read_exact(&mut sender_id_bytes)
-            .map_err(|_| "sender_id bytes")?;
-        let sender_id = String::from_utf8(sender_id_bytes).map_err(|_| "sender_id utf8")?;
-
-        let mut len_ip_buf = [0u8; 2];
-        cursor
-            .read_exact(&mut len_ip_buf)
-            .map_err(|_| "sender_ip len")?;
-        let sender_ip_len = u16::from_be_bytes(len_ip_buf) as usize;
-        let mut sender_ip_bytes = vec![0u8; sender_ip_len];
-        cursor
-            .read_exact(&mut sender_ip_bytes)
-            .map_err(|_| "sender_ip len")?;
-        let sender_ip = String::from_utf8(sender_ip_bytes).map_err(|_| "sender ip utf8")?;
-
-        let mut port_buf = [0u8; 2];
-        cursor
-            .read_exact(&mut port_buf)
-            .map_err(|_| "sender_port")?;
-        let sender_port = u16::from_be_bytes(port_buf);
-
-        let mut slot_start_buf = [0u8, 2];
-        cursor
-            .read_exact(&mut slot_start_buf)
-            .map_err(|_| "slot start buf")?;
-        let slot_start = u16::from_be_bytes(slot_start_buf);
-        let mut slot_end_buf = [0u8, 2];
-        cursor
-            .read_exact(&mut slot_end_buf)
-            .map_err(|_| "slot end buf")?;
-        let slot_end = u16::from_be_bytes(slot_end_buf);
+        let slot_start = read_u16_from_buffer(&mut cursor)?;
+        let slot_end = read_u16_from_buffer(&mut cursor)?;
         let sender_slots = (slot_start, slot_end);
 
-        let mut config_epoch_buf = [0u8; 8];
-        cursor
-            .read_exact(&mut config_epoch_buf)
-            .map_err(|_| "epoch")?;
-        let config_epoch = u64::from_be_bytes(config_epoch_buf);
+        let config_epoch = read_u64_from_buffer(&mut cursor)?;
 
-        let mut flag_buf = [0u8; 1];
-        cursor.read_exact(&mut flag_buf).map_err(|_| "role")?;
-        let flag = u8::from_be_bytes(flag_buf);
+        let flag = read_u8_from_buffer(&mut cursor)?;
         let mut flags = NodeFlags::new();
         flags.set(flag);
 
-        let sender_entry = GossipEntry::from_bytes(&mut cursor).map_err(|_| "sender entry")?;
+        let entries_len = read_u16_from_buffer(&mut cursor)?;
 
-        // Leer cantidad de entries (u16)
-        let mut entries_len_buf = [0u8; 2];
-        cursor
-            .read_exact(&mut entries_len_buf)
-            .map_err(|_| "entries_len")?;
-        let entries_len = u16::from_be_bytes(entries_len_buf) as usize;
-
-        // Leer cada entry (debes tener un método GossipEntry::from_bytes)
-        let mut entries = Vec::with_capacity(entries_len);
+        let mut entries = Vec::with_capacity(entries_len as usize);
         for _ in 0..entries_len {
             let entry = GossipEntry::from_bytes(&mut cursor).map_err(|e| e)?;
             entries.push(entry);
@@ -239,8 +156,7 @@ impl GossipMessage {
             sender_slots,
             config_epoch,
             flags,
-            sender_entry,
-            entries,
+            gossip_entries: entries,
         })
     }
 }
@@ -249,13 +165,13 @@ impl GossipMessage {
 pub struct GossipEntry {
     // TODO: Incluir el resto después
     // TODO: falta epoch normal
+    // TODO: Revisar si al final necesito last_ping_sent: TimeStamp.
     node_id: NodeId,
     node_ip: String,
     node_port: u16,
     config_epoch: Epoch,
     slots: SlotRange,
     flags: NodeFlags,
-    //last_ping_sent: TimeStamp, // TODO: Revisar si al final deja de importar.
     last_pong_received: TimeStamp,
 }
 
@@ -352,68 +268,42 @@ impl GossipEntry {
 
         res.extend_from_slice(&self.config_epoch.to_be_bytes());
 
-        res.extend_from_slice(&self.flags.to_be_bytes()); // Agrega 2 de u8
+        res.extend_from_slice(&self.flags.to_be_bytes());
 
-        res.extend_from_slice(&self.last_pong_received.to_be_bytes()); // 8 de u8
+        res.extend_from_slice(&self.last_pong_received.to_be_bytes());
         res
     }
 
+    pub fn serialize_vector(entries: &Vec<Self>) -> Vec<u8> {
+        let entries_len = entries.len() as u16;
+        let mut buffer = Vec::new();
+        buffer.extend_from_slice(&entries_len.to_be_bytes());
+        for entry in entries {
+            buffer.extend(entry.serialize());
+        }
+        buffer
+    }
+
     pub fn from_bytes<R: Read>(reader: &mut R) -> Result<Self, String> {
-        let mut len_id_buf = [0u8; 2];
-        reader
-            .read_exact(&mut len_id_buf)
-            .map_err(|_| "node_id len")?;
-        let node_id_len = u16::from_be_bytes(len_id_buf);
-        let mut node_id_bytes = vec![0u8; node_id_len as usize];
-        reader
-            .read_exact(&mut node_id_bytes)
-            .map_err(|_| "node_id bytes1")?;
-        let node_id = String::from_utf8(node_id_bytes).map_err(|_| "node_id utf8")?;
+        let node_id_len = read_u16_from_buffer(reader)?;
+        let node_id = read_string_from_buffer(reader, node_id_len as usize)?;
 
-        let mut ip_buf = [0u8; 2];
-        reader.read_exact(&mut ip_buf).map_err(|_| "node_id len")?;
-        let node_ip_len = u16::from_be_bytes(ip_buf);
-        let mut node_ip_bytes = vec![0u8; node_ip_len as usize];
-        reader
-            .read_exact(&mut node_ip_bytes)
-            .map_err(|_| "node_id bytes2")?;
-        let node_ip = String::from_utf8(node_ip_bytes).map_err(|_| "node_ip utf8")?;
-        let mut port_buf = [0u8; 2];
-        reader.read_exact(&mut port_buf).map_err(|_| "node_port")?;
-        let node_port = u16::from_be_bytes(port_buf);
+        let node_ip_len = read_u16_from_buffer(reader)?;
+        let node_ip = read_string_from_buffer(reader, node_ip_len as usize)?;
 
-        let mut slots_start_buf = [0u8; 2];
-        reader
-            .read_exact(&mut slots_start_buf)
-            .map_err(|_| "slots_start_buf")?;
-        let slot_start_range = u16::from_be_bytes(slots_start_buf);
-        let mut slots_end_buf = [0u8; 2];
-        reader
-            .read_exact(&mut slots_end_buf)
-            .map_err(|_| "slots_end_buf")?;
-        let slot_end_range = u16::from_be_bytes(slots_end_buf);
+        let node_port = read_u16_from_buffer(reader)?;
+
+        let slot_start_range = read_u16_from_buffer(reader)?;
+        let slot_end_range = read_u16_from_buffer(reader)?;
         let slots: SlotRange = (slot_start_range, slot_end_range);
 
-        let mut config_epoch_buf = [0u8; 8];
-        reader
-            .read_exact(&mut config_epoch_buf)
-            .map_err(|_| "config epoch buf")?;
-        let config_epoch = u64::from_be_bytes(config_epoch_buf);
+        let config_epoch = read_u64_from_buffer(reader)?;
 
-        let mut flag_bytes = [0u8; 1];
-        reader
-            .read_exact(&mut flag_bytes)
-            .map_err(|_| "role bytes")?;
-        let flag = u8::from_be_bytes(flag_bytes);
-
+        let flag = read_u8_from_buffer(reader)?;
         let mut flags = NodeFlags::new();
         flags.set(flag);
 
-        let mut last_pong_buf = [0u8; 8];
-        reader
-            .read_exact(&mut last_pong_buf)
-            .map_err(|_| "last_pong_buf")?;
-        let last_pong_received = TimeStamp::from_be_bytes(last_pong_buf);
+        let last_pong_received = read_timestamp_from_buffer(reader)? as i64;
 
         Ok(GossipEntry {
             node_id,

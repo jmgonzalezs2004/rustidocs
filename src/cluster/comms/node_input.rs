@@ -2,26 +2,23 @@
 //! y los mensajes propios de la comunicación internodal.
 
 // IMPORTS
-use crate::cluster::comms::failing_node::{process_node_fail_msg, FailMessage};
-use crate::cluster::comms::gossip_message::GossipMessage;
-use crate::cluster::comms::gossip_receiver::{process_gossip_entries, process_gossip_msg};
+use crate::cluster::comms::failing_node::{process_node_fail_msg};
+use crate::cluster::comms::gossip_receiver::{process_gossip_msg};
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::time_tracker::TimeTracker;
-use crate::cluster::types::NodeMessage;
 use crate::cluster::{
-    comms::join_message::{JoinMessage, handle_join_message},
-    sharding::rehash_message::RehashMessage,
     types::{FAIL_TYPE, GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, REHASH_TYPE},
 };
-use std::sync::RwLockWriteGuard;
 use std::{
     collections::HashMap,
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     sync::{Arc, RwLock, mpsc::Sender},
     thread,
 };
-use eframe::egui::accesskit::Node;
+use crate::cluster::comms::join_message::process_join_msg;
+use crate::cluster::sharding::rehash_message::process_rehash_msg;
+use crate::cluster::utils::{read_payload_from_buffer, read_u16_from_buffer, read_u8_from_buffer};
 // TODO: estaría bueno poner la lógica de cada tipo de mensaje en una estructura
 // separada, para que node_input.rs no tenga toda la implementación de los mensajes,
 // sino que solo se encargue de recibirlos y despacharlos a la estructura correspondiente.
@@ -41,13 +38,13 @@ pub fn start_listening(
     let node_ip_str = format!("{}:{}", ip, port + 10000);
     let node_addr: SocketAddr = node_ip_str.parse().unwrap();
 
-    let listener = TcpListener::bind(node_addr).unwrap(); // TODO: Si inicio dos en un mismo puerto rompe
-    println!("Listening node communication on: {}", node_addr);
+    let listener = TcpListener::bind(node_addr).unwrap();
+    println!("[NODE] Listening node communication on {}", node_addr);
 
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
-                println!("Nuevo stream con: {}", stream.peer_addr().unwrap());
+                println!("[CLUSTER] New TcpStream with {}", stream.peer_addr().unwrap());
                 let node_data_aux = node_data_lock.clone();
                 let output_sender_aux = output_sender.clone();
                 let known_nodes_aux = known_nodes.clone();
@@ -64,9 +61,7 @@ pub fn start_listening(
                     );
                 });
             }
-            Err(e) => {
-                println!("Connection failed: {}", e);
-            }
+            Err(e) => println!("Connection failed: {}", e),
         }
     }
 }
@@ -121,146 +116,19 @@ fn read_stream(
     src_addr: &SocketAddr,
     tracker_lock: &Arc<RwLock<TimeTracker>>,
 ) -> Result<(), String> {
-    // Ahora sí intentamos leer los 3 bloques: tipo (1 byte), len (2 bytes), datos
-    let mut src_port_bytes = [0u8; 2];
-    buffer
-        .read_exact(&mut src_port_bytes)
-        .map_err(|_| "Error while reading src_port".to_string())?;
-    let src_port = u16::from_be_bytes(src_port_bytes);
+    let src_port = read_u16_from_buffer(buffer)?;
     let src_addr = format!("{}:{}", src_addr.ip(), src_port).parse().unwrap();
+    let request_type = read_u8_from_buffer(buffer)?;
+    let large_data_len = read_u16_from_buffer(buffer)?;
+    let data = read_payload_from_buffer(buffer, large_data_len as usize)?;
 
-    let mut req_type_bytes = [0u8; 1];
-    buffer
-        .read_exact(&mut req_type_bytes)
-        .map_err(|_| "Error while reading request_type".to_string())?;
-    let request_type = req_type_bytes[0];
-
-    let mut large_data_bytes = [0u8; 2];
-    buffer
-        .read_exact(&mut large_data_bytes)
-        .map_err(|_| "Error while reading data length".to_string())?;
-    let large_data_len = u16::from_be_bytes(large_data_bytes);
-
-    let mut data = vec![0u8; large_data_len as usize];
-    buffer
-        .read_exact(&mut data)
-        .map_err(|e| format!("Error while reading data itself {}", e))?;
-
-    process_message(
-        request_type,
-        data,
-        node_data.clone(),
-        output_sender.clone(),
-        known_nodes.clone(),
-        src_addr,
-        tracker_lock.clone(),
-    )
-}
-
-fn process_message(
-    // TODO: otro mas que cambia el orden
-    request_type: u8,
-    data: Vec<u8>,
-    node_data: Arc<RwLock<NodeData>>,
-    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
-    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-    src_addr: SocketAddr,
-    tracker_lock: Arc<RwLock<TimeTracker>>,
-) -> Result<(), String> {
     match request_type {
-        GOSSIP_TYPE => process_gossip_msg(data, node_data, output_sender, known_nodes, tracker_lock),
-        JOIN_TYPE => process_join_msg(data, node_data, output_sender, known_nodes),
-        REHASH_TYPE => process_rehash_msg(data, node_data, src_addr, output_sender),
-        FAIL_TYPE => process_node_fail_msg(data, node_data, known_nodes),
+        GOSSIP_TYPE => process_gossip_msg(data, node_data.clone(), output_sender.clone(), known_nodes.clone(), tracker_lock.clone()),
+        JOIN_TYPE => process_join_msg(data, node_data.clone(), output_sender.clone(), known_nodes.clone()),
+        REHASH_TYPE => process_rehash_msg(data, node_data.clone(), src_addr),
+        FAIL_TYPE => process_node_fail_msg(data, node_data.clone(), known_nodes.clone()),
         _ => Err("Wrong message type received".to_string()),
     }
-}
-
-fn process_join_msg(
-    data: Vec<u8>,
-    node_data: Arc<RwLock<NodeData>>,
-    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
-    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-) -> Result<(), String> {
-    let join_msg = JoinMessage::from_bytes(&data)
-        .map_err(|_| "Error when processing the join message".to_string())?;
-    //println!("JoinMessage recibido: {:?}", join_msg);
-    handle_join_message(join_msg, &output_sender, &known_nodes, &node_data);
-    Ok(())
-}
-
-pub fn send_first_gossip(
-    addr: SocketAddr,
-    node_data: RwLockWriteGuard<NodeData>,
-) -> Result<(), String> {
-    match TcpStream::connect(addr) {
-        Ok(mut stream) => {
-            let entry = node_data.get_own_gossip_entry();
-            // TODO: Los campos de gossip message son los del header común, no van ahí.
-            // TODO: Epoch sale del NodeData!
-            // TODO: Debería pasar por el node output
-            let gossip_msg = GossipMessage::new(
-                "_".to_string(),
-                "_".to_string(),
-                node_data.get_id(),
-                node_data.get_addr().ip().to_string(),
-                node_data.get_addr().port(),
-                node_data.get_slots(),
-                node_data.get_cepoch(),
-                node_data.get_flags(),
-                vec![entry],
-            );
-            let aux = gossip_msg.serialize();
-
-            //println!("puerto seleccionado: {}", node_data.get_port());
-            let message =
-                NodeMessage::new(node_data.get_port(), GOSSIP_TYPE, aux.len() as u16, aux);
-            match stream
-                .write_all(&message.serialize())
-                .map_err(|_| "Error {}")
-            {
-                Ok(_) => Ok(()),
-                Err(_) => Err("Error sending data".to_string()),
-            }
-        }
-        Err(e) => {
-            println!("Failed to connect: {}", e);
-            Err("Failed to connect to server".to_string())
-        }
-    }
-}
-
-// ID ->
-fn process_rehash_msg(
-    data: Vec<u8>,
-    node_data_lock: Arc<RwLock<NodeData>>,
-    src_addr: SocketAddr,
-    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
-) -> Result<(), String> {
-    let rehash_msg = RehashMessage::from_bytes(&data)
-        .map_err(|_| "Error when processing the rehash message".to_string())?;
-    //println!("RehashMessage recibido: {:?}", rehash_msg);
-    // Guardo la conexión si es nueva.
-
-    let mut node_data = node_data_lock.write().unwrap();
-    if rehash_msg.node_id == node_data.get_id() {
-        node_data.set_slots((rehash_msg.start_slot, rehash_msg.end_slot));
-        println!(
-            "Actualizado hash_slots del nodo {}: {:?}",
-            rehash_msg.node_id,
-            node_data.get_slots()
-        );
-        // Mando un clon para no tener el write abierto mas de lo que debería.
-        // TODO ANTES de mandar un node msg, tengo que declarar en el header el puerto src (la ip si o si la conozco)
-        node_data.add_cepoch();
-        send_first_gossip(src_addr, node_data)?;
-        return Ok(());
-    }
-    println!(
-        "RehashMessage no era para este nodo ({})",
-        node_data.get_id()
-    );
-    Err("Wrong rehash msg".to_string())
 }
 
 //metodo para que las réplicas se sincronicen con el master

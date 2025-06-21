@@ -1,4 +1,4 @@
-use crate::cluster::state::flags::{ALIVE, NOADDR};
+use crate::cluster::state::flags::{ALIVE};
 use crate::cluster::{
     sharding::rehash_message::RehashMessage,
     state::{
@@ -13,6 +13,20 @@ use std::{
     net::SocketAddr,
     sync::{Arc, RwLock, mpsc::Sender},
 };
+
+
+pub fn process_join_msg(
+    data: Vec<u8>,
+    node_data: Arc<RwLock<NodeData>>,
+    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
+    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+) -> Result<(), String> {
+    let join_msg = JoinMessage::from_bytes(&data)
+        .map_err(|_| "Error when processing the join message".to_string())?;
+    //println!("JoinMessage recibido: {:?}", join_msg);
+    handle_join_message(join_msg, &output_sender, &known_nodes, &node_data);
+    Ok(())
+}
 
 #[derive(Debug, Clone)]
 pub struct JoinMessage {
