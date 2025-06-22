@@ -168,7 +168,7 @@ mod tests {
         let client_id = 99u64;
         let channel = "chan".to_string();
 
-        let msg = Message::<DummyState, DummyOp>::State(state.clone(), version, client_id);
+        let _msg = Message::<DummyState, DummyOp>::State(state.clone(), version, client_id);
         // Genera el argumento limpio (sin RESP)
         let mut argument: Vec<u8> = Vec::new();
         argument.push(1); // STATE
