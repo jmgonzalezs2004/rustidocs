@@ -566,3 +566,13 @@
 99694:M 22 Jun 2025 19:01:02.531 - Starting DB retrieve from ./dump.rdb
 99694:M 22 Jun 2025 19:01:02.531 - DB retrieve from ./dump.rdb finished with 8 items
 99694:M 22 Jun 2025 19:01:02.532 * Server listening on 127.0.0.1:7004
+103209:M 22 Jun 2025 19:08:59.935 * AOF Logger started
+103209:M 22 Jun 2025 19:08:59.935 . Client AA000 issued PING with []
+103209:M 22 Jun 2025 19:08:59.935 * Client AA000 disconnected
+103209:M 22 Jun 2025 19:08:59.936 * AOF Logger started
+103209:M 22 Jun 2025 19:08:59.937 . Client AA000 issued DISCONNECT with []
+103209:M 22 Jun 2025 19:08:59.949 * AOF Logger started
+103209:M 22 Jun 2025 19:08:59.950 * AOF Logger started
+103209:M 22 Jun 2025 19:08:59.954 * AOF Logger started
+103209:M 22 Jun 2025 19:08:59.959 * AOF Logger started
+103209:M 22 Jun 2025 19:08:59.964 * AOF Logger started
