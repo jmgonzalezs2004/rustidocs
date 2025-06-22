@@ -13,7 +13,7 @@ mod tests {
 
     #[test]
     fn test_simple_local_insert() {
-        let mut client = Client::new_no_output(String::new(),0, 1);
+        let mut client = Client::new(String::new(), 1);
 
         client.apply_local_operation(TextOperation::Insert {
             position: 0,
@@ -27,7 +27,7 @@ mod tests {
 
     #[test]
     fn test_local_insert_with_ack() {
-        let mut client = Client::new_no_output(String::new(),0, 1);
+        let mut client = Client::new(String::new(), 1);
 
         client.apply_local_operation(TextOperation::Insert {
             position: 0,
@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn test_concurrent_insert_remote() {
-        let mut client = Client::new_no_output(String::new(),0, 1);
+        let mut client = Client::new(String::new(), 1);
 
         client.apply_local_operation(TextOperation::Insert {
             position: 0,
@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn test_concurrent_delete_remote() {
-        let mut client = Client::new_no_output(String::new(),0, 1);
+        let mut client = Client::new(String::new(), 1);
 
         client.apply_local_operation(TextOperation::Insert {
             position: 0,
@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn test_remote_insert_before_local() {
-        let mut client = Client::new_no_output(String::new(),0, 1);
+        let mut client = Client::new(String::new(), 1);
 
         client.apply_local_operation(TextOperation::Insert {
             position: 1,

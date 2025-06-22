@@ -1,5 +1,3 @@
-pub mod failing_node;
-pub mod gossip_message;
 mod gossip_receiver;
 pub mod gossip_sender;
 pub mod join_message;

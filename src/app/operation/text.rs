@@ -4,30 +4,6 @@ const INSERT: u8 = 0;
 const DELETE: u8 = 1;
 const NO_OPERATION: u8 = 2;
 
-impl ParsableBytes for String{
-    fn to_bytes(&self) -> Vec<u8> {
-        let bytes = self.as_bytes();
-        let mut result = Vec::with_capacity(8 + bytes.len());
-        result.extend((bytes.len() as u64).to_le_bytes());
-        result.extend(bytes);
-        result
-    }
-
-    fn from_bytes(bytes: &[u8]) -> Option<(Self, usize)> {
-        if bytes.len() < 8 {
-            return None;
-        }
-        let len = u64::from_le_bytes(bytes[0..8].try_into().ok()?);
-        let len = len as usize;
-        if bytes.len() < 8 + len {
-            return None;
-        }
-        let string = String::from_utf8(bytes[8..8 + len].to_vec()).ok()?;
-        Some((string, 8 + len))
-    }
-}
-
-
 /// Operaciones de texto que pueden ser aplicadas a un documento de texto.
 /// Estas operaciones incluyen insertar un caracter en una posicion especifica
 /// o eliminar un caracter de una posicion especifica.
@@ -396,43 +372,4 @@ mod tests {
         let bytes = vec![0, 0, 0];
         assert!(TextOperation::from_bytes(&bytes).is_none());
     }
-
-    
-    #[test]
-    fn test_string_to_bytes_and_back() {
-        let original = String::from("Hola mundo!");
-        let bytes = original.to_bytes();
-        let (parsed, used) = String::from_bytes(&bytes).unwrap();
-        assert_eq!(original, parsed);
-        assert_eq!(used, bytes.len());
-    }
-
-    #[test]
-    fn test_empty_string() {
-        let original = String::new();
-        let bytes = original.to_bytes();
-        let (parsed, used) = String::from_bytes(&bytes).unwrap();
-        assert_eq!(original, parsed);
-        assert_eq!(used, bytes.len());
-    }
-
-    #[test]
-    fn test_unicode_string() {
-        let original = String::from("¡Hola, 世界!");
-        let bytes = original.to_bytes();
-        let (parsed, used) = String::from_bytes(&bytes).unwrap();
-        assert_eq!(original, parsed);
-        assert_eq!(used, bytes.len());
-    }
-
-    #[test]
-    fn test_string_invalid_bytes() {
-        // Menos de 8 bytes (no hay longitud)
-        assert!(String::from_bytes(&[1, 2, 3]).is_none());
-        // Longitud mayor que los datos disponibles
-        let mut bytes = 10u64.to_le_bytes().to_vec();
-        bytes.extend(b"abc");
-        assert!(String::from_bytes(&bytes).is_none());
-    }
 }
-

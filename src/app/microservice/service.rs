@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::app::{
-    microservice::control::control_service::{self, ControlService},
+    microservice::control::control_service::ControlService,
     network::{
         header::{InstructionType, Message},
         redis_parser::read_resp_bulk_string,
@@ -16,8 +16,6 @@ use crate::app::{
 pub struct Service<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,
-    D: ParsableBytes + Clone,
-
 {
     pub doc_name: String,
     pub doc_hash: String,
@@ -29,8 +27,6 @@ where
 impl<D, O> Service<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,
-    D: ParsableBytes + Clone,
-
 {
     pub fn new(
         doc_name: String,
@@ -63,6 +59,11 @@ where
                 Ok(contenido) => {
                     if let Some(message) = Message::<D, O>::resp_to_message(&contenido) {
                         match message {
+                            Message::State(_) => {
+                                // Manejar el estado si es necesario
+                                println!("Recibido estado, pero no implementado.");
+                            }
+
                             Message::Instruction(instruction_type, instruction) => {
                                 match instruction_type {
                                     // Ignora las responses propias
@@ -78,22 +79,11 @@ where
                                         let response: Message<D, O> =
                                             Message::create_response(instruction);
                                         let pub_message =
-                                            response.message_to_pub(&self.doc_channel);
+                                            response.message_to_pub(self.doc_channel.clone());
                                         self.redis_stream.write_all(&pub_message).unwrap();
                                     }
                                 }
                             }
-                            
-                            Message::Init(client_id) => {
-                                let data = self.control_service.data.clone();
-                                let version = self.control_service.version;
-            
-                                let state: Message<D, O>= Message::State(data,version,client_id);
-                                let pub_message = state.message_to_pub(&self.doc_channel);
-                                self.redis_stream.write_all(&pub_message).unwrap();
-
-                            }
-                            _ => continue,
                         }
                     } else {
                         eprintln!("No se pudo parsear la oepracion: {:?}", contenido);

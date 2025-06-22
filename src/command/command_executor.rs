@@ -712,7 +712,8 @@ hash-slots 0-16383
     ) {
         let (tx, rx) = mpsc::channel();
         let settings = create_test_settings();
-        let node_data = NodeData::new(settings.clone(), "test_node".to_string());
+        let node_data = NodeData::new(settings.clone(), "test_node".to_string())
+            .expect("Failed to create test node data");
 
         let executor = CommandExecutor::new(
             create_test_datastore(),
