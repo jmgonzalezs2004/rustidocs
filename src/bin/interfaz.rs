@@ -13,24 +13,6 @@ use std::{env, path::PathBuf, thread};
 // NUEVO:
 use rfd::FileDialog;
 
-/// Constantes para la interfaz
-const DEFAULT_BUFFER_SIZE: usize = 1024;
-const SLEEP_DURATION_MS: u64 = 100;
-const DEFAULT_HOST: &str = "127.0.0.1";
-
-/// Función principal del binario.
-///
-/// Inicializa la aplicación gráfica con egui y maneja el ciclo de vida
-/// de la interfaz de usuario.
-///
-/// # Arguments
-///
-/// * `args` - Argumentos de línea de comandos (puerto del servidor)
-///
-/// # Returns
-///
-/// * `Ok(())` - Aplicación ejecutada exitosamente
-/// * `Err(eframe::Error)` - Error durante la ejecución de la interfaz
 fn main() -> Result<(), eframe::Error> {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
@@ -40,12 +22,11 @@ fn main() -> Result<(), eframe::Error> {
 
     let options = eframe::NativeOptions::default();
     eframe::run_native(
-        "Redis Cluster - Interfaz Gráfica",
+        "Redis Cluster",
         options,
         Box::new(|_cc| Box::new(RedisApp::new(args))),
     )
 }
-
 
 #[derive(PartialEq)]
 enum CurrentView {
@@ -57,15 +38,11 @@ enum CurrentView {
 
 // MODIFICADO: Añadimos los campos para el monitoreo de archivos
 struct RedisApp {
-    /// Comando actual a enviar
     message: String,
-    /// Respuesta del servidor para comandos normales
     response: String,
     main_stream: Option<TcpStream>,
     sub_stream: Option<TcpStream>,
-
     incoming_messages: Arc<Mutex<String>>,
-    /// Estado de la suscripción pub/sub
     sub_active: Arc<Mutex<bool>>,
 
     current_view: CurrentView,
@@ -86,6 +63,7 @@ struct RedisApp {
     file_events_rx: Arc<Mutex<mpsc::Receiver<String>>>,
     file_notifications: Arc<Mutex<Vec<String>>>,
     last_file_content: Arc<Mutex<Option<String>>>,
+    previous_spreadsheet_data: Vec<Vec<String>>,
 }
 
 impl RedisApp {
@@ -101,31 +79,34 @@ impl RedisApp {
         let main_stream = TcpStream::connect(&address).ok();
         let sub_stream = TcpStream::connect(&address).ok();
 
+        let initial_table = vec![vec![String::new(); 5]; 10];
+
         // Lógica de Redis Pub/Sub (sin cambios)
         if let Some(ref stream) = sub_stream {
             if let Ok(mut clone) = stream.try_clone() {
-                let msg_buffer = Arc::clone(incoming_messages);
-                let flag = Arc::clone(sub_active);
+                let msg_buffer = Arc::clone(&incoming_messages);
+                let flag = Arc::clone(&sub_active);
 
                 thread::spawn(move || {
                     let mut buffer = [0u8; 1024];
                     loop {
                         if *flag.lock().unwrap() {
                             match clone.read(&mut buffer) {
-                                Ok(0) => break, // Conexión cerrada
+                                Ok(0) => break,
                                 Ok(n) => {
                                     let msg = String::from_utf8_lossy(&buffer[..n]).to_string();
                                     msg_buffer.lock().unwrap().push_str(&format!("{}\n", msg));
                                 }
-                                Err(_) => break, // Error de lectura
+                                Err(_) => break,
                             }
                         } else {
-                            thread::sleep(Duration::from_millis(SLEEP_DURATION_MS));
+                            thread::sleep(Duration::from_millis(100));
                         }
                     }
                 });
             }
         }
+
         // NUEVO: Configuración del canal para el polling de archivos
         let (tx, rx) = mpsc::channel();
         let watched_file_path = Arc::new(Mutex::new(None));
@@ -153,8 +134,6 @@ impl RedisApp {
                         Ok(metadata) => {
                             if let Ok(modified) = metadata.modified() {
                                 if let Some(last_mod) = last_modified {
-                                    // ...dentro del thread::spawn(move || { ... }) que monitorea el archivo...
-                                    // ...dentro del thread::spawn(move || { ... }) que monitorea el archivo...
                                     if modified > last_mod {
                                         let new_content =
                                             fs::read_to_string(&path).unwrap_or_default();
@@ -187,63 +166,71 @@ impl RedisApp {
                                             end_old -= 1;
                                         }
 
-                                        let change_description = if new_content.chars().count()
+                                        // NUEVO BLOQUE: descripción detallada por carácter
+                                        let change_descriptions = if new_content.chars().count()
                                             > old_content.chars().count()
                                         {
-                                            // Inserción (uno o varios caracteres)
+                                            // Inserción
                                             let count = end_new.saturating_sub(start);
                                             if count > 0 {
-                                                let added: String = new_content
+                                                let added_chars: Vec<char> = new_content
                                                     .chars()
                                                     .skip(start)
                                                     .take(count)
                                                     .collect();
-                                                format!(
-                                                    "Texto agregado en posición {}: \"{}\"",
-                                                    start, added
-                                                )
+                                                added_chars
+                                                    .iter()
+                                                    .enumerate()
+                                                    .map(|(i, ch)| {
+                                                        format!(
+                                                            "Texto agregado en posición {}: \"{}\"",
+                                                            start + i,
+                                                            ch
+                                                        )
+                                                    })
+                                                    .collect::<Vec<String>>()
                                             } else {
-                                                "Texto agregado (sin detalles)".to_string()
+                                                vec!["Texto agregado (sin detalles)".to_string()]
                                             }
                                         } else if new_content.chars().count()
                                             < old_content.chars().count()
                                         {
-                                            // Eliminación (uno o varios caracteres)
+                                            // Eliminación
                                             let count = end_old.saturating_sub(start);
                                             if count > 0 {
-                                                let removed: String = old_content
+                                                let removed_chars: Vec<char> = old_content
                                                     .chars()
                                                     .skip(start)
                                                     .take(count)
                                                     .collect();
-                                                format!(
-                                                    "Texto eliminado en posición {}: \"{}\"",
-                                                    start, removed
-                                                )
+                                                removed_chars
+                                                    .iter()
+                                                    .map(|ch| format!("Texto eliminado en posición {}: \"{}\"", start, ch))
+                                                    .collect::<Vec<String>>()
                                             } else {
-                                                "Texto eliminado (sin detalles)".to_string()
+                                                vec!["Texto eliminado (sin detalles)".to_string()]
                                             }
                                         } else if new_content != old_content {
-                                            "Texto modificado".to_string()
+                                            vec!["Texto modificado".to_string()]
                                         } else {
-                                            "Cambio detectado (sin diferencias significativas)"
-                                                .to_string()
+                                            vec![
+                                                "Cambio detectado (sin diferencias significativas)"
+                                                    .to_string(),
+                                            ]
                                         };
 
                                         *last_content_lock = Some(new_content);
 
-                                        let _ = tx.send(change_description);
+                                        for desc in change_descriptions {
+                                            let _ = tx.send(desc);
+                                        }
                                     }
-                                    // ...resto del thread...
-                                    // ...resto del thread...
                                 }
                                 last_modified = Some(modified);
                             }
                         }
                         Err(_) => {
-                            // El archivo ya no existe, pero lo teníamos registrado
                             if last_modified.is_some() {
-                                // Notificación de eliminación
                                 let _ = tx.send("ELIMINADO".to_string());
                                 last_modified = None;
                             }
@@ -270,7 +257,7 @@ impl RedisApp {
             login_error_message: String::new(),
             text_editor_content: String::new(),
             text_editor_filename: "untitled.txt".to_string(),
-            spreadsheet_data: vec![vec![String::new(); 5]; 10],
+            // spreadsheet_data: vec![vec![String::new(); 5]; 10],
             open_text_file_requestd: false,
             open_csv_file_requested: false,
             // NUEVO: Inicialización de los campos para el monitoreo
@@ -278,60 +265,74 @@ impl RedisApp {
             file_events_rx: Arc::new(Mutex::new(rx)),
             file_notifications: Arc::new(Mutex::new(Vec::new())),
             last_file_content,
+            spreadsheet_data: initial_table.clone(),
+            previous_spreadsheet_data: initial_table,
         }
     }
 
-    /// Envía un comando al servidor Redis.
-    ///
-    /// Determina si el comando es de suscripción o normal y lo envía
-    /// por el canal correspondiente. Maneja la respuesta y actualiza
-    /// el estado de la aplicación.
     fn send_message(&mut self) {
         // ... (sin cambios en esta función)
         let trimmed = self.message.trim().to_string();
-        if trimmed.is_empty() {
-            return;
-        }
+        let upper = trimmed.to_uppercase();
+        let resp = format_resp_message(&trimmed);
+
+        let is_sub = upper.starts_with("SUBSCRIBE")
+            || upper.starts_with("UNSUBSCRIBE")
+            || upper.starts_with("PSUBSCRIBE")
+            || upper.starts_with("PUNSUBSCRIBE");
+
         if is_sub {
             if let Some(ref mut stream) = self.sub_stream {
-                if stream.write_all(resp.as_bytes()).is_ok() {
-                    let activate = upper.contains("SUBSCRIBE");
-                    *self.sub_active.lock().unwrap() = activate;
-                    self.response = format!(
-                        "Comando {} enviado. {}",
-                        upper,
-                        if activate {
-                            "Escuchando mensajes..."
+                match &resp {
+                    Ok(resp_str) => {
+                        if stream.write_all(resp_str.as_bytes()).is_ok() {
+                            let activate = upper.contains("SUBSCRIBE");
+                            *self.sub_active.lock().unwrap() = activate;
+                            self.response = format!(
+                                "Comando {} enviado. {}",
+                                upper,
+                                if activate {
+                                    "Escuchando mensajes..."
+                                } else {
+                                    "Suscripción detenida."
+                                }
+                            );
                         } else {
-                            "Suscripción detenida."
+                            self.response = "Error al enviar comando de suscripción.".to_string();
                         }
-                    );
-                } else {
-                    self.response = "Error al enviar comando de suscripción.".to_string();
+                    }
+                    Err(e) => {
+                        self.response = format!("Error al formatear comando: {:?}", e);
+                    }
                 }
             } else {
                 self.response = "No se pudo conectar al canal de Pub/Sub.".to_string();
             }
-        };
-
-        // Determinar si es comando de suscripción
-        if Self::is_subscription_command(&upper) {
-            self.handle_subscription_command(&upper, &resp);
         } else {
             if let Some(ref mut stream) = self.main_stream {
-                if stream.write_all(resp.as_bytes()).is_ok() {
-                    let mut buffer = [0; 1024];
-                    match stream.read(&mut buffer) {
-                        Ok(n) => {
-                            let raw = String::from_utf8_lossy(&buffer[..n]).to_string();
-                            self.response = parse_client_res(raw);
-                        }
-                        Err(e) => {
-                            self.response = format!("Error al leer del servidor: {}", e);
+                match &resp {
+                    Ok(resp_str) => {
+                        if stream.write_all(resp_str.as_bytes()).is_ok() {
+                            let mut buffer = [0; 1024];
+                            match stream.read(&mut buffer) {
+                                Ok(n) => {
+                                    let raw = String::from_utf8_lossy(&buffer[..n]).to_string();
+                                    self.response = match parse_client_res(raw) {
+                                        Ok(res) => res,
+                                        Err(e) => format!("Error al parsear respuesta: {:?}", e),
+                                    };
+                                }
+                                Err(e) => {
+                                    self.response = format!("Error al leer del servidor: {}", e);
+                                }
+                            }
+                        } else {
+                            self.response = "Error al enviar comando normal.".to_string();
                         }
                     }
-                } else {
-                    self.response = "Error al enviar comando normal.".to_string();
+                    Err(e) => {
+                        self.response = format!("Error al formatear comando: {:?}", e);
+                    }
                 }
             } else {
                 self.response = "No se pudo conectar al servidor de comandos.".to_string();
@@ -432,7 +433,6 @@ impl RedisApp {
 
     // 📂 Abrir CSV
     fn load_spreadsheet_from_csv_dialog(&mut self) {
-        // ... (sin cambios en esta función)
         if let Some(path) = FileDialog::new().add_filter("CSV", &["csv"]).pick_file() {
             match fs::read_to_string(&path) {
                 Ok(content) => {
@@ -446,16 +446,29 @@ impl RedisApp {
                         .collect();
 
                     let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(0);
+
+                    // Actualizar spreadsheet_data
                     self.spreadsheet_data = rows
-                        .into_iter()
-                        .map(|mut row| {
-                            row.resize(max_cols, String::new());
-                            row
+                        .iter()
+                        .map(|row| {
+                            let mut new_row = row.clone();
+                            new_row.resize(max_cols, String::new());
+                            new_row
                         })
                         .collect();
+
+                    // 👉 Sincronizar previous_spreadsheet_data con una copia exacta
+                    self.previous_spreadsheet_data = self.spreadsheet_data.clone();
+
+                    // (Opcional) Guardar el path para monitoreo externo
+                    *self.watched_file_path.lock().unwrap() = Some(path);
                 }
                 Err(e) => {
                     eprintln!("Error al abrir CSV: {}", e);
+                    self.file_notifications
+                        .lock()
+                        .unwrap()
+                        .push("❌ Error al abrir archivo CSV.".to_string());
                 }
             }
         }
@@ -482,40 +495,79 @@ impl RedisApp {
     }
 
     fn render_login_screen(&mut self, ctx: &egui::Context) {
-        // ... (sin cambios en esta función)
+        let screen_rect = ctx.screen_rect();
+
+        // 🎨 Fondo
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        painter.rect_filled(screen_rect, 0.0, egui::Color32::from_rgb(30, 30, 30));
+
+        // 🧭 Panel central con layout centrado
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.vertical_centered_justified(|ui| {
-                ui.add_space(150.0);
-                ui.group(|ui| {
-                    ui.set_min_width(300.0);
-                    ui.vertical_centered(|ui| {
-                        ui.heading("🔐 Redis Login");
-                        ui.add_space(15.0);
+            ui.with_layout(
+                egui::Layout::centered_and_justified(egui::Direction::TopDown),
+                |ui| {
+                    ui.group(|ui| {
+                        ui.set_min_width(350.0);
+                        ui.vertical_centered(|ui| {
+                            // 🔐 Título
+                            ui.heading(
+                                egui::RichText::new("🔐 Redis Login")
+                                    .size(28.0)
+                                    .strong()
+                                    .color(egui::Color32::from_rgb(220, 220, 220)),
+                            );
+                            ui.add_space(25.0);
 
-                        ui.label("Usuario:");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.username)
-                                .hint_text("Ingrese usuario"),
-                        );
+                            // 👤 Usuario
+                            ui.label(egui::RichText::new("Usuario:").size(18.0));
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.username)
+                                    .hint_text("Ingrese usuario")
+                                    .desired_width(f32::INFINITY)
+                                    .text_style(egui::TextStyle::Heading),
+                            );
+                            ui.add_space(15.0);
 
-                        ui.label("Contraseña:");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.password)
-                                .password(true)
-                                .hint_text("Ingrese contraseña"),
-                        );
+                            // 🔒 Contraseña
+                            ui.label(egui::RichText::new("Contraseña:").size(18.0));
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.password)
+                                    .password(true)
+                                    .hint_text("Ingrese contraseña")
+                                    .desired_width(f32::INFINITY)
+                                    .text_style(egui::TextStyle::Heading),
+                            );
+                            ui.add_space(25.0);
 
-                        ui.add_space(15.0);
-                        if ui.button("Iniciar sesión").clicked() {
-                            self.handle_login();
-                        }
+                            // 🚀 Botón de login
+                            if ui
+                                .add_sized(
+                                    [ui.available_width(), 40.0],
+                                    egui::Button::new(
+                                        egui::RichText::new("Iniciar sesión")
+                                            .size(20.0)
+                                            .color(egui::Color32::WHITE),
+                                    ),
+                                )
+                                .clicked()
+                            {
+                                self.handle_login();
+                            }
 
-                        if !self.login_error_message.is_empty() {
-                            ui.colored_label(egui::Color32::RED, &self.login_error_message);
-                        }
+                            ui.add_space(10.0);
+
+                            // ⚠️ Error
+                            if !self.login_error_message.is_empty() {
+                                ui.label(
+                                    egui::RichText::new(&self.login_error_message)
+                                        .color(egui::Color32::RED)
+                                        .strong(),
+                                );
+                            }
+                        });
                     });
-                });
-            });
+                },
+            );
         });
     }
 
@@ -627,7 +679,6 @@ impl RedisApp {
     }
 
     fn render_spreadsheet_editor(&mut self, ctx: &egui::Context) {
-        // ... (sin cambios en esta función)
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("📊 Editor de Planilla");
 
@@ -647,10 +698,17 @@ impl RedisApp {
                 if ui.button("Agregar Fila").clicked() {
                     let cols = self.spreadsheet_data.get(0).map_or(0, |row| row.len());
                     self.spreadsheet_data.push(vec![String::new(); cols]);
+                    self.previous_spreadsheet_data
+                        .push(vec![String::new(); cols]); // sincronizar
                 }
                 if ui.button("Agregar Columna").clicked() {
-                    for row in &mut self.spreadsheet_data {
+                    for (row, prev_row) in self
+                        .spreadsheet_data
+                        .iter_mut()
+                        .zip(self.previous_spreadsheet_data.iter_mut())
+                    {
                         row.push(String::new());
+                        prev_row.push(String::new());
                     }
                 }
             });
@@ -658,33 +716,49 @@ impl RedisApp {
             egui::ScrollArea::both().show(ui, |ui| {
                 egui::Grid::new("spreadsheet_grid")
                     .spacing([4.0, 4.0])
+                    .striped(true)
                     .show(ui, |ui| {
-                        for row in self.spreadsheet_data.iter_mut() {
-                            for cell in row.iter_mut() {
-                                ui.add(egui::TextEdit::singleline(cell).desired_width(80.0));
+                        for (row_idx, (row, prev_row)) in self
+                            .spreadsheet_data
+                            .iter_mut()
+                            .zip(self.previous_spreadsheet_data.iter_mut())
+                            .enumerate()
+                        {
+                            for (col_idx, (cell, prev_cell)) in
+                                row.iter_mut().zip(prev_row.iter_mut()).enumerate()
+                            {
+                                let response = egui::TextEdit::singleline(cell)
+                                    .desired_width(80.0)
+                                    .show(ui);
+                                if response.response.changed() && *cell != *prev_cell {
+                                    let msg = format!(
+                                        "📝 Celda modificada en [Fila {}, Columna {}]: '{}' → '{}'",
+                                        row_idx + 1,
+                                        col_idx + 1,
+                                        prev_cell,
+                                        cell
+                                    );
+                                    *prev_cell = cell.clone(); // actualizar
+                                    self.file_notifications.lock().unwrap().push(msg);
+                                }
                             }
                             ui.end_row();
                         }
                     });
             });
+
+            // Mostrar notificaciones recientes
+            ui.separator();
+            ui.heading("🔔 Cambios recientes:");
+            for msg in self.file_notifications.lock().unwrap().iter().rev().take(5) {
+                ui.label(msg);
+            }
         });
     }
 }
 
 // MODIFICADO: fn update() para procesar los mensajes del canal
 impl eframe::App for RedisApp {
-    /// Actualiza la interfaz de usuario en cada frame.
-    ///
-    /// Renderiza todos los elementos de la interfaz:
-    /// - Campo de entrada para comandos
-    /// - Botón de envío
-    /// - Área de respuestas del servidor
-    /// - Área de mensajes pub/sub
-    ///
-    /// # Arguments
-    ///
-    /// * `ctx` - Contexto de egui para renderizado
-    /// * `_frame` - Frame de la aplicación (no usado)
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // La lógica de los diálogos se mueve a funciones separadas para mayor claridad
         if self.open_text_file_requestd {
