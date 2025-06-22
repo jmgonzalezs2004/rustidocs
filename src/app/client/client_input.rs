@@ -51,11 +51,6 @@ where
                 Ok(contenido) => {
                     if let Some(message) = Message::<D, O>::resp_to_message(&contenido) {
                         match message {
-                            Message::State(_,_,_) => {
-                                // Manejar el estado si es necesario
-                                println!("Recibido estado, pero no implementado.");
-                            }
-
                             Message::Instruction(instruction_type, instruction) => {
                                 match instruction_type {
                                     // Ignora las request de otros clientes

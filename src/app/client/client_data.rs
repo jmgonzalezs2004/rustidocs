@@ -1,8 +1,10 @@
+
 use crate::app::operation::generic::Applicable;
 use crate::app::operation::generic::Instruction;
 use crate::app::operation::generic::InstructionId;
 use crate::app::operation::generic::ParsableBytes;
 use crate::app::operation::generic::Transformable;
+use std::sync::mpsc::Sender;
 
 pub struct Client<D, O>
 where
@@ -13,23 +15,25 @@ where
     pub local_data: D,
     pub local_version: u64, // Representa la version local del cliente pero confirmada por el sv
     pub pending_operations: Vec<Instruction<O>>,
+    output: Sender<Instruction<O>>
 }
 
 impl<D, O> Client<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,
 {
-    pub fn new(data: D, client_id: u64) -> Self {
+    pub fn new(data: D, output: Sender<Instruction<O>>, local_version: u64, client_id: u64) -> Self {
         Client {
             client_id,
             local_data: data,
-            local_version: 0,
+            local_version,
+            output,
             local_operation_id: 0, // Comienza en 0
             pending_operations: Vec::new(),
         }
     }
 
-    pub fn apply_local_operation(&mut self, operation: O) -> Instruction<O> {
+    pub fn apply_local_operation(&mut self, operation: O){
         operation.apply(&mut self.local_data);
         // No se incrementa la version hasta que el servidor confirme la operacion.
 
@@ -46,7 +50,7 @@ where
 
         self.pending_operations.push(instruction.clone());
 
-        instruction
+        self.output.send(instruction);
     }
 
     pub fn receive_remote_instruction(&mut self, mut remote_instruction: Instruction<O>) {
