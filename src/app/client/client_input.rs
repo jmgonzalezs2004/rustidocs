@@ -16,6 +16,7 @@ where
 {
     pub socket: TcpStream,
     pub sender: Sender<Instruction<O>>,
+    client_id: u64,
     _marker: PhantomData<D>,
 }
 
@@ -25,10 +26,12 @@ where
         D: ParsableBytes,
 
 {
-    pub fn new(socket: TcpStream, sender: Sender<Instruction<O>>) -> Self {
+    pub fn new(socket: TcpStream, sender: Sender<Instruction<O>>,client_id: u64,
+) -> Self {
         ClientInput::<D, O> {
             socket,
             sender,
+            client_id,
             _marker: PhantomData,
         }
     }

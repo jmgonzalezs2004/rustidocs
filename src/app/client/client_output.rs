@@ -15,6 +15,7 @@ where
     pub socket: TcpStream,
     pub receiver: Receiver<Instruction<O>>,
     pub channel_name: String,
+    client_id: u64,
     _marker: PhantomData<D>,
 }
 
@@ -28,11 +29,14 @@ where
         socket: TcpStream,
         receiver: Receiver<Instruction<O>>,
         channel_name: String,
+        client_id: u64,
+
     ) -> Self {
         ClientOutput {
             socket,
             receiver,
             channel_name,
+            client_id,
             _marker: PhantomData,
         }
     }

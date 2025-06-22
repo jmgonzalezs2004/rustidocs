@@ -135,8 +135,6 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&pub_message), expected);
     }
 
-    use super::*;
-
     #[derive(Debug, Clone, PartialEq)]
     struct DummyState(u8);
 
