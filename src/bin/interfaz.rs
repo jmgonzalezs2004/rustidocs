@@ -64,6 +64,13 @@ struct RedisApp {
     file_notifications: Arc<Mutex<Vec<String>>>,
     last_file_content: Arc<Mutex<Option<String>>>,
     previous_spreadsheet_data: Vec<Vec<String>>,
+
+    // Campos para la funcionalidad de unirse a texto remoto
+    show_remote_join_dialog: bool,
+    remote_filename: String,
+    remote_ip: String,
+    remote_port: String,
+    show_creatio_button: bool,
 }
 
 impl RedisApp {
@@ -267,6 +274,12 @@ impl RedisApp {
             last_file_content,
             spreadsheet_data: initial_table.clone(),
             previous_spreadsheet_data: initial_table,
+            // Inicializar los nuevos campos
+            show_remote_join_dialog: false,
+            remote_filename: String::new(),
+            remote_ip: String::from("127.0.0.1"),
+            remote_port: String::from("6379"),
+            show_creatio_button: false,
         }
     }
 
@@ -625,9 +638,6 @@ impl RedisApp {
                 if ui.button("⬅️ Volver").clicked() {
                     self.current_view = CurrentView::MainApp;
                 }
-                if ui.button("📂 Abrir").clicked() {
-                    self.open_text_file_requestd = true;
-                }
                 // Botón de guardado rápido
                 if ui.button("💾 Guardar").clicked() {
                     self.save_text_file();
@@ -636,26 +646,128 @@ impl RedisApp {
                 if ui.button("💾 Guardar Como...").clicked() {
                     self.save_text_file_as_dialog();
                 }
+                // Botón "Unirse a Texto Remoto"
+                if ui.button("🔗 Unirse a Texto Remoto").clicked() {
+                    self.show_remote_join_dialog = true;
+                }
+                // Mantener el botón "Crear archivo de texto nuevo"
+                if ui.button("Crear archivo de texto nuevo").clicked() {
+                    self.show_creatio_button = true;
+                }
+                // Botón para escribir sin crear archivo
+                if ui.button("📄 Nuevo en memoria").clicked() {
+                    self.text_editor_content = String::new();
+                    self.text_editor_filename = "sin_titulo.txt".to_string();
+                    *self.watched_file_path.lock().unwrap() = None;
+                    self.file_notifications
+                        .lock()
+                        .unwrap()
+                        .push("Nuevo documento creado en memoria".to_string());
+                }
             });
 
-            ui.label(format!("Archivo: {}", self.text_editor_filename));
+            // Mostrar nombre de archivo (con indicador "en memoria" si corresponde)
+            let filename_display = if self.watched_file_path.lock().unwrap().is_some() {
+                format!("Archivo: {}", self.text_editor_filename)
+            } else {
+                format!("Archivo: {} (en memoria)", self.text_editor_filename)
+            };
+            ui.label(filename_display);
             ui.add_space(10.0);
 
             egui::ScrollArea::vertical().show(ui, |ui| {
-                // Auto-guardado: si el contenido cambia en la UI, se guarda
-                if ui
-                    .add(
-                        egui::TextEdit::multiline(&mut self.text_editor_content)
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(20),
-                    )
-                    .changed()
-                {
-                    self.save_text_file();
+                // Auto-guardado solo si hay una ruta establecida
+                let response = ui.add(
+                    egui::TextEdit::multiline(&mut self.text_editor_content)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(20),
+                );
+
+                if response.changed() {
+                    // Solo guardar automáticamente si hay una ruta de archivo configurada
+                    if self.watched_file_path.lock().unwrap().is_some() {
+                        self.save_text_file();
+                    }
                 }
             });
 
             ui.separator();
+
+            // Ventana emergente para unirse a texto remoto
+            if self.show_remote_join_dialog {
+                egui::Window::new("Unirse a Texto Remoto")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("Nombre del archivo:");
+                            ui.text_edit_singleline(&mut self.remote_filename);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Dirección IP:");
+                            ui.text_edit_singleline(&mut self.remote_ip);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Puerto:");
+                            ui.text_edit_singleline(&mut self.remote_port);
+                        });
+
+                        ui.separator();
+
+                        ui.horizontal(|ui| {
+                            if ui.button("Cancelar").clicked() {
+                                self.show_remote_join_dialog = false;
+                            }
+
+                            if ui.button("Conectar").clicked() {
+                                // Aquí se implementaría la lógica de conexión
+                                self.file_notifications.lock().unwrap().push(format!(
+                                    "Intentando conectar a {}:{} - archivo: {}",
+                                    self.remote_ip, self.remote_port, self.remote_filename
+                                ));
+                                self.show_remote_join_dialog = false;
+                            }
+                        });
+                    });
+            }
+
+            // Mantener la ventana de creación de texto remoto
+            if self.show_creatio_button {
+                egui::Window::new("Crear a Texto Remoto")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("Nombre del archivo:");
+                            ui.text_edit_singleline(&mut self.remote_filename);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Dirección IP:");
+                            ui.text_edit_singleline(&mut self.remote_ip);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Puerto:");
+                            ui.text_edit_singleline(&mut self.remote_port);
+                        });
+
+                        ui.separator();
+
+                        ui.horizontal(|ui| {
+                            if ui.button("Cancelar").clicked() {
+                                self.show_creatio_button = false;
+                            }
+
+                            if ui.button("Conectar").clicked() {
+                                // Aquí se implementaría la lógica de conexión
+                                self.file_notifications.lock().unwrap().push(format!(
+                                    "Intentando conectar a {}:{} - archivo: {}",
+                                    self.remote_ip, self.remote_port, self.remote_filename
+                                ));
+                                self.show_creatio_button = false;
+                            }
+                        });
+                    });
+            }
 
             // NUEVO: Panel para mostrar notificaciones del monitoreo de archivos
             ui.collapsing("🔔 Notificaciones de Archivo", |ui| {
