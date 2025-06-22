@@ -325,7 +325,7 @@ impl RedisApp {
 
     fn handle_login(&mut self) {
         // ... (sin cambios en esta función)
-        if self.username == "user" && self.password == "password" {
+        if self.username == "u" && self.password == "p" {
             self.current_view = CurrentView::MainApp;
             self.login_error_message.clear();
         } else {

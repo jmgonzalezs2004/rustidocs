@@ -396,3 +396,173 @@
 84545:M 22 Jun 2025 18:26:53.057 * AOF Logger started
 84545:M 22 Jun 2025 18:26:53.058 * AOF Logger started
 84545:M 22 Jun 2025 18:26:53.059 * AOF Logger started
+85830:M 22 Jun 2025 18:29:28.347 * AOF Logger started
+85830:M 22 Jun 2025 18:29:28.347 - Starting DB retrieve from ./dump.rdb
+85830:M 22 Jun 2025 18:29:28.348 - DB retrieve from ./dump.rdb finished with 8 items
+85830:M 22 Jun 2025 18:29:28.349 * Server listening on 127.0.0.1:7002
+86316:M 22 Jun 2025 18:29:31.648 * AOF Logger started
+86316:M 22 Jun 2025 18:29:31.649 - Starting DB retrieve from ./dump.rdb
+86316:M 22 Jun 2025 18:29:31.649 - DB retrieve from ./dump.rdb finished with 8 items
+86316:M 22 Jun 2025 18:29:31.650 * Server listening on 127.0.0.1:7001
+85830:M 22 Jun 2025 18:29:33.650 - Accepted 127.0.0.1:54444 connected, ID AAA000
+86316:M 22 Jun 2025 18:29:59.261 - Accepted 127.0.0.1:56492 connected, ID AAA000
+86316:M 22 Jun 2025 18:29:59.261 - Accepted 127.0.0.1:56500 connected, ID AAA001
+86316:M 22 Jun 2025 18:30:19.827 . Client AAA000 issued SET with ["a", "1"]
+86316:M 22 Jun 2025 18:30:24.590 * Client AAA000 disconnected
+86316:M 22 Jun 2025 18:30:24.642 * Client AAA001 disconnected
+86852:M 22 Jun 2025 18:31:12.021 * AOF Logger started
+86852:M 22 Jun 2025 18:31:12.021 - Starting DB retrieve from ./dump.rdb
+86852:M 22 Jun 2025 18:31:12.021 - DB retrieve from ./dump.rdb finished with 8 items
+86852:M 22 Jun 2025 18:31:12.021 * Server listening on 127.0.0.1:7003
+86316:M 22 Jun 2025 18:31:34.287 - Accepted 127.0.0.1:40388 connected, ID AAA002
+86316:M 22 Jun 2025 18:31:34.287 - Accepted 127.0.0.1:40400 connected, ID AAA003
+86316:M 22 Jun 2025 18:31:46.621 . Client AAA002 issued MEET with ["127.0.0.1:17003"]
+86852:M 22 Jun 2025 18:31:50.454 - Accepted 127.0.0.1:38764 connected, ID AAA000
+85830:M 22 Jun 2025 18:31:51.036 - Accepted 127.0.0.1:57472 connected, ID AAA001
+85830:M 22 Jun 2025 18:31:56.038 * Client AAA001 disconnected
+86852:M 22 Jun 2025 18:32:40.814 * Client AAA000 disconnected
+87377:M 22 Jun 2025 18:33:01.007 * AOF Logger started
+87377:M 22 Jun 2025 18:33:01.007 - Starting DB retrieve from ./dump.rdb
+87377:M 22 Jun 2025 18:33:01.007 - DB retrieve from ./dump.rdb finished with 8 items
+87377:M 22 Jun 2025 18:33:01.007 * Server listening on 127.0.0.1:7002
+87452:M 22 Jun 2025 18:33:06.348 * AOF Logger started
+87452:M 22 Jun 2025 18:33:06.348 - Starting DB retrieve from ./dump.rdb
+87452:M 22 Jun 2025 18:33:06.348 - DB retrieve from ./dump.rdb finished with 8 items
+87452:M 22 Jun 2025 18:33:06.349 * Server listening on 127.0.0.1:7001
+87377:M 22 Jun 2025 18:33:08.349 - Accepted 127.0.0.1:37590 connected, ID AAA000
+87552:M 22 Jun 2025 18:33:16.196 * AOF Logger started
+87552:M 22 Jun 2025 18:33:16.196 - Starting DB retrieve from ./dump.rdb
+87552:M 22 Jun 2025 18:33:16.196 - DB retrieve from ./dump.rdb finished with 8 items
+87552:M 22 Jun 2025 18:33:16.196 * Server listening on 127.0.0.1:7003
+87552:M 22 Jun 2025 18:33:18.876 - Accepted 127.0.0.1:53700 connected, ID AAA000
+87552:M 22 Jun 2025 18:33:18.878 - Accepted 127.0.0.1:53706 connected, ID AAA001
+87552:M 22 Jun 2025 18:33:36.935 . Client AAA000 issued MEET with ["127.0.0.1:17001"]
+87452:M 22 Jun 2025 18:33:40.200 - Accepted 127.0.0.1:42800 connected, ID AAA000
+87377:M 22 Jun 2025 18:33:41.205 - Accepted 127.0.0.1:54350 connected, ID AAA001
+87377:M 22 Jun 2025 18:33:48.208 * Client AAA001 disconnected
+90289:M 22 Jun 2025 18:38:26.696 * AOF Logger started
+90289:M 22 Jun 2025 18:38:26.698 . Client AA000 issued PING with []
+90289:M 22 Jun 2025 18:38:26.699 * Client AA000 disconnected
+90289:M 22 Jun 2025 18:38:26.697 * AOF Logger started
+90289:M 22 Jun 2025 18:38:26.699 . Client AA000 issued DISCONNECT with []
+90289:M 22 Jun 2025 18:38:26.699 * AOF Logger started
+90289:M 22 Jun 2025 18:38:26.705 * AOF Logger started
+90289:M 22 Jun 2025 18:38:26.707 * AOF Logger started
+90289:M 22 Jun 2025 18:38:26.707 * AOF Logger started
+90289:M 22 Jun 2025 18:38:26.718 * AOF Logger started
+92263:M 22 Jun 2025 18:43:43.903 * AOF Logger started
+92263:M 22 Jun 2025 18:43:43.903 - Starting DB retrieve from ./dump.rdb
+92263:M 22 Jun 2025 18:43:43.903 - DB retrieve from ./dump.rdb finished with 8 items
+92263:M 22 Jun 2025 18:43:43.904 * Server listening on 127.0.0.1:7002
+92591:M 22 Jun 2025 18:43:49.263 * AOF Logger started
+92591:M 22 Jun 2025 18:43:49.263 - Starting DB retrieve from ./dump.rdb
+92591:M 22 Jun 2025 18:43:49.263 - DB retrieve from ./dump.rdb finished with 8 items
+92591:M 22 Jun 2025 18:43:49.263 * Server listening on 127.0.0.1:7001
+92263:M 22 Jun 2025 18:43:51.265 - Accepted 127.0.0.1:35672 connected, ID AAA000
+92677:M 22 Jun 2025 18:43:58.641 * AOF Logger started
+92677:M 22 Jun 2025 18:43:58.641 - Starting DB retrieve from ./dump.rdb
+92677:M 22 Jun 2025 18:43:58.642 - DB retrieve from ./dump.rdb finished with 8 items
+92677:M 22 Jun 2025 18:43:58.642 * Server listening on 127.0.0.1:7003
+92770:M 22 Jun 2025 18:44:11.901 * AOF Logger started
+92770:M 22 Jun 2025 18:44:11.901 - Starting DB retrieve from ./dump.rdb
+92770:M 22 Jun 2025 18:44:11.901 - DB retrieve from ./dump.rdb finished with 8 items
+92770:M 22 Jun 2025 18:44:11.904 * Server listening on 127.0.0.1:7003
+92591:M 22 Jun 2025 18:44:13.903 - Accepted 127.0.0.1:37408 connected, ID AAA000
+92263:M 22 Jun 2025 18:44:20.904 - Accepted 127.0.0.1:53398 connected, ID AAA001
+92263:M 22 Jun 2025 18:46:01.905 * Client AAA000 disconnected
+93239:M 22 Jun 2025 18:46:12.300 * AOF Logger started
+93239:M 22 Jun 2025 18:46:12.300 - Starting DB retrieve from ./dump.rdb
+93239:M 22 Jun 2025 18:46:12.300 - DB retrieve from ./dump.rdb finished with 8 items
+93239:M 22 Jun 2025 18:46:12.301 * Server listening on 127.0.0.1:7002
+93553:M 22 Jun 2025 18:46:14.949 * AOF Logger started
+93553:M 22 Jun 2025 18:46:14.949 - Starting DB retrieve from ./dump.rdb
+93553:M 22 Jun 2025 18:46:14.949 - DB retrieve from ./dump.rdb finished with 8 items
+93239:M 22 Jun 2025 18:46:16.952 - Accepted 127.0.0.1:55780 connected, ID AAA000
+93635:M 22 Jun 2025 18:46:24.448 * AOF Logger started
+93635:M 22 Jun 2025 18:46:24.448 - Starting DB retrieve from ./dump.rdb
+93635:M 22 Jun 2025 18:46:24.448 - DB retrieve from ./dump.rdb finished with 8 items
+93635:M 22 Jun 2025 18:46:24.449 * Server listening on 127.0.0.1:7003
+93239:M 22 Jun 2025 18:46:30.450 - Accepted 127.0.0.1:34766 connected, ID AAA001
+93239:M 22 Jun 2025 18:48:11.504 * Client AAA001 disconnected
+94174:M 22 Jun 2025 18:48:24.712 * AOF Logger started
+94174:M 22 Jun 2025 18:48:24.712 - Starting DB retrieve from ./dump.rdb
+94174:M 22 Jun 2025 18:48:24.712 - DB retrieve from ./dump.rdb finished with 8 items
+94174:M 22 Jun 2025 18:48:24.713 * Server listening on 127.0.0.1:7002
+94476:M 22 Jun 2025 18:48:24.804 * AOF Logger started
+94476:M 22 Jun 2025 18:48:24.804 - Starting DB retrieve from ./dump.rdb
+94476:M 22 Jun 2025 18:48:24.804 - DB retrieve from ./dump.rdb finished with 8 items
+94476:M 22 Jun 2025 18:48:24.805 * Server listening on 127.0.0.1:7001
+94174:M 22 Jun 2025 18:48:26.809 - Accepted 127.0.0.1:46494 connected, ID AAA000
+94527:M 22 Jun 2025 18:48:32.284 * AOF Logger started
+94527:M 22 Jun 2025 18:48:32.286 - Starting DB retrieve from ./dump.rdb
+94527:M 22 Jun 2025 18:48:32.286 - DB retrieve from ./dump.rdb finished with 8 items
+94527:M 22 Jun 2025 18:48:32.289 * Server listening on 127.0.0.1:7003
+94174:M 22 Jun 2025 18:48:50.291 - Accepted 127.0.0.1:37034 connected, ID AAA001
+94174:M 22 Jun 2025 18:50:19.965 * Client AAA000 disconnected
+94975:M 22 Jun 2025 18:50:25.877 * AOF Logger started
+94975:M 22 Jun 2025 18:50:25.877 - Starting DB retrieve from ./dump.rdb
+94975:M 22 Jun 2025 18:50:25.877 - DB retrieve from ./dump.rdb finished with 8 items
+94975:M 22 Jun 2025 18:50:25.879 * Server listening on 127.0.0.1:7002
+95290:M 22 Jun 2025 18:50:27.642 * AOF Logger started
+95290:M 22 Jun 2025 18:50:27.642 - Starting DB retrieve from ./dump.rdb
+95290:M 22 Jun 2025 18:50:27.642 - DB retrieve from ./dump.rdb finished with 8 items
+95290:M 22 Jun 2025 18:50:27.643 * Server listening on 127.0.0.1:7001
+94975:M 22 Jun 2025 18:50:29.649 - Accepted 127.0.0.1:52310 connected, ID AAA000
+95323:M 22 Jun 2025 18:50:29.723 * AOF Logger started
+95323:M 22 Jun 2025 18:50:29.723 - Starting DB retrieve from ./dump.rdb
+95323:M 22 Jun 2025 18:50:29.723 - DB retrieve from ./dump.rdb finished with 8 items
+95323:M 22 Jun 2025 18:50:29.724 * Server listening on 127.0.0.1:7003
+95414:M 22 Jun 2025 18:50:54.176 * AOF Logger started
+95414:M 22 Jun 2025 18:50:54.176 - Starting DB retrieve from ./dump.rdb
+95414:M 22 Jun 2025 18:50:54.176 - DB retrieve from ./dump.rdb finished with 8 items
+95414:M 22 Jun 2025 18:50:54.177 * Server listening on 127.0.0.1:7003
+94975:M 22 Jun 2025 18:51:12.596 * Client AAA000 disconnected
+96857:M 22 Jun 2025 18:54:06.307 * AOF Logger started
+96857:M 22 Jun 2025 18:54:06.307 - Starting DB retrieve from ./dump.rdb
+96857:M 22 Jun 2025 18:54:06.307 - DB retrieve from ./dump.rdb finished with 8 items
+96857:M 22 Jun 2025 18:54:06.308 * Server listening on 127.0.0.1:7002
+97175:M 22 Jun 2025 18:54:08.032 * AOF Logger started
+97175:M 22 Jun 2025 18:54:08.033 - Starting DB retrieve from ./dump.rdb
+97175:M 22 Jun 2025 18:54:08.033 - DB retrieve from ./dump.rdb finished with 8 items
+97175:M 22 Jun 2025 18:54:08.034 * Server listening on 127.0.0.1:7001
+96857:M 22 Jun 2025 18:54:10.036 - Accepted 127.0.0.1:42666 connected, ID AAA000
+97229:M 22 Jun 2025 18:54:15.020 * AOF Logger started
+97229:M 22 Jun 2025 18:54:15.020 - Starting DB retrieve from ./dump.rdb
+97229:M 22 Jun 2025 18:54:15.020 - DB retrieve from ./dump.rdb finished with 8 items
+97229:M 22 Jun 2025 18:54:15.022 * Server listening on 127.0.0.1:7003
+96857:M 22 Jun 2025 18:54:30.023 - Accepted 127.0.0.1:36694 connected, ID AAA001
+96857:M 22 Jun 2025 18:55:44.006 * Client AAA000 disconnected
+97708:M 22 Jun 2025 18:55:51.026 * AOF Logger started
+97708:M 22 Jun 2025 18:55:51.026 - Starting DB retrieve from ./dump.rdb
+97708:M 22 Jun 2025 18:55:51.026 - DB retrieve from ./dump.rdb finished with 8 items
+97708:M 22 Jun 2025 18:55:51.027 * Server listening on 127.0.0.1:7002
+98021:M 22 Jun 2025 18:55:52.210 * AOF Logger started
+98021:M 22 Jun 2025 18:55:52.210 - Starting DB retrieve from ./dump.rdb
+98021:M 22 Jun 2025 18:55:52.210 - DB retrieve from ./dump.rdb finished with 8 items
+98021:M 22 Jun 2025 18:55:52.210 * Server listening on 127.0.0.1:7001
+97708:M 22 Jun 2025 18:55:54.213 - Accepted 127.0.0.1:49354 connected, ID AAA000
+98061:M 22 Jun 2025 18:55:58.474 * AOF Logger started
+98061:M 22 Jun 2025 18:55:58.474 - Starting DB retrieve from ./dump.rdb
+98061:M 22 Jun 2025 18:55:58.475 - DB retrieve from ./dump.rdb finished with 8 items
+98061:M 22 Jun 2025 18:55:58.475 * Server listening on 127.0.0.1:7003
+97708:M 22 Jun 2025 18:56:04.476 - Accepted 127.0.0.1:55996 connected, ID AAA001
+98214:M 22 Jun 2025 18:56:51.089 * AOF Logger started
+98214:M 22 Jun 2025 18:56:51.089 - Starting DB retrieve from ./dump.rdb
+98214:M 22 Jun 2025 18:56:51.090 - DB retrieve from ./dump.rdb finished with 8 items
+97708:M 22 Jun 2025 18:57:41.459 * Client AAA001 disconnected
+97708:M 22 Jun 2025 18:57:42.574 * Client AAA000 disconnected
+99212:M 22 Jun 2025 19:00:51.067 * AOF Logger started
+99212:M 22 Jun 2025 19:00:51.067 - Starting DB retrieve from ./dump.rdb
+99212:M 22 Jun 2025 19:00:51.067 - DB retrieve from ./dump.rdb finished with 8 items
+99530:M 22 Jun 2025 19:00:53.399 * AOF Logger started
+99530:M 22 Jun 2025 19:00:53.399 - Starting DB retrieve from ./dump.rdb
+99530:M 22 Jun 2025 19:00:53.400 - DB retrieve from ./dump.rdb finished with 8 items
+99530:M 22 Jun 2025 19:00:53.402 * Server listening on 127.0.0.1:7001
+99610:M 22 Jun 2025 19:00:57.315 * AOF Logger started
+99610:M 22 Jun 2025 19:00:57.315 - Starting DB retrieve from ./dump.rdb
+99610:M 22 Jun 2025 19:00:57.315 - DB retrieve from ./dump.rdb finished with 8 items
+99610:M 22 Jun 2025 19:00:57.317 * Server listening on 127.0.0.1:7003
+99694:M 22 Jun 2025 19:01:02.530 * AOF Logger started
+99694:M 22 Jun 2025 19:01:02.531 - Starting DB retrieve from ./dump.rdb
+99694:M 22 Jun 2025 19:01:02.531 - DB retrieve from ./dump.rdb finished with 8 items
+99694:M 22 Jun 2025 19:01:02.532 * Server listening on 127.0.0.1:7004

@@ -67,11 +67,11 @@ impl NodeOutput {
                         if let Some(payload) = data.2 {
                             let mut connected_nodes = aux.write().unwrap();
                             if let Some(stream) = connected_nodes.get_mut(&data.0) {
-                                if let Err(_) = stream.write_all(&payload) {
-                                    println!("ERROR AL MANDAR DATOS DESDE SENDER!!!");
+                                if let Err(e) = stream.write_all(&payload) {
+                                    println!("[CLUSTER] Error al mandar datos al nodo_dst {:?}", e);
                                 }
                             } else {
-                                println!("#### NO HAY UNA CONEXION #############");
+                                println!("[CLUSTER] No hay conexión nodo_src -> nodo_dst");
                             }
                         }
                     }

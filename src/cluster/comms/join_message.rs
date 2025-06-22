@@ -122,7 +122,7 @@ pub fn handle_join_message(
     let _ = output_sender.send((join_msg.get_id(), addr, None));
 
     // Decisión: master o slave
-    if nodes.len() < 3 {
+    if nodes.len() + 1 < 3 {
         // Si hay menos de 3 nodos en total, lo asignamos como master
         println!("[CLUSTER] Node {} assigned as MASTER", new_id);
         new_node.get_flags_mut().set(MASTER);
@@ -140,7 +140,14 @@ pub fn handle_join_message(
             return;
         }
         let master_refs: Vec<_> = masters.iter().collect();
-        join_slave(new_id.clone(), &mut new_node, &master_refs, &mut *nodes);
+        join_slave(
+            new_id.clone(),
+            &node_data,
+            &mut new_node,
+            &master_refs,
+            &mut *nodes,
+            &output_sender,
+        );
     }
     nodes.insert(new_id.clone(), new_node);
     println!("[CLUSTER] New node added {}", join_msg.node_id);
@@ -191,7 +198,7 @@ fn rehash(
     let start = new_node_slots.0;
     let end = new_node_slots.1;
 
-    let rehash_msg = RehashMessage::new(join_msg.get_id(), start, end);
+    let rehash_msg = RehashMessage::new(join_msg.get_id(), MASTER, start, end, "".to_string());
     let rehash_bytes = rehash_msg.serialize();
 
     let aux = NodeMessage::new(
@@ -222,9 +229,11 @@ fn rehash(
  */
 fn join_slave(
     new_id: NodeId,
+    node_data_lock: &Arc<RwLock<NodeData>>,
     new_node: &mut KnownNode,
     masters: &[&KnownNode],
     nodes: &mut HashMap<NodeId, KnownNode>,
+    output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
 ) {
     let master_index = nodes.len() % masters.len();
     let master_id = masters[master_index].get_id();
@@ -244,5 +253,21 @@ fn join_slave(
             "[CLUSTER] Master {} ahora tiene {} réplicas (antes tenía {})",
             master_id, after, before
         );
+
+        let slots = master_node.get_slots();
+        let rehash_msg = RehashMessage::new(new_id.clone(), SLAVE, slots.0, slots.1, master_id.clone());
+        let rehash_bytes = rehash_msg.serialize();
+        let rehash_bytes_len = rehash_bytes.len() as u16;
+        let node_data = node_data_lock.read().unwrap();
+        let msg = NodeMessage::new(
+            node_data.get_id(),
+            node_data.get_ip(),
+            node_data.get_port(),
+            REHASH_TYPE,
+            rehash_bytes_len,
+            rehash_bytes,
+        );
+
+        let _ = output_sender.send((new_id, new_node.get_addr(), Some(msg.serialize())));
     }
 }
