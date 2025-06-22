@@ -1,7 +1,6 @@
 use rustidocs::cluster::cluster_node::ClusterNode;
 use rustidocs::config::node_configs::NodeConfigs;
 use std::io::Error;
-use std::sync::Arc;
 use std::{env, io};
 
 fn main() -> Result<(), Error> {
@@ -30,8 +29,6 @@ fn parse_config(args: Vec<String>) -> Result<NodeConfigs, Error> {
             "No config file found. Server shutting down",
         ));
     }
-    // TODO: Cuando se implemente la posibilidad de cambio de role, las settings van a tener que
-    // ser un ARC. lo mismo con el cambio del destino del
     let settings_res = NodeConfigs::new(&args[1]);
     if let Err(e) = settings_res {
         return Err(e);

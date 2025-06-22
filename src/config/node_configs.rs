@@ -1,10 +1,8 @@
-use crate::cluster::types::{KnownNode, NodeId, SlotRange};
+use crate::cluster::types::SlotRange;
 use rand::RngCore;
-use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddr;
-use std::sync::{Arc, RwLock};
 
 #[derive(Clone)]
 pub struct NodeConfigs {

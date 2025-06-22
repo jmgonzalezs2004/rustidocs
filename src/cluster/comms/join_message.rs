@@ -1,3 +1,4 @@
+use crate::cluster::state::flags::{CONNECTED, HANDSHAKE};
 use crate::cluster::{
     sharding::rehash_message::RehashMessage,
     state::{
@@ -8,10 +9,22 @@ use crate::cluster::{
 };
 use std::{
     collections::HashMap,
-    io::Write,
     net::SocketAddr,
     sync::{Arc, RwLock, mpsc::Sender},
 };
+
+pub fn process_join_msg(
+    message: NodeMessage,
+    node_data: &Arc<RwLock<NodeData>>,
+    output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
+    known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+) -> Result<(), String> {
+    let join_msg = JoinMessage::from_bytes(&message.get_payload())
+        .map_err(|_| "Error when processing the join message".to_string())?;
+    //println!("JoinMessage recibido: {:?}", join_msg);
+    handle_join_message(join_msg, output_sender, known_nodes, node_data);
+    Ok(())
+}
 
 #[derive(Debug, Clone)]
 pub struct JoinMessage {
@@ -77,9 +90,8 @@ impl JoinMessage {
 ///
 pub fn handle_join_message(
     join_msg: JoinMessage,
-    output_sender: &Sender<(NodeId, SocketAddr)>,
+    output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-    node_id: &NodeId,
     node_data: &Arc<RwLock<NodeData>>,
 ) {
     let mut nodes = known_nodes.write().unwrap();
@@ -90,11 +102,12 @@ pub fn handle_join_message(
     }
 
     // Insertar nuevo nodo
-    let new_node = KnownNode::new(join_msg.node_id.clone(), join_msg.ip.clone(), join_msg.port);
     let mut new_node = KnownNode::new(join_msg.get_id(), join_msg.get_ip(), join_msg.get_port());
+    new_node.get_flags_mut().set(CONNECTED);
+    new_node.get_flags_mut().set(HANDSHAKE);
     let masters: Vec<_> = nodes
         .values()
-        .filter(|n| n.flags().is_set(MASTER))
+        .filter(|n| n.get_flags().is_set(MASTER))
         .cloned()
         .collect();
     println!(
@@ -104,35 +117,33 @@ pub fn handle_join_message(
         masters.len()
     );
 
+    let addr_str = format!("{}:{}", join_msg.ip, join_msg.port);
+    let addr = addr_str.parse().unwrap();
+    let _ = output_sender.send((join_msg.get_id(), addr, None));
+
     // Decisión: master o slave
     if nodes.len() < 3 {
         // Si hay menos de 3 nodos en total, lo asignamos como master
-        println!("[CLUSTER] Nodo {} asignado como MASTER", new_id);
-        new_node.flags_mut().set(MASTER);
-
+        println!("[CLUSTER] Node {} assigned as MASTER", new_id);
+        new_node.get_flags_mut().set(MASTER);
         // Redistribuir slots entre los masters
-        rehash(&mut *nodes, &node_data, join_msg.clone());
+        let rehash_msg = rehash(&mut *nodes, &node_data, join_msg.clone());
+        let _ = output_sender.send((new_id.clone(), addr, Some(rehash_msg.serialize())));
     } else {
         // Si ya hay suficientes masters, asignar como slave
+        new_node.get_flags_mut().set(SLAVE);
         if masters.is_empty() {
             println!(
-                "[CLUSTER] Error: No hay masters disponibles para asignar réplica a {}",
+                "[CLUSTER] Error - Not enough MASTERS, assigning {} as SLAVE",
                 new_id
             );
             return;
         }
-
         let master_refs: Vec<_> = masters.iter().collect();
         join_slave(new_id.clone(), &mut new_node, &master_refs, &mut *nodes);
     }
-
     nodes.insert(new_id.clone(), new_node);
-
-    let addr_str = format!("{}:{}", join_msg.ip, join_msg.port,);
-    let addr = addr_str.parse().unwrap();
-    let _ = output_sender.send((join_msg.get_id(), addr));
-
-    println!("Nuevo nodo agregado: {}", join_msg.node_id);
+    println!("[CLUSTER] New node added {}", join_msg.node_id);
 }
 
 /*
@@ -155,15 +166,14 @@ fn rehash(
     nodes: &mut HashMap<NodeId, KnownNode>,
     actual_node: &Arc<RwLock<NodeData>>,
     join_msg: JoinMessage,
-) {
+) -> NodeMessage {
     let mut myself = actual_node.write().unwrap();
-    let mut my_slots = myself.get_slots(); //8-16
-    let aux = my_slots.1; // 16
-    let half = myself.get_slots_len() / 2; // 4
-    my_slots.1 = my_slots.0 + half; // 8+4 - 12 (8, 12)
-    let new_node_slots = (my_slots.1 + 1, aux); // (12, 16)
+    let mut my_slots = myself.get_slots();
+    let aux = my_slots.1;
+    let half = myself.get_slots_len() / 2;
+    my_slots.1 = my_slots.0 + half;
+    let new_node_slots = (my_slots.1 + 1, aux);
 
-    // Update my own slots
     myself.set_slots(my_slots);
     myself.add_cepoch();
 
@@ -173,61 +183,26 @@ fn rehash(
     }
 
     println!(
-        "Rehashing: asigné {} slots a {}",
+        "[CLUSTER] Slots {} reassigned to {}",
         new_node_slots.1 - new_node_slots.0,
-        join_msg.node_id
+        join_msg.get_id(),
     );
 
-    if new_node_slots.0 < new_node_slots.1 {
-        let start = new_node_slots.0;
-        let end = new_node_slots.1;
+    let start = new_node_slots.0;
+    let end = new_node_slots.1;
 
-        let rehash_msg = RehashMessage::new(join_msg.node_id.clone(), start, end);
-        let rehash_bytes = rehash_msg.to_bytes();
+    let rehash_msg = RehashMessage::new(join_msg.get_id(), start, end);
+    let rehash_bytes = rehash_msg.serialize();
 
-        let aux = NodeMessage::new(
-            myself.get_addr().port(),
-            REHASH_TYPE,
-            rehash_bytes.len() as u16,
-            rehash_bytes,
-        );
-
-        // Enviar tipo + tamaño + mensaje
-        //let mut full_msg = vec![REHASH_TYPE];
-        //let len = rehash_bytes.len() as u16;
-        //full_msg.extend_from_slice(&len.to_be_bytes());
-        //full_msg.extend_from_slice(&rehash_bytes);
-
-        // TCP al nuevo nodo
-        let addr_str = format!("{}:{}", join_msg.get_ip(), join_msg.get_port());
-        if let Ok(socket_addr) = addr_str.parse::<SocketAddr>() {
-            if let Ok(mut stream) = std::net::TcpStream::connect(socket_addr) {
-                if let Err(e) = stream.write_all(&aux.serialize()) {
-                    println!("Error enviando RehashMessage a {}: {}", join_msg.node_id, e);
-                } else {
-                    println!(
-                        "RehashMessage enviado a {}: {:?}",
-                        join_msg.node_id, rehash_msg
-                    );
-                }
-            } else {
-                println!(
-                    "No se pudo conectar con el nuevo nodo {} para enviar RehashMessage",
-                    join_msg.node_id
-                );
-            }
-        } else {
-            println!(
-                "No se pudo parsear la dirección del nuevo nodo {} para enviar RehashMessage",
-                join_msg.node_id
-            );
-        }
-    } else {
-        println!(
-            "No hay slots para asignar al nuevo nodo {}",
-            join_msg.node_id
-        );
-    }
+    let aux = NodeMessage::new(
+        myself.get_id(),
+        myself.get_addr().ip().to_string(),
+        myself.get_addr().port(),
+        REHASH_TYPE,
+        rehash_bytes.len() as u16,
+        rehash_bytes,
+    );
+    aux
 }
 
 /*
@@ -258,7 +233,7 @@ fn join_slave(
         new_id, master_id
     );
 
-    new_node.flags_mut().set(SLAVE);
+    new_node.get_flags_mut().set(SLAVE);
     new_node.set_master(Some(master_id.clone()));
 
     if let Some(master_node) = nodes.get_mut(&master_id) {

@@ -121,7 +121,7 @@ mod tests {
         client.flush().unwrap();
         let settings = NodeConfigs::new(&"./redis.conf".to_string()).unwrap();
         let logger = AofLogger::new(settings);
-        // TODO: Revisar client ID
+
         // Hilo que corre el ClientInput
         thread::spawn(move || {
             let mut client_input = ClientInput::new(
@@ -164,7 +164,7 @@ mod tests {
         client.flush().unwrap();
         let settings = NodeConfigs::new(&"./redis.conf".to_string()).unwrap();
         let logger = AofLogger::new(settings);
-        // Ejecutar ClientInput TODO: Revisar client ID
+        // Ejecutar ClientInput
         thread::spawn(move || {
             let mut client_input = ClientInput::new(
                 "AA000".to_string(),
