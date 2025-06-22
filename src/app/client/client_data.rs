@@ -8,7 +8,7 @@ pub struct Client<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,
 {
-    pub local_id: u64,
+    pub client_id: u64,
     pub local_operation_id: u64, // Contador de operaciones locales
     pub local_data: D,
     pub local_version: u64, // Representa la version local del cliente pero confirmada por el sv
@@ -19,9 +19,9 @@ impl<D, O> Client<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,
 {
-    pub fn new(data: D, local_id: u64) -> Self {
+    pub fn new(data: D, client_id: u64) -> Self {
         Client {
-            local_id,
+            client_id,
             local_data: data,
             local_version: 0,
             local_operation_id: 0, // Comienza en 0
@@ -35,7 +35,7 @@ where
 
         let instruction = Instruction {
             operation_id: InstructionId {
-                client_id: self.local_id,
+                client_id: self.client_id,
                 local_seq: self.local_operation_id,
             },
             base_version: self.local_version,
@@ -51,7 +51,7 @@ where
 
     pub fn receive_remote_instruction(&mut self, mut remote_instruction: Instruction<O>) {
         // Si la instrucción es del mismo cliente quitamos del pendig operation.
-        if remote_instruction.operation_id.client_id == self.local_id {
+        if remote_instruction.operation_id.client_id == self.client_id {
             self.remove_pending_operation(remote_instruction.operation_id);
             self.local_version += 1;
         } else {
