@@ -4,7 +4,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddr;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct NodeConfigs {
     ip: String,
     port: String,

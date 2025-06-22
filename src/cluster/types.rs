@@ -19,6 +19,7 @@ pub const GOSSIP_TYPE: u8 = 0; // Tipo de mensaje para gossip
 pub const JOIN_TYPE: u8 = 1;
 pub const REHASH_TYPE: u8 = 2;
 pub const FAIL_TYPE: u8 = 3;
+pub const PUBSUB_TYPE: u8 = 4;
 
 pub struct NodeMessage {
     src_id: NodeId,

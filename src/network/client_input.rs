@@ -39,8 +39,8 @@ impl ClientInput {
         loop {
             // Llama a resp_parser para parsear el mensaje -> devuelve RespMessage
             let parsed = match parse_resp_line(&mut reader) {
-                Some(msg) => msg,
-                None => {
+                Ok(msg) => msg,
+                Err(_) => {
                     self.logger
                         .log_notice(format!("Client {} disconnected", self.client_id));
                     eprintln!("Error al parsear el mensaje RESP o conexión cerrada.");

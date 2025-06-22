@@ -1,5 +1,5 @@
 use crate::cluster::time_tracker::TimeTracker;
-use crate::cluster::types::NodeId;
+use crate::cluster::types::{NodeId, PUBSUB_TYPE};
 use crate::cluster::types::NodeMessage;
 use std::collections::HashMap;
 use std::io::Write;
@@ -8,6 +8,32 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
+
+/// Errores específicos del manejo de conexiones salientes.
+#[derive(Debug, PartialEq)]
+pub enum NodeOutputError {
+    /// Error de conexión de red
+    NetworkError(String),
+    /// Error al obtener lock en estructuras compartidas
+    LockError(String),
+    /// Error al enviar datos
+    SendError(String),
+    /// Nodo no encontrado en el pool de conexiones
+    NodeNotFound(String),
+}
+
+impl std::fmt::Display for NodeOutputError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NodeOutputError::NetworkError(msg) => write!(f, "Error de red: {}", msg),
+            NodeOutputError::LockError(msg) => write!(f, "Error de lock: {}", msg),
+            NodeOutputError::SendError(msg) => write!(f, "Error de envío: {}", msg),
+            NodeOutputError::NodeNotFound(msg) => write!(f, "Nodo no encontrado: {}", msg),
+        }
+    }
+}
+
+impl std::error::Error for NodeOutputError {}
 
 /// Recibe un paquete de datos y a que nodo enviarselo
 /// a diferencia de ClientOutput que cada instancia contenia la salida de un solo cliente.
@@ -137,5 +163,66 @@ impl NodeOutput {
         } else {
             println!("No hay conexión con el nodo: {}", node_id);
         }
+    }
+
+
+    /// Envía un mensaje pub/sub a un nodo específico.
+    ///
+    /// # Arguments
+    ///
+    /// * `node_id` - ID del nodo destino
+    /// * `data` - Datos del mensaje pub/sub a enviar
+    ///
+    /// # Returns
+    ///
+    /// * `Ok(())` - Mensaje enviado exitosamente
+    /// * `Err(NodeOutputError)` - Error durante el envío
+    pub fn send_pubsub_message(
+        &self,
+        node_id: &NodeId,
+        data: &[u8],
+    ) -> Result<(), NodeOutputError> {
+        let sockets = self.node_sockets.read().map_err(|e| {
+            NodeOutputError::LockError(format!(
+                "Error obteniendo read lock para nodo {}: {}",
+                node_id, e
+            ))
+        })?;
+
+        let stream = sockets.get(node_id).ok_or_else(|| {
+            NodeOutputError::NodeNotFound(format!("Nodo {} no encontrado en el pool", node_id))
+        })?;
+
+        // Obtener una referencia mutable del stream
+        let mut stream_clone = stream.try_clone().map_err(|e| {
+            NodeOutputError::SendError(format!("Error clonando stream para {}: {}", node_id, e))
+        })?;
+
+        // Crear un NodeMessage completo con el header correcto
+        let node_message = NodeMessage::new(
+            "".to_string(), // Puerto origen (no crítico para pub/sub)
+            "".to_string(),
+            0,
+            PUBSUB_TYPE,
+            data.len() as u16,
+            data.to_vec(),
+        );
+
+        // Serializar y enviar el mensaje completo
+        let serialized_message = node_message.serialize();
+        stream_clone.write_all(&serialized_message).map_err(|e| {
+            NodeOutputError::SendError(format!(
+                "Error enviando mensaje pub/sub a {}: {}",
+                node_id, e
+            ))
+        })?;
+
+        println!(
+            "[NODE_OUTPUT] Mensaje pub/sub enviado a {} ({} bytes)",
+            node_id,
+            serialized_message.len()
+        );
+
+        Ok(())
     }
 }

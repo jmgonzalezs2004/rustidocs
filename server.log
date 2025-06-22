@@ -386,3 +386,13 @@
 263141:M 21 Jun 2025 05:55:42.463 - Accepted 127.0.0.1:46958 connected, ID AAA000
 263141:M 21 Jun 2025 05:55:42.463 . Client AAA000 issued GET with ["foo"]
 263141:M 21 Jun 2025 05:55:42.463 * Client AAA000 disconnected
+84545:M 22 Jun 2025 18:26:52.899 * AOF Logger started
+84545:M 22 Jun 2025 18:26:52.902 . Client AA000 issued PING with []
+84545:M 22 Jun 2025 18:26:52.902 * AOF Logger started
+84545:M 22 Jun 2025 18:26:52.902 . Client AA000 issued DISCONNECT with []
+84545:M 22 Jun 2025 18:26:52.904 * Client AA000 disconnected
+84545:M 22 Jun 2025 18:26:53.056 * AOF Logger started
+84545:M 22 Jun 2025 18:26:53.057 * AOF Logger started
+84545:M 22 Jun 2025 18:26:53.057 * AOF Logger started
+84545:M 22 Jun 2025 18:26:53.058 * AOF Logger started
+84545:M 22 Jun 2025 18:26:53.059 * AOF Logger started
