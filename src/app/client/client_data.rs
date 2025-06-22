@@ -15,7 +15,7 @@ where
     pub local_data: D,
     pub local_version: u64, // Representa la version local del cliente pero confirmada por el sv
     pub pending_operations: Vec<Instruction<O>>,
-    output: Sender<Instruction<O>>
+    output: Option<Sender<Instruction<O>>>,
 }
 
 impl<D, O> Client<D, O>
@@ -27,13 +27,24 @@ where
             client_id,
             local_data: data,
             local_version,
-            output,
+            output: Some(output),
             local_operation_id: 0, // Comienza en 0
             pending_operations: Vec::new(),
         }
     }
 
-    pub fn apply_local_operation(&mut self, operation: O){
+    pub fn new_no_output(data: D, local_version: u64, client_id: u64) -> Self {
+        Client {
+            client_id,
+            local_data: data,
+            local_version,
+            output: None,
+            local_operation_id: 0, // Comienza en 0
+            pending_operations: Vec::new(),
+        }
+    }
+
+    pub fn apply_local_operation(&mut self, operation: O) -> Instruction<O>{
         operation.apply(&mut self.local_data);
         // No se incrementa la version hasta que el servidor confirme la operacion.
 
@@ -50,7 +61,11 @@ where
 
         self.pending_operations.push(instruction.clone());
 
-        self.output.send(instruction);
+        if let Some(socket) = &self.output{
+            socket.send(instruction.clone());
+        }
+
+        instruction
     }
 
     pub fn receive_remote_instruction(&mut self, mut remote_instruction: Instruction<O>) {
