@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::app::{
-    microservice::control::control_service::ControlService,
+    microservice::control::control_service::{self, ControlService},
     network::{
         header::{InstructionType, Message},
         redis_parser::read_resp_bulk_string,
@@ -16,7 +16,7 @@ use crate::app::{
 pub struct Service<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,
-        D: ParsableBytes,
+    D: ParsableBytes + Clone,
 
 {
     pub doc_name: String,
@@ -29,7 +29,7 @@ where
 impl<D, O> Service<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,
-        D: ParsableBytes,
+    D: ParsableBytes + Clone,
 
 {
     pub fn new(
@@ -78,12 +78,21 @@ where
                                         let response: Message<D, O> =
                                             Message::create_response(instruction);
                                         let pub_message =
-                                            response.message_to_pub(self.doc_channel.clone());
+                                            response.message_to_pub(&self.doc_channel);
                                         self.redis_stream.write_all(&pub_message).unwrap();
                                     }
                                 }
                             }
+                            
+                            Message::Init(client_id) => {
+                                let data = self.control_service.data.clone();
+                                let version = self.control_service.version;
+            
+                                let state: Message<D, O>= Message::State(data,version,client_id);
+                                let pub_message = state.message_to_pub(&self.doc_channel);
+                                self.redis_stream.write_all(&pub_message).unwrap();
 
+                            }
                             _ => continue,
                         }
                     } else {

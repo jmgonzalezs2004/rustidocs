@@ -34,7 +34,7 @@ where
         Message::Instruction(InstructionType::Response, instruction)
     }
 
-    pub fn message_to_pub(&self, channel_name: String) -> Vec<u8> {
+    pub fn message_to_pub(&self, channel_name: &str) -> Vec<u8> {
         match self {
             Message::Instruction(instruction_type, instruction) => {
                 let mut argument: Vec<u8> = Vec::new();
@@ -42,7 +42,7 @@ where
                 argument.push(INSTRUCTION);
                 argument.push(*instruction_type as u8);
                 argument.extend_from_slice(&instruction_bytes);
-                create_pub(channel_name, &argument)
+                create_pub(channel_name.to_string(), &argument)
             }
             Message::State(state ,version, client_id) => {
                 let mut argument: Vec<u8> = Vec::new();
@@ -50,14 +50,14 @@ where
                 argument.extend_from_slice(&client_id.to_le_bytes()); // u64 como 8 bytes little endian
                 argument.extend_from_slice(&version.to_le_bytes()); // u64 como 8 bytes little endian
                 argument.extend_from_slice(&state.to_bytes());      // bytes del state
-                create_pub(channel_name, &argument)
+                create_pub(channel_name.to_string(), &argument)
 
             }
             Message::Init(client_id) => {
                  let mut argument: Vec<u8> = Vec::new();
                 argument.push(INIT);
                 argument.extend_from_slice(&client_id.to_le_bytes());
-                create_pub(channel_name, &argument)
+                create_pub(channel_name.to_string(), &argument)
             }
         }
     }
@@ -134,6 +134,7 @@ mod tests {
         );
         assert_eq!(String::from_utf8_lossy(&pub_message), expected);
     }
+
 
     #[derive(Debug, Clone, PartialEq)]
     struct DummyState(u8);
