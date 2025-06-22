@@ -9,6 +9,8 @@ use std::marker::PhantomData;
 pub struct ClientOutput<D, O>
 where
     O: Clone + ParsableBytes,
+        D: ParsableBytes,
+
 {
     pub socket: TcpStream,
     pub receiver: Receiver<Instruction<O>>,
@@ -19,6 +21,8 @@ where
 impl<D, O> ClientOutput<D, O>
 where
     O: Clone + ParsableBytes,
+        D: ParsableBytes,
+
 {
     pub fn new(
         socket: TcpStream,
