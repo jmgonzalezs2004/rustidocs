@@ -8,18 +8,24 @@ pub enum InstructionType {
 }
 
 const INSTRUCTION: u8 = 0;
+const STATE: u8 = 1;
+const INIT: u8 = 2;
 
 pub enum Message<D, O>
 where
     O: Clone + ParsableBytes,
+    D: ParsableBytes,
 {
     Instruction(InstructionType, Instruction<O>),
-    State(D),
+    Init(u64),
+    State(D,u64,u64),
 }
 
 impl<D, O> Message<D, O>
 where
     O: Clone + ParsableBytes,
+    D: ParsableBytes,
+
 {
     pub fn create_request(instruction: Instruction<O>) -> Self {
         Message::Instruction(InstructionType::Request, instruction)
@@ -28,7 +34,7 @@ where
         Message::Instruction(InstructionType::Response, instruction)
     }
 
-    pub fn message_to_pub(&self, channel_name: String) -> Vec<u8> {
+    pub fn message_to_pub(&self, channel_name: &str) -> Vec<u8> {
         match self {
             Message::Instruction(instruction_type, instruction) => {
                 let mut argument: Vec<u8> = Vec::new();
@@ -36,9 +42,23 @@ where
                 argument.push(INSTRUCTION);
                 argument.push(*instruction_type as u8);
                 argument.extend_from_slice(&instruction_bytes);
-                create_pub(channel_name, &argument)
+                create_pub(channel_name.to_string(), &argument)
             }
-            Message::State(_) => Vec::new(),
+            Message::State(state ,version, client_id) => {
+                let mut argument: Vec<u8> = Vec::new();
+                argument.push(STATE);
+                argument.extend_from_slice(&client_id.to_le_bytes()); // u64 como 8 bytes little endian
+                argument.extend_from_slice(&version.to_le_bytes()); // u64 como 8 bytes little endian
+                argument.extend_from_slice(&state.to_bytes());      // bytes del state
+                create_pub(channel_name.to_string(), &argument)
+
+            }
+            Message::Init(client_id) => {
+                 let mut argument: Vec<u8> = Vec::new();
+                argument.push(INIT);
+                argument.extend_from_slice(&client_id.to_le_bytes());
+                create_pub(channel_name.to_string(), &argument)
+            }
         }
     }
 
@@ -58,9 +78,28 @@ where
                 let (instruction, _) = Instruction::<O>::from_bytes(instruction_bytes)?;
                 Some(Message::Instruction(instruction_type, instruction))
             }
-            _ => None, // No es un mensaje de instrucción
+            Some(&STATE) => {
+            // STATE | client_id (8 bytes) | version (8 bytes) | state_bytes
+            if resp.len() < 1 + 8 + 8 {
+                return None;
+            }
+            let client_id = u64::from_le_bytes(resp[1..9].try_into().ok()?);
+            let version = u64::from_le_bytes(resp[9..17].try_into().ok()?);
+            let state_bytes = &resp[17..];
+            let (state, _) = D::from_bytes(state_bytes)?;
+            Some(Message::State(state, version, client_id))
+            }
+            Some(&INIT) => {
+                // INIT | client_id (8 bytes)
+                if resp.len() < 1 + 8 {
+                    return None;
+                }
+                let client_id = u64::from_le_bytes(resp[1..9].try_into().ok()?);
+                Some(Message::Init(client_id))
+            }
+                _ => None, // No es un mensaje de instrucción
+            }
         }
-    }
 }
 
 fn create_pub(channel_name: String, argument_bytes: &[u8]) -> Vec<u8> {
@@ -75,27 +114,6 @@ fn create_pub(channel_name: String, argument_bytes: &[u8]) -> Vec<u8> {
     resp.extend_from_slice(b"\r\n");
 
     resp
-}
-
-fn validate_resp(resp: &[u8]) -> Option<&[u8]> {
-    // Verifica que empiece con '$'
-    if resp.first() != Some(&b'$') {
-        return None;
-    }
-    // Busca el primer "\r\n" para separar el header
-    let header_end = resp.windows(2).position(|w| w == b"\r\n")?;
-    let content_start = header_end + 2;
-    // Busca el siguiente "\r\n" para el final del contenido
-    let content_end = resp[content_start..]
-        .windows(2)
-        .position(|w| w == b"\r\n")?
-        + content_start;
-    let content = &resp[content_start..content_end];
-    if content.len() >= 2 {
-        Some(content)
-    } else {
-        None
-    }
 }
 
 #[cfg(test)]
@@ -117,15 +135,70 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&pub_message), expected);
     }
 
-    #[test]
-    fn test_validate_resp() {
-        let resp = b"$5\r\nhello\r\n";
-        assert_eq!(validate_resp(resp), Some(&b"hello"[..]));
 
-        let invalid_resp = b"invalid";
-        assert_eq!(validate_resp(invalid_resp), None);
+    #[derive(Debug, Clone, PartialEq)]
+    struct DummyState(u8);
+
+    impl ParsableBytes for DummyState {
+        fn to_bytes(&self) -> Vec<u8> {
+            vec![self.0]
+        }
+        fn from_bytes(bytes: &[u8]) -> Option<(Self, usize)> {
+            bytes.first().map(|b| (DummyState(*b), 1))
+        }
+    }
+
+
+    #[derive(Debug, Clone, PartialEq)]
+    struct DummyOp(u8);
+
+    impl ParsableBytes for DummyOp {
+        fn to_bytes(&self) -> Vec<u8> {
+            vec![self.0]
+        }
+        fn from_bytes(bytes: &[u8]) -> Option<(Self, usize)> {
+            bytes.first().map(|b| (DummyOp(*b), 1))
+        }
     }
 
     #[test]
-    fn test_to_message() {}
+    fn test_state_message_to_pub_and_back() {
+        let state = DummyState(42);
+        let version = 123u64;
+        let client_id = 99u64;
+        let channel = "chan".to_string();
+
+        let msg = Message::<DummyState, DummyOp>::State(state.clone(), version, client_id);
+        // Genera el argumento limpio (sin RESP)
+        let mut argument: Vec<u8> = Vec::new();
+        argument.push(1); // STATE
+        argument.extend_from_slice(&client_id.to_le_bytes());
+        argument.extend_from_slice(&version.to_le_bytes());
+        argument.extend_from_slice(&state.to_bytes());
+
+        let parsed = Message::<DummyState, DummyOp>::resp_to_message(&argument).unwrap();
+        match parsed {
+            Message::State(s, v, c) => {
+                assert_eq!(s, state);
+                assert_eq!(v, version);
+                assert_eq!(c, client_id);
+            }
+            _ => panic!("No es State"),
+        }
+    }
+
+    #[test]
+    fn test_init_message_to_pub_and_back() {
+        let client_id = 12345u64;
+
+        let mut argument: Vec<u8> = Vec::new();
+        argument.push(2); // INIT
+        argument.extend_from_slice(&client_id.to_le_bytes());
+
+        let parsed = Message::<DummyState, DummyOp>::resp_to_message(&argument).unwrap();
+        match parsed {
+            Message::Init(c) => assert_eq!(c, client_id),
+            _ => panic!("No es Init"),
+        }
+    }
 }

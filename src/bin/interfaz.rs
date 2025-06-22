@@ -13,6 +13,24 @@ use std::{env, path::PathBuf, thread};
 // NUEVO:
 use rfd::FileDialog;
 
+/// Constantes para la interfaz
+const DEFAULT_BUFFER_SIZE: usize = 1024;
+const SLEEP_DURATION_MS: u64 = 100;
+const DEFAULT_HOST: &str = "127.0.0.1";
+
+/// Función principal del binario.
+///
+/// Inicializa la aplicación gráfica con egui y maneja el ciclo de vida
+/// de la interfaz de usuario.
+///
+/// # Arguments
+///
+/// * `args` - Argumentos de línea de comandos (puerto del servidor)
+///
+/// # Returns
+///
+/// * `Ok(())` - Aplicación ejecutada exitosamente
+/// * `Err(eframe::Error)` - Error durante la ejecución de la interfaz
 fn main() -> Result<(), eframe::Error> {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
@@ -22,11 +40,12 @@ fn main() -> Result<(), eframe::Error> {
 
     let options = eframe::NativeOptions::default();
     eframe::run_native(
-        "Redis Cluster",
+        "Redis Cluster - Interfaz Gráfica",
         options,
         Box::new(|_cc| Box::new(RedisApp::new(args))),
     )
 }
+
 
 #[derive(PartialEq)]
 enum CurrentView {
@@ -38,11 +57,15 @@ enum CurrentView {
 
 // MODIFICADO: Añadimos los campos para el monitoreo de archivos
 struct RedisApp {
+    /// Comando actual a enviar
     message: String,
+    /// Respuesta del servidor para comandos normales
     response: String,
     main_stream: Option<TcpStream>,
     sub_stream: Option<TcpStream>,
+
     incoming_messages: Arc<Mutex<String>>,
+    /// Estado de la suscripción pub/sub
     sub_active: Arc<Mutex<bool>>,
 
     current_view: CurrentView,
@@ -81,29 +104,28 @@ impl RedisApp {
         // Lógica de Redis Pub/Sub (sin cambios)
         if let Some(ref stream) = sub_stream {
             if let Ok(mut clone) = stream.try_clone() {
-                let msg_buffer = Arc::clone(&incoming_messages);
-                let flag = Arc::clone(&sub_active);
+                let msg_buffer = Arc::clone(incoming_messages);
+                let flag = Arc::clone(sub_active);
 
                 thread::spawn(move || {
                     let mut buffer = [0u8; 1024];
                     loop {
                         if *flag.lock().unwrap() {
                             match clone.read(&mut buffer) {
-                                Ok(0) => break,
+                                Ok(0) => break, // Conexión cerrada
                                 Ok(n) => {
                                     let msg = String::from_utf8_lossy(&buffer[..n]).to_string();
                                     msg_buffer.lock().unwrap().push_str(&format!("{}\n", msg));
                                 }
-                                Err(_) => break,
+                                Err(_) => break, // Error de lectura
                             }
                         } else {
-                            thread::sleep(Duration::from_millis(100));
+                            thread::sleep(Duration::from_millis(SLEEP_DURATION_MS));
                         }
                     }
                 });
             }
         }
-
         // NUEVO: Configuración del canal para el polling de archivos
         let (tx, rx) = mpsc::channel();
         let watched_file_path = Arc::new(Mutex::new(None));
@@ -259,17 +281,17 @@ impl RedisApp {
         }
     }
 
+    /// Envía un comando al servidor Redis.
+    ///
+    /// Determina si el comando es de suscripción o normal y lo envía
+    /// por el canal correspondiente. Maneja la respuesta y actualiza
+    /// el estado de la aplicación.
     fn send_message(&mut self) {
         // ... (sin cambios en esta función)
         let trimmed = self.message.trim().to_string();
-        let upper = trimmed.to_uppercase();
-        let resp = format_resp_message(&trimmed);
-
-        let is_sub = upper.starts_with("SUBSCRIBE")
-            || upper.starts_with("UNSUBSCRIBE")
-            || upper.starts_with("PSUBSCRIBE")
-            || upper.starts_with("PUNSUBSCRIBE");
-
+        if trimmed.is_empty() {
+            return;
+        }
         if is_sub {
             if let Some(ref mut stream) = self.sub_stream {
                 if stream.write_all(resp.as_bytes()).is_ok() {
@@ -290,6 +312,11 @@ impl RedisApp {
             } else {
                 self.response = "No se pudo conectar al canal de Pub/Sub.".to_string();
             }
+        };
+
+        // Determinar si es comando de suscripción
+        if Self::is_subscription_command(&upper) {
+            self.handle_subscription_command(&upper, &resp);
         } else {
             if let Some(ref mut stream) = self.main_stream {
                 if stream.write_all(resp.as_bytes()).is_ok() {
@@ -646,6 +673,18 @@ impl RedisApp {
 
 // MODIFICADO: fn update() para procesar los mensajes del canal
 impl eframe::App for RedisApp {
+    /// Actualiza la interfaz de usuario en cada frame.
+    ///
+    /// Renderiza todos los elementos de la interfaz:
+    /// - Campo de entrada para comandos
+    /// - Botón de envío
+    /// - Área de respuestas del servidor
+    /// - Área de mensajes pub/sub
+    ///
+    /// # Arguments
+    ///
+    /// * `ctx` - Contexto de egui para renderizado
+    /// * `_frame` - Frame de la aplicación (no usado)
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // La lógica de los diálogos se mueve a funciones separadas para mayor claridad
         if self.open_text_file_requestd {

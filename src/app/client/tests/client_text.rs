@@ -1,8 +1,7 @@
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::app::client::client_data::Client;
-    use crate::app::operation::generic::{Applicable, Instruction, InstructionId, Transformable};
+    use crate::app::operation::generic::{Instruction, InstructionId};
     use crate::app::operation::text::TextOperation;
 
     fn make_op_id(client_id: u64, seq: u64) -> InstructionId {
@@ -14,7 +13,7 @@ mod tests {
 
     #[test]
     fn test_simple_local_insert() {
-        let mut client = Client::new(String::new(), 1);
+        let mut client = Client::new_no_output(String::new(),0, 1);
 
         client.apply_local_operation(TextOperation::Insert {
             position: 0,
@@ -28,7 +27,7 @@ mod tests {
 
     #[test]
     fn test_local_insert_with_ack() {
-        let mut client = Client::new(String::new(), 1);
+        let mut client = Client::new_no_output(String::new(),0, 1);
 
         client.apply_local_operation(TextOperation::Insert {
             position: 0,
@@ -52,7 +51,7 @@ mod tests {
 
     #[test]
     fn test_concurrent_insert_remote() {
-        let mut client = Client::new(String::new(), 1);
+        let mut client = Client::new_no_output(String::new(),0, 1);
 
         client.apply_local_operation(TextOperation::Insert {
             position: 0,
@@ -76,7 +75,7 @@ mod tests {
 
     #[test]
     fn test_concurrent_delete_remote() {
-        let mut client = Client::new(String::new(), 1);
+        let mut client = Client::new_no_output(String::new(),0, 1);
 
         client.apply_local_operation(TextOperation::Insert {
             position: 0,
@@ -97,7 +96,7 @@ mod tests {
 
     #[test]
     fn test_remote_insert_before_local() {
-        let mut client = Client::new(String::new(), 1);
+        let mut client = Client::new_no_output(String::new(),0, 1);
 
         client.apply_local_operation(TextOperation::Insert {
             position: 1,

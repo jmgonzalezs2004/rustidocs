@@ -1,5 +1,11 @@
 //! Funciones que proveen funcionalidad a los comandos
 //! (command_executor.rs, Command)
+//!
+//! Este módulo implementa la lógica de ejecución de los comandos de la base de datos,
+//! incluyendo operaciones sobre strings, listas, sets, y comandos de pubsub y persistencia.
+//!
+//! # Errores
+//! Todas las funciones retornan un enum CommandError para manejo robusto de errores.
 
 // IMPORTS
 use super::types::ResponseType;
@@ -16,9 +22,38 @@ use std::sync::mpsc;
 use std::sync::mpsc::Sender;
 use std::thread;
 
+/// Errores específicos de comandos
+#[derive(Debug)]
+pub enum CommandError {
+    WrongType,
+    WrongNumArgs,
+    NotFound,
+    IoError(String),
+    Internal(String),
+    Custom(String),
+}
+
+impl std::fmt::Display for CommandError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CommandError::WrongType => write!(
+                f,
+                "WRONGTYPE Operation against a key holding the wrong kind of value"
+            ),
+            CommandError::WrongNumArgs => write!(f, "ERR wrong number of arguments for command"),
+            CommandError::NotFound => write!(f, "ERR not found"),
+            CommandError::IoError(e) => write!(f, "IO error: {}", e),
+            CommandError::Internal(e) => write!(f, "Internal error: {}", e),
+            CommandError::Custom(e) => write!(f, "{}", e),
+        }
+    }
+}
+
+impl std::error::Error for CommandError {}
+
 // MENSAJES DE ERROR
-static ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
-static ERR_WRONG_NUM_ARGS: &str = "ERR wrong number of arguments for '_' command";
+// const ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
+const ERR_WRONG_NUM_ARGS: &str = "ERR wrong number of arguments for '_' command";
 
 // CÓDIGOS DE ERROR
 const STR_CODE: i64 = 0;
@@ -47,16 +82,20 @@ fn wrong_type_error(store: &DataStore, key: &String, code: i64) -> bool {
     }
 }
 
-pub fn set(store: &mut DataStore, key: String, value: String) -> Result<ResponseType, String> {
+pub fn set(
+    store: &mut DataStore,
+    key: String,
+    value: String,
+) -> Result<ResponseType, CommandError> {
     store.list_db.remove(&key);
     store.set_db.remove(&key);
     store.string_db.insert(key, value);
     Ok(ResponseType::Str("OK".to_string()))
 }
 
-pub fn get(store: &DataStore, key: &String) -> Result<ResponseType, String> {
+pub fn get(store: &DataStore, key: &String) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, key, STR_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
     if let Some(value) = store.string_db.get(key) {
         return Ok(ResponseType::Str(value.clone()));
@@ -68,9 +107,9 @@ pub fn append(
     store: &mut DataStore,
     key: String,
     values: Vec<String>,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, &key, LIST_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
     if let Some(list) = store.list_db.get_mut(&key) {
         list.extend(values);
@@ -87,9 +126,9 @@ pub fn sadd(
     store: &mut DataStore,
     key: String,
     values: Vec<String>,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, &key, SET_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
     let set = store.set_db.entry(key).or_insert_with(HashSet::new);
     let mut added = 0;
@@ -106,9 +145,9 @@ pub fn get_slice(
     key: &String,
     start: i64,
     end: i64,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, key, LIST_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
     if let Some(list) = store.list_db.get(key) {
         let len = list.len() as i64;
@@ -135,9 +174,9 @@ pub fn move_vec_to_set(set: &mut HashSet<String>, vec: &Vec<String>) {
     }
 }
 
-pub fn get_set_items(store: &DataStore, key: &String) -> Result<ResponseType, String> {
+pub fn get_set_items(store: &DataStore, key: &String) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, key, SET_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
     if let Some(set) = store.set_db.get(key) {
         return Ok(ResponseType::Set(set.clone()));
@@ -145,9 +184,13 @@ pub fn get_set_items(store: &DataStore, key: &String) -> Result<ResponseType, St
     Ok(ResponseType::Set(HashSet::new()))
 }
 
-pub fn get_set_data(store: &DataStore, key: &String, val: &String) -> Result<ResponseType, String> {
+pub fn get_set_data(
+    store: &DataStore,
+    key: &String,
+    val: &String,
+) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, key, SET_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
     if let Some(set) = store.set_db.get(key) {
         if set.contains(val) {
@@ -162,9 +205,9 @@ pub fn move_data_to_other_set(
     src_key: &String,
     dst_key: &String,
     value: &String,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, src_key, SET_CODE) || wrong_type_error(store, dst_key, SET_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
     if let Some(src_set) = store.set_db.get_mut(src_key) {
         if src_set.contains(value) {
@@ -184,9 +227,9 @@ pub fn left_push(
     store: &mut DataStore,
     key: &String,
     vec: &Vec<String>,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, key, LIST_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
 
     if let Some(list) = store.list_db.get_mut(key) {
@@ -210,9 +253,9 @@ pub fn string_slice(
     key: &String,
     start: &i64,
     end: &i64,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, key, STR_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
     if let Some(value) = store.string_db.get(key) {
         let len = value.len() as i64;
@@ -233,7 +276,11 @@ pub fn string_slice(
     Ok(ResponseType::Str("".to_string()))
 }
 
-pub fn get_len(store: &DataStore, key: &String, op: &Command) -> Result<ResponseType, String> {
+pub fn get_len(
+    store: &DataStore,
+    key: &String,
+    op: &Command,
+) -> Result<ResponseType, CommandError> {
     if let Command::Llen(_) = op {
         if let Some(list) = store.list_db.get(key) {
             return Ok(ResponseType::Int(list.len() as i64));
@@ -254,7 +301,7 @@ pub fn get_len(store: &DataStore, key: &String, op: &Command) -> Result<Response
         || store.set_db.contains_key(key)
         || store.string_db.contains_key(key)
     {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
     Ok(ResponseType::Int(0))
 }
@@ -263,9 +310,9 @@ pub fn str_concat(
     store: &mut DataStore,
     key: &String,
     val: &String,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, key, STR_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
 
     if let Some(str) = store.string_db.get_mut(key) {
@@ -279,9 +326,9 @@ pub fn str_concat(
     Ok(ResponseType::Int(res as i64))
 }
 
-pub fn retrieve_delete(store: &mut DataStore, key: &String) -> Result<ResponseType, String> {
+pub fn retrieve_delete(store: &mut DataStore, key: &String) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, key, STR_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
 
     if let Some(value) = store.string_db.remove(key) {
@@ -290,10 +337,13 @@ pub fn retrieve_delete(store: &mut DataStore, key: &String) -> Result<ResponseTy
     Ok(ResponseType::Null(None))
 }
 
-pub fn bulk_delete(store: &mut DataStore, keys: &Vec<String>) -> Result<ResponseType, String> {
+pub fn bulk_delete(
+    store: &mut DataStore,
+    keys: &Vec<String>,
+) -> Result<ResponseType, CommandError> {
     if keys.len() == 0 {
-        let err_msg = ERR_WRONG_NUM_ARGS.replace("_", "del");
-        return Err(err_msg);
+        let _err_msg = ERR_WRONG_NUM_ARGS.replace("_", "del");
+        return Err(CommandError::WrongNumArgs);
     };
     let mut deleted_keys = 0;
     for key in keys {
@@ -315,9 +365,9 @@ pub fn list_pop(
     key: &String,
     amount: &i64,
     op: &Command,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, key, LIST_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
 
     let mut counter = 0;
@@ -328,7 +378,7 @@ pub fn list_pop(
             let index_to_rmv = match op {
                 Command::Lpop(_, _) => 0,
                 Command::Rpop(_, _) => list.len() - 1,
-                _ => return Err(ERR_WRONG_TYPE.to_string()),
+                _ => return Err(CommandError::WrongType),
             };
 
             let aux = list.remove(index_to_rmv);
@@ -340,9 +390,13 @@ pub fn list_pop(
     Ok(ResponseType::Null(None))
 }
 
-pub fn set_pop(store: &mut DataStore, key: &String, amount: &i64) -> Result<ResponseType, String> {
+pub fn set_pop(
+    store: &mut DataStore,
+    key: &String,
+    amount: &i64,
+) -> Result<ResponseType, CommandError> {
     if wrong_type_error(store, key, SET_CODE) {
-        return Err(ERR_WRONG_TYPE.to_string());
+        return Err(CommandError::WrongType);
     }
     let mut res = vec![];
     if let Some(set) = store.set_db.get_mut(key) {
@@ -365,14 +419,16 @@ pub fn backup_ds(
     settings: NodeConfigs,
     logger: Arc<AofLogger>,
     bg_task: bool,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     if !bg_task {
         return match create_dump(store, &settings.get_snapshot_dst()) {
             Ok(_) => {
                 logger.log_notice("DB saved on disk".to_string());
                 Ok(ResponseType::Str("OK".to_string()))
             }
-            Err(_) => Err("ERROR when saving the database".to_string()),
+            Err(_) => Err(CommandError::IoError(
+                "ERROR when saving the database".to_string(),
+            )),
         };
     }
     let store_aux = store.clone();
@@ -398,22 +454,24 @@ pub fn subscribe(
     channel_id: String,
     pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
     client_sender: &Sender<RespMessage>,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     let (response_sender, response_receiver) = mpsc::channel::<String>();
     let command = Command::Subscribe(channel_id);
 
     pubsub_sender
         .send((client_id, command, response_sender, client_sender.clone()))
-        .map_err(|e| format!("Failed to send subscribe instruction: {}", e))?;
+        .map_err(|e| {
+            CommandError::Custom(format!("Failed to send subscribe instruction: {}", e))
+        })?;
 
-    let response = response_receiver
-        .recv()
-        .map_err(|e| format!("Failed to receive subscribe response: {}", e))?;
+    let response = response_receiver.recv().map_err(|e| {
+        CommandError::Custom(format!("Failed to receive subscribe response: {}", e))
+    })?;
 
     if response.is_empty() {
         Ok(ResponseType::Str("Successfully subscribed.".to_string()))
     } else {
-        Err(response)
+        Err(CommandError::Custom(response))
     }
 }
 
@@ -421,23 +479,25 @@ pub fn unsubscribe(
     client_id: String,
     channel_id: String,
     pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     let (response_sender, response_receiver) = mpsc::channel::<String>();
     let command = Command::Unsubscribe(channel_id);
 
     let (_dummy_sender, _dummy_receiver) = std::sync::mpsc::channel();
     pubsub_sender
         .send((client_id, command, response_sender, _dummy_sender))
-        .map_err(|e| format!("Failed to send unsubscribe instruction: {}", e))?;
+        .map_err(|e| {
+            CommandError::Custom(format!("Failed to send unsubscribe instruction: {}", e))
+        })?;
 
-    let response = response_receiver
-        .recv()
-        .map_err(|e| format!("Failed to receive unsubscribe response: {}", e))?;
+    let response = response_receiver.recv().map_err(|e| {
+        CommandError::Custom(format!("Failed to receive unsubscribe response: {}", e))
+    })?;
 
     if response.is_empty() {
         Ok(ResponseType::Str("Successfully unsubscribed".to_string()))
     } else {
-        Err(response)
+        Err(CommandError::Custom(response))
     }
 }
 
@@ -446,27 +506,30 @@ pub fn publish(
     channel_id: String,
     pubsub_sender: &Sender<(String, Command, Sender<String>, Sender<RespMessage>)>,
     message: &RespMessage,
-) -> Result<ResponseType, String> {
+) -> Result<ResponseType, CommandError> {
     let (response_sender, response_receiver) = mpsc::channel::<String>();
     let command = Command::Publish(channel_id, message.clone());
 
     let (_dummy_sender, _dummy_receiver) = std::sync::mpsc::channel();
     pubsub_sender
         .send((client_id, command, response_sender, _dummy_sender))
-        .map_err(|e| format!("Failed to send publish instruction: {}", e))?;
+        .map_err(|e| CommandError::Custom(format!("Failed to send publish instruction: {}", e)))?;
 
     let response = response_receiver
         .recv()
-        .map_err(|e| format!("Failed to receive publish response: {}", e))?;
+        .map_err(|e| CommandError::Custom(format!("Failed to receive publish response: {}", e)))?;
 
     if response.is_empty() {
         Ok(ResponseType::Str("Successfully published".to_string()))
     } else {
-        Err(response)
+        match response.parse::<i64>() {
+            Ok(subscriber_count) => Ok(ResponseType::Int(subscriber_count)),
+            Err(_) => Err(CommandError::Custom(response)),
+        }
     }
 }
 
-pub fn send_first_ping(ip: &String, settings: NodeConfigs) -> Result<ResponseType, String> {
-    ClusterNode::connect_to_cluster(settings, Some(ip.to_string()), None);
+pub fn send_first_ping(ip: &String, settings: NodeConfigs) -> Result<ResponseType, CommandError> {
+    let _ = ClusterNode::connect_to_cluster(settings, Some(ip.to_string()), None);
     Ok(ResponseType::Str("Ok".to_string()))
 }

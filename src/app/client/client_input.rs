@@ -1,8 +1,8 @@
 use crate::app::network::header::{InstructionType, Message};
 use crate::app::network::redis_parser::read_resp_bulk_string;
 use crate::app::operation::generic::Instruction;
-use crate::app::operation::generic::{Applicable, ParsableBytes, Transformable};
-use std::io::{BufRead, BufReader};
+use crate::app::operation::generic::ParsableBytes;
+use std::io::BufReader;
 use std::net::TcpStream;
 use std::sync::mpsc::Sender;
 
@@ -11,20 +11,27 @@ use std::marker::PhantomData;
 pub struct ClientInput<D, O>
 where
     O: Clone + ParsableBytes,
+        D: ParsableBytes,
+
 {
     pub socket: TcpStream,
     pub sender: Sender<Instruction<O>>,
+    client_id: u64,
     _marker: PhantomData<D>,
 }
 
 impl<D, O> ClientInput<D, O>
 where
     O: Clone + ParsableBytes,
+        D: ParsableBytes,
+
 {
-    pub fn new(socket: TcpStream, sender: Sender<Instruction<O>>) -> Self {
+    pub fn new(socket: TcpStream, sender: Sender<Instruction<O>>,client_id: u64,
+) -> Self {
         ClientInput::<D, O> {
             socket,
             sender,
+            client_id,
             _marker: PhantomData,
         }
     }
@@ -44,11 +51,6 @@ where
                 Ok(contenido) => {
                     if let Some(message) = Message::<D, O>::resp_to_message(&contenido) {
                         match message {
-                            Message::State(_) => {
-                                // Manejar el estado si es necesario
-                                println!("Recibido estado, pero no implementado.");
-                            }
-
                             Message::Instruction(instruction_type, instruction) => {
                                 match instruction_type {
                                     // Ignora las request de otros clientes
@@ -62,6 +64,7 @@ where
                                     }
                                 }
                             }
+                            _ => continue,
                         }
                     } else {
                         eprintln!("No se pudo parsear la oepracion: {:?}", contenido);
