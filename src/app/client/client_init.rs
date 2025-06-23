@@ -38,8 +38,8 @@ impl ClientThread {
     {   
     let _ = redis_stream.write_all( &sub_to_channel(&channel_name));
     let init_message = Message::<D, O>::Init(client_id).message_to_pub(&channel_name);
-    println!("El init message es {}",init_message);
-    let _ = redis_stream.write_all(&init_message.to_bytes()); 
+    println!("El init message es {:?}",&init_message);
+    let _ = redis_stream.write_all(&init_message); 
     let (data,version) = get_state::<D, O>(client_id, redis_stream).unwrap();
     
     let (input,receiver) = init_input::<D, O>(&redis_stream, client_id);

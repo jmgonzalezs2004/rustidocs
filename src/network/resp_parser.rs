@@ -55,6 +55,7 @@ pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Result<RespMessage, RespPa
     let n = reader
         .read_line(&mut line)
         .map_err(|e| RespParserError::IoError(e.to_string()))?;
+
     if n == 0 {
         return Err(RespParserError::FormatError("Fin de stream".to_string()));
     }

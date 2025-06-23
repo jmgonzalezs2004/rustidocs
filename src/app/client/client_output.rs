@@ -42,7 +42,7 @@ where
         for instruction in self.receiver.iter() {
             let message: Message<D, O> = Message::create_request(instruction);
             let pub_message = message.message_to_pub(&self.channel_name);
-            self.socket.write(&pub_message.to_bytes()).unwrap();
+            self.socket.write(&pub_message).unwrap();
         }
     }
 }

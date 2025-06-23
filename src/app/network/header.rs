@@ -11,6 +11,7 @@ const INSTRUCTION: u8 = 0;
 const STATE: u8 = 1;
 const INIT: u8 = 2;
 
+#[derive(Debug, PartialEq)]
 pub enum Message<D, O>
 where
     O: Clone + ParsableBytes,
@@ -33,7 +34,7 @@ where
         Message::Instruction(InstructionType::Response, instruction)
     }
 
-    pub fn message_to_pub(&self, channel_name: &str) -> String {
+    pub fn message_to_pub(&self, channel_name: &str) -> Vec<u8> {
         match self {
             Message::Instruction(instruction_type, instruction) => {
                 let mut argument: Vec<u8> = Vec::new();
@@ -138,26 +139,31 @@ fn hex_string_to_bytes(hex_string: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-fn create_pub_string(channel_name: String, argument_bytes: &[u8]) -> String {
-    let mut resp = String::new();
-    resp.push_str("*3\r\n");
-    resp.push_str("$7\r\nPUBLISH\r\n");
-    resp.push_str(&format!("${}\r\n", channel_name.len()));
-    resp.push_str(&channel_name);
-    resp.push_str("\r\n");
+fn create_pub_string(channel_name: String, argument_bytes: &[u8]) -> Vec<u8> {
+    let mut resp = Vec::new();
+    resp.extend_from_slice(b"*3\r\n");
+    resp.extend_from_slice(b"$7\r\nPUBLISH\r\n");
+    resp.extend_from_slice(format!("${}\r\n", channel_name.len()).as_bytes());
+    resp.extend_from_slice(channel_name.as_bytes());
+    resp.extend_from_slice(b"\r\n");
 
     // Convertimos los bytes a representación hexadecimal para preservar la información
     let hex_data = bytes_to_hex_string(argument_bytes);
-    resp.push_str(&format!("${}\r\n", hex_data.len()));
-    resp.push_str(&hex_data);
-    resp.push_str("\r\n");
+    resp.extend_from_slice(format!("${}\r\n", hex_data.len()).as_bytes());
+    resp.extend_from_slice(hex_data.as_bytes());
+    resp.extend_from_slice(b"\r\n");
 
     resp
-
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
+    use eframe::epaint::text::cursor;
+
+    use crate::{app::operation::{generic::InstructionId, text::TextOperation}, network::resp_parser::parse_resp_line};
+
     use super::*;
 
     #[test]
@@ -169,7 +175,7 @@ mod tests {
         assert_eq!(bytes, original);
     }
 
-    #[test]
+   /*  #[test]
     fn test_create_pub_string() {
         let channel_name = "test_channel".to_string();
         let argument = vec![INSTRUCTION, 0, 1, 2, 3];
@@ -185,5 +191,37 @@ mod tests {
             hex_argument
         );
         assert_eq!(pub_message, expected);
+    }*/
+
+    #[test]
+    fn test_create_pub_string_to_message() {
+        let operation = TextOperation::Delete { position: 20 };
+        let instruction = Instruction{
+            
+            operation_id: InstructionId{
+                client_id:20,
+                local_seq: 20
+            },
+            base_version: 0,
+            operation,
+        };
+        let message: Message<String, TextOperation> = Message::create_request(instruction.clone());
+
+        let mut publish = message.message_to_pub("lol");
+        
+
+        
+        let mut cursor = Cursor::new(publish);
+        let  x= parse_resp_line(&mut cursor).unwrap();
+               
+
+        // Llama a try_from para convertir RespMessage en instruccioón -> devuelve Instruction
+        let instruction_command = crate::command::Instruction::try_from(x).unwrap();
+        println!("{}",&instruction_command.arguments[1]);
+        let mes: Message<String, TextOperation> = Message::resp_to_message(&instruction_command.arguments[1]).unwrap();
+
+
+        assert_eq!(mes,Message::create_request(instruction));
+
     }
 }

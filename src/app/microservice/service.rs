@@ -46,7 +46,7 @@ where
         let mut redis_stream = TcpStream::connect(redis_address)?;
         let mut mensaje = &sub_to_channel(&doc_channel);
         println!("Voy a enviar {:?} a redis",mensaje);
-        redis_stream.write(&mensaje);
+        redis_stream.write_all(&mensaje);
         Ok(Service {
             doc_name,
             doc_hash,
@@ -86,7 +86,7 @@ where
                                             Message::create_response(instruction);
                                         let pub_message =
                                             response.message_to_pub(&self.doc_channel);
-                                        self.redis_stream.write_all(&pub_message.to_bytes()).unwrap();
+                                        self.redis_stream.write_all(&pub_message).unwrap();
 
                                         if self.delta_version >= version_to_save{
                                             self.delta_version = 0;
@@ -106,7 +106,7 @@ where
             
                                 let state: Message<D, O>= Message::State(data,version,client_id);
                                 let pub_message = state.message_to_pub(&self.doc_channel);
-                                self.redis_stream.write_all(&pub_message.to_bytes()).unwrap();
+                                self.redis_stream.write_all(&pub_message).unwrap();
 
                             }
                             _ => continue,

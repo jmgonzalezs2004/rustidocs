@@ -66,6 +66,7 @@ where
 {
     match contenido {
         RespMessage::SimpleString(string) => {
+            println!("el string a parsear es {}",string);
         Some(Message::resp_to_message(&string)?)
         }
 
