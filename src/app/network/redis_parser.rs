@@ -1,5 +1,7 @@
 use std::io::BufRead;
 
+use crate::{app::{network::header::Message, operation::generic::ParsableBytes}, network::RespMessage};
+
 pub fn read_resp_bulk_string<R: BufRead>(reader: &mut R) -> Result<Vec<u8>, std::io::Error> {
     
     let mut header = Vec::new();
@@ -54,4 +56,19 @@ pub fn sub_to_channel(channel_name: &str) -> Vec<u8> {
         channel_name.as_bytes(),
         b"\r\n",
     ].concat()
+}
+
+
+pub fn contenido_to_message<D, O>(contenido: RespMessage) -> Option<Message<D, O>>
+where
+    D: Clone + ParsableBytes,
+    O: Clone + ParsableBytes,
+{
+    match contenido {
+        RespMessage::SimpleString(string) => {
+        Some(Message::resp_to_message(&string)?)
+        }
+
+        _ => None,
+    }
 }

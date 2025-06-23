@@ -3,14 +3,14 @@ use std::{
     net::TcpStream,
 };
 
-use crate::app::{
+use crate::{app::{
     microservice::control::control_service::ControlService,
     network::{
         header::{InstructionType, Message},
-        redis_parser::{read_resp_bulk_string, read_resp_simple_string, sub_to_channel},
+        redis_parser::{contenido_to_message, read_resp_bulk_string, read_resp_simple_string, sub_to_channel},
     },
     operation::generic::{Applicable, ParsableBytes, Transformable},
-};
+}, network::resp_parser::parse_resp_line};
 
 
 const version_to_save:u64 = 10;
@@ -58,31 +58,26 @@ where
     }
 
     pub fn run(&mut self) {
+        println!("Server: Entro a run");        
         let mut reader = BufReader::new(self.redis_stream.try_clone().unwrap());
-        read_resp_bulk_string(&mut reader); // Leo el succesefully
-
         loop {
-            println!("SERVER: Voy a leer");
-            match read_resp_simple_string(&mut reader) {
-                Err(ref e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
-                    println!("Socket cerrado por el servidor.");
-                    break;
-                }
+            println!("Servidor: Voy a leer");
+            match parse_resp_line(&mut reader) {
                 Err(e) => {
                     eprintln!("Error leyendo del socket: {}", e);
                     break;
                 }
                 Ok(contenido) => {
-                    if let Some(message) = Message::<D, O>::resp_to_message(&contenido) {
+                    if let Some(message) = contenido_to_message::<D, O>(contenido) {
                         match message {
                             Message::Instruction(instruction_type, instruction) => {
                                 match instruction_type {
-                                    // Ignora las responses propias
                                     InstructionType::Response => {
+                                        println!("Entró en InstructionType::Response, ignorando response propia");
                                         continue;
                                     }
-                                    // Aplica las instrucciones recibidas
                                     InstructionType::Request => {
+                                        println!("Entró en InstructionType::Request, aplicando instrucción recibida");
                                         let instruction = self
                                             .control_service
                                             .apply_operation(instruction)
@@ -91,7 +86,7 @@ where
                                             Message::create_response(instruction);
                                         let pub_message =
                                             response.message_to_pub(&self.doc_channel);
-                                        self.redis_stream.write_all(&pub_message).unwrap();
+                                        self.redis_stream.write_all(&pub_message.to_bytes()).unwrap();
 
                                         if self.delta_version >= version_to_save{
                                             self.delta_version = 0;
@@ -111,14 +106,13 @@ where
             
                                 let state: Message<D, O>= Message::State(data,version,client_id);
                                 let pub_message = state.message_to_pub(&self.doc_channel);
-                                self.redis_stream.write_all(&pub_message).unwrap();
+                                self.redis_stream.write_all(&pub_message.to_bytes()).unwrap();
 
                             }
                             _ => continue,
                         }
-                    } else {
-                        eprintln!("No se pudo parsear la operacion: {}", String::from_utf8_lossy(&contenido));
                     }
+                        
                 }
             }
         }

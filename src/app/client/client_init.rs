@@ -1,5 +1,6 @@
 use crate::app::client::client_input::ClientInput;
 use crate::app::client::client_output::ClientOutput;
+use crate::app::network::redis_parser::contenido_to_message;
 use crate::app::network::redis_parser::read_resp_bulk_string;
 use crate::app::network::redis_parser::read_resp_simple_string;
 use crate::app::network::redis_parser::sub_to_channel;
@@ -8,6 +9,7 @@ use crate::app::operation::generic::Instruction;
 use crate::app::operation::generic::ParsableBytes;
 use crate::app::operation::generic::Transformable;
 use crate::app::client::client_data::Client;
+use crate::network::resp_parser::parse_resp_line;
 use std::sync::mpsc::Sender;
 use std::thread;
 use std::io::BufReader;
@@ -31,13 +33,13 @@ impl ClientThread {
     ) -> Result<(Client<D,O>, Receiver<Instruction<O>>),String>
     where
         O: Applicable<D> + Transformable + Clone + ParsableBytes + Send + 'static,
-            D: ParsableBytes,
+            D: Clone + ParsableBytes,
 
     {   
     let _ = redis_stream.write_all( &sub_to_channel(&channel_name));
     let init_message = Message::<D, O>::Init(client_id).message_to_pub(&channel_name);
-    println!("El init message es {:?}",init_message);
-    let _ = redis_stream.write_all(&init_message); 
+    println!("El init message es {}",init_message);
+    let _ = redis_stream.write_all(&init_message.to_bytes()); 
     let (data,version) = get_state::<D, O>(client_id, redis_stream).unwrap();
     
     let (input,receiver) = init_input::<D, O>(&redis_stream, client_id);
@@ -59,7 +61,7 @@ impl ClientThread {
 fn init_input<D,O>(socket: &TcpStream, client_id:u64, ) -> (JoinHandle<()>,Receiver<Instruction<O>>)
 where
     O: Clone + ParsableBytes + Send + 'static,
-    D: ParsableBytes,
+    D: Clone + ParsableBytes,
 
 {
     let (sender, receiver) = channel();
@@ -95,38 +97,44 @@ where
     ) -> Result<(D, u64), String>
     where
         O: Clone + ParsableBytes,
-        D: ParsableBytes,
+        D: Clone + ParsableBytes,
     {
-        let mut reader = BufReader::new(stream.try_clone().unwrap());
-        read_resp_bulk_string(&mut reader); // Leo el succesefully
+        let mut reader: BufReader<TcpStream> = BufReader::new(stream.try_clone().unwrap());
         loop {
-            print!("ClientInit: Voy a leer");
-            match read_resp_simple_string(&mut reader) {
-                Err(ref e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
-                    println!("Socket cerrado por el servidor.");
-                    break;
-                }
-                Err(e) => {
-                    eprintln!("Error leyendo del socket: {}", e);
-                    break;
-
-                }
-                Ok(contenido) => {
-                    if let Some(message) = Message::<D,O >::resp_to_message(&contenido) {
-                        match message {
-                            Message::State(data,version,id) => {
-                                if id == client_id{
-                                    return Ok((data,version));
-                                } 
-                                continue;
-                            }
-                            _ => continue,
-                        }
+            println!("Client: Voy a leer");
+            match parse_resp_line(&mut reader) {
+            Err(e) => {
+                eprintln!("Error leyendo del socket: {}", e);
+                println!("Client: Entró en rama Err de parse_resp_line");
+                return Err("Error leyendo del socket".to_string())
+            }
+            Ok(contenido) => {
+                println!("Client: Entró en rama Ok de parse_resp_line");
+                if let Some(message) = contenido_to_message::<D,O>(contenido) {
+                println!("Client: contenido_to_message devolvió Some");
+                match message {
+                    Message::State(data, version, id) => {
+                    println!("Client: Entró en rama Message::State");
+                    if id == client_id {
+                        println!("Client: id coincide con client_id, retornando Ok");
+                        return Ok((data, version));
                     } else {
-                        eprintln!("No se pudo parsear la oepracion: {}", String::from_utf8_lossy(&contenido));
+                        println!("Client: id NO coincide con client_id, continuando");
+                        continue;
+                    }
+                    }
+                    _ => {
+                    println!("Client: Message no es State, continuando");
+                    continue;
                     }
                 }
+                } else {
+                println!("Client: contenido_to_message devolvió None, continuando");
+                continue;
+                }
+            }
             }
         }
-        Err("No se pudo obtener el estado".to_string())
     }
+
+

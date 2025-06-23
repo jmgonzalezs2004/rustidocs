@@ -266,8 +266,11 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
 
         let mut service: Service<String, TextOperation> = Service::new(doc_name,doc_hash,doc_channel,redis_address,String::new())?;
 
+        println!("Se creo el service");
         Ok(thread::spawn(move || {
             service.run();
+            println!("Se runea el service");
+
         }))
     }
 
