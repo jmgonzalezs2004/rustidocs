@@ -1,14 +1,16 @@
 // main.rs
 
 use eframe::egui::{self, Visuals};
-use rand::Error;
+use rustidocs::app::client::client_init::{self, ClientThread};
+use rustidocs::app::client::client_data::Client;
 use rustidocs::app::microservice::service::{self, Service};
 use rustidocs::app::operation::generic::Instruction;
 use rustidocs::app::operation::text::TextOperation;
 use rustidocs::parser::response_parser::{format_resp_message, parse_client_res};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Error, Read, Write};
 use std::net::TcpStream;
+use std::sync::mpsc::Receiver;
 // NUEVO: Imports para el monitoreo de archivos sin dependencias
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
@@ -23,7 +25,11 @@ fn main() -> Result<(), eframe::Error> {
     eframe::run_native(
         "Redis Cluster",
         options,
-        Box::new(|_cc| Box::new(RedisApp::new())),
+        Box::new(|_cc| {
+            let args: Vec<String> = env::args().collect();
+            let id = args[0].parse::<u64>().unwrap_or(0);
+            Box::new(RedisApp::new(id))
+        }),
     )
 }
 
@@ -31,12 +37,16 @@ fn main() -> Result<(), eframe::Error> {
 enum CurrentView {
     Login,
     MainApp,
+    TextJoin,
     TextEditor,
     SpreadsheetEditor,
 }
 
 // MODIFICADO: Añadimos los campos para el monitoreo de archivos
 struct RedisApp {
+
+    client_id: u64,
+
     current_view: CurrentView,
     username: String,
     password: String,
@@ -63,29 +73,30 @@ struct RedisApp {
     remote_ip: String,
     remote_port: String,
     show_creatio_button: bool,
+
+      // CLIENT DATA TEXT
+    text_data: Option<Client<String,TextOperation>>,
+    text_remote: Option<Receiver<Instruction<TextOperation>>>,
 }
 
 impl RedisApp {
     // MODIFICADO: fn new() para crear el canal y el hilo de polling
-    fn new() -> Self {
-        let incoming_messages = Arc::new(Mutex::new(String::new()));
-        let sub_active = Arc::new(Mutex::new(false));
-
+    fn new(client_id: u64) -> Self {
+        
         let last_file_content = Arc::new(Mutex::new(None::<String>));
-        let last_file_content_clone = Arc::clone(&last_file_content);
 
         let address = format!("127.0.0.1:7001" );
-        let main_stream = TcpStream::connect(&address).ok();
-        let sub_stream = TcpStream::connect(&address).ok();
-
+        
         let initial_table = vec![vec![String::new(); 5]; 10];
 
         // NUEVO: Configuración del canal para el polling de archivos
         let (tx, rx) = mpsc::channel();
         let watched_file_path = Arc::new(Mutex::new(None));
-        let watched_file_path_clone = Arc::clone(&watched_file_path);
+
+      
 
         Self {
+            client_id,
             current_view: CurrentView::Login,
             username: String::new(),
             password: String::new(),
@@ -108,10 +119,37 @@ impl RedisApp {
             remote_ip: String::from("127.0.0.1"),
             remote_port: String::from("6379"),
             show_creatio_button: false,
+            text_data: None,
+            text_remote: None,
         }
     }
 
 
+    fn create_text_client_data(&mut self,mut socket: TcpStream){
+        if let Ok((client_data,remote_receiver)) = ClientThread::init(self.client_id,&mut socket, self.remote_filename.to_string()){
+            self.text_data = Some(client_data);
+            self.text_remote= Some(remote_receiver);
+        }
+
+    }
+    fn connect_to_redis(&self) -> Result<TcpStream,std::io::Error>{
+        let address = format!("{}:{}",self.remote_ip,self.remote_port);
+        println!("Intento conectar a {}", address);
+        TcpStream::connect(address)
+    }
+
+    fn create_text_service(&mut self,  redis_address: String)-> Result<JoinHandle<()>,Error>{
+        // Llamamos el hashlot y el canal igual al nombre del doc por ahora
+        let doc_hash = self.remote_filename.to_string();
+        let doc_channel =  self.remote_filename.to_string();
+        let doc_name = self.remote_filename.to_string();
+
+        let mut service: Service<String, TextOperation> = Service::new(doc_name,doc_hash,doc_channel,redis_address,String::new())?;
+
+        Ok(thread::spawn(move || {
+            service.run();
+        }))
+    }
 
     fn handle_login(&mut self) {
         // ... (sin cambios en esta función)
@@ -263,26 +301,10 @@ impl RedisApp {
         });
     }
 
-    fn render_main_app(&mut self, ctx: &egui::Context) {
-        // ... (sin cambios en esta función)
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Redis Cluster Client");
 
-            ui.horizontal(|ui| {
-                if ui.button("Editor de Texto").clicked() {
-                    self.current_view = CurrentView::TextEditor;
-                }
-                if ui.button("Editor de Planilla").clicked() {
-                    self.current_view = CurrentView::SpreadsheetEditor;
-                }
-            });
-        });
-    }
-
-    // MODIFICADO: fn render_text_editor para mostrar notificaciones y auto-guardar
-    fn render_text_editor(&mut self, ctx: &egui::Context) {
+    fn render_join_text(&mut self, ctx: &egui::Context){
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("📝 Editor de Texto");
+            ui.heading("📝 Seleccion de sala");
 
             ui.horizontal(|ui| {
                 if ui.button("⬅️ Volver").clicked() {
@@ -306,17 +328,6 @@ impl RedisApp {
             };
             ui.label(filename_display);
             ui.add_space(10.0);
-
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                // Auto-guardado solo si hay una ruta establecida
-                let response = ui.add(
-                    egui::TextEdit::multiline(&mut self.text_editor_content)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(20),
-                );
-            });
-
-            ui.separator();
 
             // Ventana emergente para unirse a texto remoto
             if self.show_remote_join_dialog {
@@ -351,6 +362,8 @@ impl RedisApp {
                                     self.remote_ip, self.remote_port, self.remote_filename
                                 ));
                                 self.show_remote_join_dialog = false;
+                                self.current_view = CurrentView::TextEditor
+
                             }
                         });
                     });
@@ -383,16 +396,78 @@ impl RedisApp {
                             }
 
                             if ui.button("Conectar").clicked() {
-                                // Aquí se implementaría la lógica de conexión
-                                self.file_notifications.lock().unwrap().push(format!(
-                                    "Intentando conectar a {}:{} - archivo: {}",
-                                    self.remote_ip, self.remote_port, self.remote_filename
-                                ));
-                                self.show_creatio_button = false;
+                               if let Ok(mut socket) = self.connect_to_redis(){
+                                    println!("Creando el servicio");
+                                    if let Ok(server) = self.create_text_service( format!("{}:{}",self.remote_ip,self.remote_port)){
+                                        println!("Creando client_data");
+                                        self.create_text_client_data(socket);
+                                        println!("Ya fue creado el client");
+                                         self.show_creatio_button = false;
+                                        self.current_view = CurrentView::TextEditor
+                                    }
+                                    else{
+                                        eprintln!("Error al crear el servicio");
+                                        self.show_creatio_button = false;
+                                    }
+                                    
+
+                               }
+                               else{
+                                    println!("Error al conectarse a redis");
+
+                                    self.show_creatio_button = false;
+                               }
+                               ;
                             }
                         });
                     });
             }
+        });
+    }
+
+    fn render_main_app(&mut self, ctx: &egui::Context) {
+        // ... (sin cambios en esta función)
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("Redis Cluster Client");
+
+            ui.horizontal(|ui| {
+                if ui.button("Editor de Texto").clicked() {
+                    self.current_view = CurrentView::TextJoin;
+                }
+                if ui.button("Editor de Planilla").clicked() {
+                    self.current_view = CurrentView::SpreadsheetEditor;
+                }
+            });
+        });
+    }
+
+    // MODIFICADO: fn render_text_editor para mostrar notificaciones y auto-guardar
+    fn render_text_editor(&mut self, ctx: &egui::Context) {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("📝 Editor de Texto");
+
+            ui.horizontal(|ui| {
+                if ui.button("⬅️ Volver").clicked() {
+                    self.current_view = CurrentView::TextJoin;
+                }
+            });
+
+            // Mostrar nombre de archivo (con indicador "en memoria" si corresponde)
+            let filename_display = &self.remote_filename;
+               
+            ui.label(filename_display);
+            ui.add_space(10.0);
+
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                // Auto-guardado solo si hay una ruta establecida
+                let response = ui.add(
+                    egui::TextEdit::multiline(&mut self.text_editor_content)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(20),
+                );
+            });
+
+            ui.separator();
 
             // NUEVO: Panel para mostrar notificaciones del monitoreo de archivos
             ui.collapsing("🔔 Notificaciones de Archivo", |ui| {
@@ -536,25 +611,10 @@ impl eframe::App for RedisApp {
             CurrentView::Login => self.render_login_screen(ctx),
             CurrentView::MainApp => self.render_main_app(ctx),
             CurrentView::TextEditor => self.render_text_editor(ctx),
+            CurrentView::TextJoin => self.render_join_text(ctx),
             CurrentView::SpreadsheetEditor => self.render_spreadsheet_editor(ctx),
         }
 
         ctx.request_repaint_after(Duration::from_millis(100));
     }
-}
-
-fn connect_to_redis(address:String) -> Result<TcpStream,std::io::Error>{
-    TcpStream::connect(&address)
-}
-
-fn create_text_service(doc:String, redis_stream: TcpStream)-> JoinHandle<()>{
-    // Llamamos el hashlot y el canal igual al nombre del doc por ahora
-    let doc_hash = doc.to_string();
-    let doc_channel =  doc.to_string();
-    let doc_name = doc.to_string();
-    let socket = redis_stream.try_clone().unwrap();
-    thread::spawn(move || {
-        let mut service: Service<String, TextOperation> = Service::new(doc_name,doc_hash,doc_channel,socket,String::new());
-        service.run();
-    })
 }

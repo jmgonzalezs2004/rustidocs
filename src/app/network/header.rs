@@ -103,7 +103,7 @@ where
 fn create_pub(channel_name: String, argument_bytes: &[u8]) -> Vec<u8> {
     let mut resp = Vec::new();
     resp.extend_from_slice(b"*3\r\n");
-    resp.extend_from_slice(b"$3\r\nPUB\r\n");
+    resp.extend_from_slice(b"$7\r\nPUBLISH\r\n");
     resp.extend_from_slice(format!("${}\r\n", channel_name.len()).as_bytes());
     resp.extend_from_slice(channel_name.as_bytes());
     resp.extend_from_slice(b"\r\n");
@@ -124,7 +124,7 @@ mod tests {
         let argument = vec![INSTRUCTION, 0, 1, 2, 3];
         let pub_message = create_pub(channel_name.clone(), &argument);
         let expected = format!(
-            "*3\r\n$3\r\nPUB\r\n${}\r\n{}\r\n${}\r\n{}\r\n",
+            "*3\r\n$7\r\nPUBLISH\r\n${}\r\n{}\r\n${}\r\n{}\r\n",
             channel_name.len(),
             channel_name,
             argument.len(),

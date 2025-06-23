@@ -1,10 +1,13 @@
 use std::io::BufRead;
 
 pub fn read_resp_bulk_string<R: BufRead>(reader: &mut R) -> Result<Vec<u8>, std::io::Error> {
+    
     let mut header = Vec::new();
     // Lee el header hasta \n (incluye \r\n)
-    reader.read_until(b'\n', &mut header)?;
+    let bytes_leidos = reader.read_until(b'\n', &mut header)?;
     // Ejemplo de header: b"$5\r\n"
+    println!("Se leyo {:?} en {} bytes equivalente a \n{}",header,bytes_leidos,String::from_utf8_lossy(&header));
+
     if header.len() < 4 || header[0] != b'$' {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
@@ -26,10 +29,29 @@ pub fn read_resp_bulk_string<R: BufRead>(reader: &mut R) -> Result<Vec<u8>, std:
     Ok(content)
 }
 
-pub fn sub_to_channel(channel_name: &str) -> String {
-    format!(
-        "*2\r\n$9\r\nSUBSCRIBE\r\n${}\r\n{}\r\n",
-        channel_name.len(),
-        channel_name
-    )
+pub fn read_resp_simple_string<R: BufRead>(reader: &mut R) -> Result<Vec<u8>, std::io::Error> {
+    let mut line = Vec::new();
+    let bytes_leidos = reader.read_until(b'\n', &mut line)?;
+    println!("Se leyo {:?} en {} bytes equivalente a \n{}",line,bytes_leidos,String::from_utf8_lossy(&line));
+
+    // Ejemplo de línea: b"+OK\r\n"
+    if line.len() < 3 || line[0] != b'+' {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "Simple String RESP inválido",
+        ));
+    }
+    // Extrae el string sin el prefijo '+' y sin el \r\n final
+    let content = &line[1..line.len() - 2];
+    Ok(content.to_vec())
+}
+
+pub fn sub_to_channel(channel_name: &str) -> Vec<u8> {
+   [
+        b"*2\r\n$9\r\nSUBSCRIBE\r\n$",
+        channel_name.len().to_string().as_bytes(),
+        b"\r\n",
+        channel_name.as_bytes(),
+        b"\r\n",
+    ].concat()
 }

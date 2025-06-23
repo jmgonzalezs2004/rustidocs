@@ -3,6 +3,7 @@
 //! Este módulo maneja la conversión de instrucciones de texto a comandos tipados,
 //! incluyendo validación de argumentos y parsing de tipos de datos.
 //!
+//
 //! # Características principales
 //!
 //! - Conversión de strings a comandos tipados

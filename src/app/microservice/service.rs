@@ -7,7 +7,7 @@ use crate::app::{
     microservice::control::control_service::ControlService,
     network::{
         header::{InstructionType, Message},
-        redis_parser::read_resp_bulk_string,
+        redis_parser::{read_resp_bulk_string, read_resp_simple_string, sub_to_channel},
     },
     operation::generic::{Applicable, ParsableBytes, Transformable},
 };
@@ -36,22 +36,29 @@ where
         doc_name: String,
         doc_hash: String,
         doc_channel: String,
-        redis_stream: TcpStream,
+        redis_address: String,
         data: D,
-    ) -> Self {
-        Service {
+    ) -> Result<Self,std::io::Error>{
+        let mut redis_stream = TcpStream::connect(redis_address)?;
+        let mut mensaje = &sub_to_channel(&doc_channel);
+        println!("Voy a enviar {:?} a redis",mensaje);
+        redis_stream.write(&mensaje);
+        Ok(Service {
             doc_name,
             doc_hash,
             doc_channel,
             redis_stream,
             control_service: ControlService::new(data),
-        }
+        })
     }
 
     pub fn run(&mut self) {
         let mut reader = BufReader::new(self.redis_stream.try_clone().unwrap());
+        read_resp_bulk_string(&mut reader); // Leo el succesefully
+
         loop {
-            match read_resp_bulk_string(&mut reader) {
+            println!("SERVER: Voy a leer");
+            match read_resp_simple_string(&mut reader) {
                 Err(ref e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
                     println!("Socket cerrado por el servidor.");
                     break;
@@ -96,8 +103,7 @@ where
                             _ => continue,
                         }
                     } else {
-                        eprintln!("No se pudo parsear la oepracion: {:?}", contenido);
-                        break;
+                        eprintln!("No se pudo parsear la operacion: {}", String::from_utf8_lossy(&contenido));
                     }
                 }
             }
