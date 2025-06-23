@@ -104,8 +104,7 @@ fn start_node(args: Vec<String>) -> Result<(), Error> {
     println!("Configuración cargada exitosamente");
 
     // Crear e iniciar nodo
-    let mut node = ClusterNode::new(config)
-        .map_err(|e| Error::new(io::ErrorKind::Other, format!("Error creando nodo: {}", e)))?;
+    let mut node = ClusterNode::new(config);
 
     println!("Nodo creado exitosamente, iniciando...");
 

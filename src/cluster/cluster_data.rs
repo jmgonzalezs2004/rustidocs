@@ -438,7 +438,7 @@ mod tests {
     fn create_test_node_data(node_id: &str) -> NodeData {
         let configs = NodeConfigs::new(&"./test/test_utils/test.conf".to_string())
             .expect("No se pudo cargar la configuración de prueba");
-        NodeData::new(configs, node_id.to_string()).unwrap()
+        NodeData::new(configs, node_id.to_string())
     }
 
     /// Crea un ClusterData de prueba
@@ -619,7 +619,7 @@ mod tests {
     fn test_get_hashslot_range() {
         let mut cluster_data = create_test_cluster_data();
         let mut node_data = create_test_node_data("test_node");
-        node_data.set_slots((100, 200)).unwrap();
+        node_data.set_slots((100, 200));
         cluster_data.set_node_data_unchecked("test_node".to_string(), node_data);
 
         let range = cluster_data.get_hashslot_range(&"test_node".to_string());
@@ -643,7 +643,7 @@ mod tests {
 
         // Con nodo local inicializado
         let mut local_data = create_test_node_data("local_node");
-        local_data.set_slots((0, 5000)).unwrap();
+        local_data.set_slots((0, 5000));
         cluster_data.set_node_data_unchecked("local_node".to_string(), local_data);
 
         let result = cluster_data.get_local_hashslot_range();
@@ -730,10 +730,10 @@ mod tests {
         let mut cluster_data = create_test_cluster_data();
 
         let mut node1_data = create_test_node_data("node1");
-        node1_data.set_slots((0, 5000)).unwrap();
+        node1_data.set_slots((0, 5000));
 
         let mut node2_data = create_test_node_data("node2");
-        node2_data.set_slots((5001, 10000)).unwrap();
+        node2_data.set_slots((5001, 10000));
 
         cluster_data.set_node_data_unchecked("node1".to_string(), node1_data);
         cluster_data.set_node_data_unchecked("node2".to_string(), node2_data);
@@ -754,10 +754,10 @@ mod tests {
         let mut cluster_data = create_test_cluster_data();
 
         let mut local_data = create_test_node_data("local_node");
-        local_data.set_slots((0, 5000)).unwrap();
+        local_data.set_slots((0, 5000));
 
         let mut remote_data = create_test_node_data("remote_node");
-        remote_data.set_slots((5001, 10000)).unwrap();
+        remote_data.set_slots((5001, 10000));
 
         cluster_data.set_node_data_unchecked("local_node".to_string(), local_data);
         cluster_data.set_node_data_unchecked("remote_node".to_string(), remote_data);
@@ -784,7 +784,7 @@ mod tests {
 
         // Crear nodo con rango válido
         let mut local_data = create_test_node_data("local_node");
-        local_data.set_slots((0, 1000)).unwrap();
+        local_data.set_slots((0, 1000));
         cluster_data.set_node_data_unchecked("local_node".to_string(), local_data);
 
         // La validación debería pasar con rangos válidos
@@ -797,10 +797,10 @@ mod tests {
         let mut cluster_data = create_test_cluster_data();
 
         let mut local_data = create_test_node_data("local_node");
-        local_data.set_slots((0, 5000)).unwrap();
+        local_data.set_slots((0, 5000));
 
         let mut remote_data = create_test_node_data("remote_node");
-        remote_data.set_slots((4000, 8000)).unwrap(); // Solapamiento con local
+        remote_data.set_slots((4000, 8000)); // Solapamiento con local
 
         cluster_data.set_node_data_unchecked("local_node".to_string(), local_data);
         cluster_data.set_node_data_unchecked("remote_node".to_string(), remote_data);
@@ -857,20 +857,20 @@ mod tests {
 
         // Agregar nodo local
         let mut local_data = create_test_node_data("master_node");
-        local_data.set_slots((0, 8191)).unwrap();
+        local_data.set_slots((0, 8191));
         cluster_data
             .set_node_data("master_node".to_string(), local_data)
             .unwrap();
 
         // Agregar nodos remotos
         let mut slave1_data = create_test_node_data("slave1");
-        slave1_data.set_slots((8192, 12287)).unwrap();
+        slave1_data.set_slots((8192, 12287));
         cluster_data
             .set_node_data("slave1".to_string(), slave1_data)
             .unwrap();
 
         let mut slave2_data = create_test_node_data("slave2");
-        slave2_data.set_slots((12288, 16383)).unwrap();
+        slave2_data.set_slots((12288, 16383));
         cluster_data
             .set_node_data("slave2".to_string(), slave2_data)
             .unwrap();

@@ -54,7 +54,7 @@ pub struct ClusterCommunicationManager {
     /// Receptor de mensajes para enviar a otros nodos
     receiver: Receiver<(NodeId, PubSubMessage)>,
     /// Sistema de output para enviar mensajes a otros nodos
-    node_output: NodeOutput,
+    node_output: Arc<RwLock<NodeOutput>>,
     /// Mapa de nodos conocidos para obtener direcciones
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     /// Sender para enviar mensajes recibidos al gestor de pub/sub local
@@ -76,7 +76,7 @@ impl ClusterCommunicationManager {
     /// Una nueva instancia de `ClusterCommunicationManager`
     pub fn new(
         receiver: Receiver<(NodeId, PubSubMessage)>,
-        node_output: NodeOutput,
+        node_output: Arc<RwLock<NodeOutput>>,
         known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
         pubsub_sender: Sender<PubSubMessage>,
     ) -> Self {
@@ -135,6 +135,8 @@ impl ClusterCommunicationManager {
 
         // Enviar mensaje usando node_output
         self.node_output
+            .read()
+            .map_err(|e| ClusterCommunicationError::LockError(format!("Error obteniendo write lock: {}", e)))?
             .send_pubsub_message(node_id, &serialized)
             .map_err(|e| {
                 ClusterCommunicationError::SendError(format!(

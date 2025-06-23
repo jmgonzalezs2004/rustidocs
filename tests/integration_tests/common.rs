@@ -1,14 +1,10 @@
 //! Utilidades comunes para los tests de integración
 
 use std::sync::Arc;
-use std::sync::RwLock;
-use std::thread;
 use std::time::Duration;
 use tempfile::TempDir;
 use rustidocs::{
-    storage::{DataStore, SnapshotManager},
-    config::node_configs::NodeConfigs,
-    logs::aof_logger::AofLogger,
+    storage::DataStore,
     network::resp_message::RespMessage,
     network::resp_parser::{parse_resp_line, RespParserError},
 };
@@ -74,7 +70,7 @@ impl TestServer {
 pub mod concurrency {
     use super::*;
     use std::thread;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
     
     /// Ejecuta múltiples clientes concurrentemente
     #[allow(dead_code)]
@@ -183,9 +179,9 @@ pub mod performance {
 
 /// Utilidades para tests de persistencia
 pub mod persistence {
-    use super::*;
     use std::fs;
     use std::path::Path;
+    use tempfile::TempDir;
     
     /// Verifica si un archivo existe
     #[allow(dead_code)]
@@ -221,7 +217,6 @@ pub mod persistence {
 
 /// Utilidades para tests de red
 pub mod network {
-    use super::*;
     use std::net::{TcpListener, TcpStream};
     use std::io::{Read, Write};
     
