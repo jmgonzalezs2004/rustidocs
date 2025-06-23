@@ -1,11 +1,13 @@
 // main.rs
 
 use eframe::egui::{self, Visuals};
+use rustidocs::app::client;
 use rustidocs::app::client::client_init::{self, ClientThread};
 use rustidocs::app::client::client_data::Client;
 use rustidocs::app::microservice::service::{self, Service};
 use rustidocs::app::operation::generic::Instruction;
 use rustidocs::app::operation::text::TextOperation;
+use rustidocs::network::client_id;
 use rustidocs::parser::response_parser::{format_resp_message, parse_client_res};
 use std::fs;
 use std::io::{Error, Read, Write};
@@ -21,14 +23,33 @@ use std::{env, path::PathBuf, thread};
 use rfd::FileDialog;
 
 fn main() -> Result<(), eframe::Error> {
+
+    let args: Vec<String> = env::args().collect();
+
+    let mut client_id:u64;
+    if args.len() >= 2{
+        println!("Se recibe la id: {}", args[1]);
+
+        client_id = args[1].parse::<u64>().unwrap_or(0);
+
+        println!("Se crea cliente con id: {}", client_id);
+        }
+        else{
+            client_id = 0;
+        }
+    
+   
+    
+
     let options = eframe::NativeOptions::default();
     eframe::run_native(
         "Redis Cluster",
         options,
-        Box::new(|_cc| {
-            let args: Vec<String> = env::args().collect();
-            let id = args[0].parse::<u64>().unwrap_or(0);
-            Box::new(RedisApp::new(id))
+        Box::new({
+            let client_id_clone = client_id.clone();
+            move |_cc| {
+                Box::new(RedisApp::new(client_id_clone))
+            }
         }),
     )
 }
@@ -85,7 +106,6 @@ impl RedisApp {
         
         let last_file_content = Arc::new(Mutex::new(None::<String>));
 
-        let address = format!("127.0.0.1:7001" );
         
         let initial_table = vec![vec![String::new(); 5]; 10];
 
@@ -94,6 +114,8 @@ impl RedisApp {
         let watched_file_path = Arc::new(Mutex::new(None));
 
       
+
+
 
         Self {
             client_id,
@@ -479,13 +501,17 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                             }
 
                             if ui.button("Conectar").clicked() {
-                                // Aquí se implementaría la lógica de conexión
-                                self.file_notifications.lock().unwrap().push(format!(
-                                    "Intentando conectar a {}:{} - archivo: {}",
-                                    self.remote_ip, self.remote_port, self.remote_filename
-                                ));
-                                self.show_remote_join_dialog = false;
-                                self.current_view = CurrentView::TextEditor
+                                if let Ok(mut socket) = self.connect_to_redis(){
+                                        println!("Creando client_data");
+                                        self.create_text_client_data(socket);
+                                        println!("Ya fue creado el client");
+                                        self.show_creatio_button = false;
+                                        self.current_view = CurrentView::TextEditor
+                                    }
+                                    else{
+                                        eprintln!("Error al crear el servicio");
+                                        self.show_creatio_button = false;
+                                    }
 
                             }
                         });

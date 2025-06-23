@@ -44,6 +44,7 @@ where
     }
 
     pub fn apply_local_operation(&mut self, operation: O) -> Instruction<O>{
+        println!("Cliente id {} recibe operacion local", self.client_id);
         operation.apply(&mut self.local_data);
         // No se incrementa la version hasta que el servidor confirme la operacion.
 
@@ -68,6 +69,8 @@ where
     }
 
     pub fn receive_remote_instruction(&mut self, mut remote_instruction: Instruction<O>) {
+        println!("Cliente id {} recibe operacion remota", self.client_id);
+
         // Si la instrucción es del mismo cliente quitamos del pendig operation.
         if remote_instruction.operation_id.client_id == self.client_id {
             self.remove_pending_operation(remote_instruction.operation_id);

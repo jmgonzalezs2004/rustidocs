@@ -50,10 +50,15 @@ where
                     if let Some(message) = contenido_to_message::<D,O>(contenido) {
                         match message{
                             Message::Instruction(op_type,operation ) =>{
+                                println!("SE LEE LA INSTRUCCION Y SE MANDA AL SOCKET");
                                 if op_type ==  InstructionType::Response{
                                     self.sender.send(operation);
                                 }
-                                else { continue}
+                                else { 
+                                    println!("SE LEE LA INSTRUCCION PERO ES REQUEST");
+
+                                    continue
+                                }
 
                             }
                             _ =>  continue,
