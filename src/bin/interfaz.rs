@@ -124,6 +124,126 @@ impl RedisApp {
         }
     }
 
+fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
+        // Solo procesar si tenemos datos de texto inicializados
+        if let Some(text_data) = &mut self.text_data {
+            let current_content = self.text_editor_content.clone();
+            let stored_content = text_data.local_data.clone();
+
+            // Si hay diferencias entre lo que se muestra y lo que está almacenado
+            if current_content != stored_content {
+                // Encontrar la posición exacta donde ocurrió el cambio
+                let common_prefix_len = current_content
+                    .chars()
+                    .zip(stored_content.chars())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+
+                let current_chars: Vec<char> = current_content.chars().collect();
+                let stored_chars: Vec<char> = stored_content.chars().collect();
+
+                // Caso 1: Inserción de un solo carácter
+                if current_content.len() == stored_content.len() + 1
+                    && current_chars[common_prefix_len..]
+                        .iter()
+                        .skip(1)
+                        .eq(stored_chars[common_prefix_len..].iter())
+                {
+                    // Inserción de un único carácter en la posición common_prefix_len
+                    let insert_op = TextOperation::Insert {
+                        position: common_prefix_len,
+                        character: current_chars[common_prefix_len],
+                    };
+
+                    let instruction = text_data.apply_local_operation(insert_op);
+                    self.file_notifications.lock().unwrap().push(format!(
+                        "Se puso character  '{}' en pos {}",
+                        current_chars[common_prefix_len], common_prefix_len
+                    ));
+                }
+                // Caso 2: Eliminación de un solo carácter
+                else if current_content.len() == stored_content.len() - 1
+                    && current_chars[common_prefix_len..]
+                        .iter()
+                        .eq(stored_chars[common_prefix_len + 1..].iter())
+                {
+                    // Eliminación de un único carácter en la posición common_prefix_len
+                    let delete_op = TextOperation::Delete {
+                        position: common_prefix_len,
+                    };
+
+                    let instruction = text_data.apply_local_operation(delete_op);
+                    self.file_notifications
+                        .lock()
+                        .unwrap()
+                        .push(format!("borro car en pos {}", common_prefix_len));
+                }
+                // Caso 3: Múltiples cambios - los procesamos uno por uno
+                else {
+                    // Para cambios más complejos, procesamos carácter por carácter
+                    // Primero aplicamos todas las eliminaciones necesarias
+                    let mut common_suffix_len = 0;
+                    while common_suffix_len < stored_content.len().min(current_content.len())
+                        && current_chars[current_content.len() - 1 - common_suffix_len]
+                            == stored_chars[stored_content.len() - 1 - common_suffix_len]
+                    {
+                        common_suffix_len += 1;
+                    }
+
+                    // Rango intermedio donde ocurren cambios
+                    let current_mid_start = common_prefix_len;
+                    let current_mid_end = current_content.len() - common_suffix_len;
+                    let stored_mid_start = common_prefix_len;
+                    let stored_mid_end = stored_content.len() - common_suffix_len;
+
+                    // Primero eliminamos caracteres que ya no están
+                    for i in (stored_mid_start..stored_mid_end).rev() {
+                        let delete_op = TextOperation::Delete { position: i };
+                        text_data.apply_local_operation(delete_op);
+                        self.file_notifications
+                            .lock()
+                            .unwrap()
+                            .push(format!("se borro car en  {}", i));
+                    }
+
+                    // Luego insertamos los nuevos caracteres
+                    for (i, &c) in current_chars[current_mid_start..current_mid_end]
+                        .iter()
+                        .enumerate()
+                    {
+                        let insert_op = TextOperation::Insert {
+                            position: common_prefix_len + i,
+                            character: c,
+                        };
+                        text_data.apply_local_operation(insert_op);
+                        self.file_notifications.lock().unwrap().push(format!(
+                            "meto car '{}' en pos {}",
+                            c,
+                            common_prefix_len + i
+                        ));
+                    }
+                }
+
+                // Sincronizamos el editor con el estado actualizado del cliente
+                self.text_editor_content = text_data.local_data.clone();
+            }
+
+            // Procesar operaciones remotas pendientes
+            if let Some(remote) = &self.text_remote {
+                for instruction in remote.try_iter() {
+                    text_data.receive_remote_instruction(instruction.clone());
+
+                    // Actualizar el contenido del editor
+                    self.text_editor_content = text_data.local_data.clone();
+
+                    self.file_notifications.lock().unwrap().push(format!(
+                        "remotas del cliente {} (op: {})",
+                        instruction.operation_id.client_id, instruction.operation_id.local_seq
+                    ));
+                }
+            }
+        }
+    }
 
     fn create_text_client_data(&mut self,mut socket: TcpStream){
         if let Ok((client_data,remote_receiver)) = ClientThread::init(self.client_id,&mut socket, self.remote_filename.to_string()){
@@ -602,6 +722,9 @@ impl eframe::App for RedisApp {
             }
         }
 
+        if self.current_view == CurrentView::TextEditor{
+            self.apply_new_changes_on_file(ctx);
+        }
         // Estilo y render SIEMPRE se ejecutan
         let mut style = (*ctx.style()).clone();
         style.visuals = Visuals::dark();
