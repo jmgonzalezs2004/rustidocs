@@ -37,13 +37,6 @@ enum CurrentView {
 
 // MODIFICADO: Añadimos los campos para el monitoreo de archivos
 struct RedisApp {
-    message: String,
-    response: String,
-    main_stream: Option<TcpStream>,
-    sub_stream: Option<TcpStream>,
-    incoming_messages: Arc<Mutex<String>>,
-    sub_active: Arc<Mutex<bool>>,
-
     current_view: CurrentView,
     username: String,
     password: String,
@@ -93,12 +86,6 @@ impl RedisApp {
         let watched_file_path_clone = Arc::clone(&watched_file_path);
 
         Self {
-            message: String::new(),
-            response: String::new(),
-            main_stream,
-            sub_stream,
-            incoming_messages,
-            sub_active,
             current_view: CurrentView::Login,
             username: String::new(),
             password: String::new(),
