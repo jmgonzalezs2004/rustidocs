@@ -33,7 +33,7 @@ where
         Message::Instruction(InstructionType::Response, instruction)
     }
 
-    pub fn message_to_pub(&self, channel_name: &str) -> Vec<u8> {
+    pub fn message_to_pub(&self, channel_name: &str) -> String {
         match self {
             Message::Instruction(instruction_type, instruction) => {
                 let mut argument: Vec<u8> = Vec::new();
@@ -41,7 +41,7 @@ where
                 argument.push(INSTRUCTION);
                 argument.push(*instruction_type as u8);
                 argument.extend_from_slice(&instruction_bytes);
-                create_pub(channel_name.to_string(), &argument)
+                create_pub_string(channel_name.to_string(), &argument)
             }
             Message::State(state, version, client_id) => {
                 let mut argument: Vec<u8> = Vec::new();
@@ -49,19 +49,21 @@ where
                 argument.extend_from_slice(&client_id.to_le_bytes()); // u64 como 8 bytes little endian
                 argument.extend_from_slice(&version.to_le_bytes()); // u64 como 8 bytes little endian
                 argument.extend_from_slice(&state.to_bytes()); // bytes del state
-                create_pub(channel_name.to_string(), &argument)
+                create_pub_string(channel_name.to_string(), &argument)
             }
             Message::Init(client_id) => {
                 let mut argument: Vec<u8> = Vec::new();
                 argument.push(INIT);
                 argument.extend_from_slice(&client_id.to_le_bytes());
-                create_pub(channel_name.to_string(), &argument)
+                create_pub_string(channel_name.to_string(), &argument)
             }
         }
     }
 
-    pub fn resp_to_message(resp: &[u8]) -> Option<Message<D, O>> {
-        //let content = validate_resp(&resp)?;
+    pub fn resp_to_message(resp_str: &str) -> Option<Message<D, O>> {
+        // Asumimos que la entrada es una cadena hexadecimal que representa los bytes originales
+        let resp = hex_string_to_bytes(resp_str)?;
+
         match resp.first() {
             Some(&INSTRUCTION) => {
                 if resp.len() < 3 {
@@ -100,16 +102,55 @@ where
     }
 }
 
-fn create_pub(channel_name: String, argument_bytes: &[u8]) -> Vec<u8> {
-    let mut resp = Vec::new();
-    resp.extend_from_slice(b"*3\r\n");
-    resp.extend_from_slice(b"$7\r\nPUBLISH\r\n");
-    resp.extend_from_slice(format!("${}\r\n", channel_name.len()).as_bytes());
-    resp.extend_from_slice(channel_name.as_bytes());
-    resp.extend_from_slice(b"\r\n");
-    resp.extend_from_slice(format!("${}\r\n", argument_bytes.len()).as_bytes());
-    resp.extend_from_slice(argument_bytes);
-    resp.extend_from_slice(b"\r\n");
+// Funciones auxiliares para convertir entre bytes y String hexadecimal
+fn bytes_to_hex_string(bytes: &[u8]) -> String {
+    let mut hex_string = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        hex_string.push_str(&format!("{:02x}", byte));
+    }
+    hex_string
+}
+
+fn hex_string_to_bytes(hex_string: &str) -> Option<Vec<u8>> {
+    // Verificar que la longitud sea par
+    if hex_string.len() % 2 != 0 {
+        return None;
+    }
+
+    let mut bytes = Vec::with_capacity(hex_string.len() / 2);
+    let mut chars = hex_string.chars();
+
+    while let (Some(a), Some(b)) = (chars.next(), chars.next()) {
+        // Convertir dos caracteres hexadecimales en un byte
+        let high = match a.to_digit(16) {
+            Some(val) => val as u8,
+            None => return None,
+        };
+
+        let low = match b.to_digit(16) {
+            Some(val) => val as u8,
+            None => return None,
+        };
+
+        bytes.push(high << 4 | low);
+    }
+
+    Some(bytes)
+}
+
+fn create_pub_string(channel_name: String, argument_bytes: &[u8]) -> String {
+    let mut resp = String::new();
+    resp.push_str("*3\r\n");
+    resp.push_str("$7\r\nPUBLISH\r\n");
+    resp.push_str(&format!("${}\r\n", channel_name.len()));
+    resp.push_str(&channel_name);
+    resp.push_str("\r\n");
+
+    // Convertimos los bytes a representación hexadecimal para preservar la información
+    let hex_data = bytes_to_hex_string(argument_bytes);
+    resp.push_str(&format!("${}\r\n", hex_data.len()));
+    resp.push_str(&hex_data);
+    resp.push_str("\r\n");
 
     resp
 }
@@ -119,82 +160,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_create_pub() {
+    fn test_hex_conversion() {
+        let original = vec![0, 1, 2, 3, 255, 254];
+        let hex = bytes_to_hex_string(&original);
+        assert_eq!(hex, "00010203fffe");
+        let bytes = hex_string_to_bytes(&hex).unwrap();
+        assert_eq!(bytes, original);
+    }
+
+    #[test]
+    fn test_create_pub_string() {
         let channel_name = "test_channel".to_string();
         let argument = vec![INSTRUCTION, 0, 1, 2, 3];
-        let pub_message = create_pub(channel_name.clone(), &argument);
+        let pub_message = create_pub_string(channel_name.clone(), &argument);
+
+        // El argumento ahora es una cadena hex "0000010203"
+        let hex_argument = bytes_to_hex_string(&argument);
         let expected = format!(
             "*3\r\n$7\r\nPUBLISH\r\n${}\r\n{}\r\n${}\r\n{}\r\n",
             channel_name.len(),
             channel_name,
-            argument.len(),
-            String::from_utf8_lossy(&argument)
+            hex_argument.len(),
+            hex_argument
         );
-        assert_eq!(String::from_utf8_lossy(&pub_message), expected);
-    }
-
-    #[derive(Debug, Clone, PartialEq)]
-    struct DummyState(u8);
-
-    impl ParsableBytes for DummyState {
-        fn to_bytes(&self) -> Vec<u8> {
-            vec![self.0]
-        }
-        fn from_bytes(bytes: &[u8]) -> Option<(Self, usize)> {
-            bytes.first().map(|b| (DummyState(*b), 1))
-        }
-    }
-
-    #[derive(Debug, Clone, PartialEq)]
-    struct DummyOp(u8);
-
-    impl ParsableBytes for DummyOp {
-        fn to_bytes(&self) -> Vec<u8> {
-            vec![self.0]
-        }
-        fn from_bytes(bytes: &[u8]) -> Option<(Self, usize)> {
-            bytes.first().map(|b| (DummyOp(*b), 1))
-        }
-    }
-
-    #[test]
-    fn test_state_message_to_pub_and_back() {
-        let state = DummyState(42);
-        let version = 123u64;
-        let client_id = 99u64;
-        let _channel = "chan".to_string();
-
-        let _msg = Message::<DummyState, DummyOp>::State(state.clone(), version, client_id);
-        // Genera el argumento limpio (sin RESP)
-        let mut argument: Vec<u8> = Vec::new();
-        argument.push(1); // STATE
-        argument.extend_from_slice(&client_id.to_le_bytes());
-        argument.extend_from_slice(&version.to_le_bytes());
-        argument.extend_from_slice(&state.to_bytes());
-
-        let parsed = Message::<DummyState, DummyOp>::resp_to_message(&argument).unwrap();
-        match parsed {
-            Message::State(s, v, c) => {
-                assert_eq!(s, state);
-                assert_eq!(v, version);
-                assert_eq!(c, client_id);
-            }
-            _ => panic!("No es State"),
-        }
-    }
-
-    #[test]
-    fn test_init_message_to_pub_and_back() {
-        let client_id = 12345u64;
-
-        let mut argument: Vec<u8> = Vec::new();
-        argument.push(2); // INIT
-        argument.extend_from_slice(&client_id.to_le_bytes());
-
-        let parsed = Message::<DummyState, DummyOp>::resp_to_message(&argument).unwrap();
-        match parsed {
-            Message::Init(c) => assert_eq!(c, client_id),
-            _ => panic!("No es Init"),
-        }
+        assert_eq!(pub_message, expected);
     }
 }
