@@ -1,12 +1,17 @@
 // main.rs
 
 use eframe::egui::{self, Visuals};
+use rand::Error;
+use rustidocs::app::microservice::service::{self, Service};
+use rustidocs::app::operation::generic::Instruction;
+use rustidocs::app::operation::text::TextOperation;
 use rustidocs::parser::response_parser::{format_resp_message, parse_client_res};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 // NUEVO: Imports para el monitoreo de archivos sin dependencias
 use std::sync::{Arc, Mutex, mpsc};
+use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 use std::{env, path::PathBuf, thread};
 
@@ -14,17 +19,11 @@ use std::{env, path::PathBuf, thread};
 use rfd::FileDialog;
 
 fn main() -> Result<(), eframe::Error> {
-    let args: Vec<String> = env::args().collect();
-    if args.len() < 2 {
-        eprintln!("Usage: {} <port_number>", args[0]);
-        return Ok(());
-    }
-
     let options = eframe::NativeOptions::default();
     eframe::run_native(
         "Redis Cluster",
         options,
-        Box::new(|_cc| Box::new(RedisApp::new(args))),
+        Box::new(|_cc| Box::new(RedisApp::new())),
     )
 }
 
@@ -64,185 +63,34 @@ struct RedisApp {
     file_notifications: Arc<Mutex<Vec<String>>>,
     last_file_content: Arc<Mutex<Option<String>>>,
     previous_spreadsheet_data: Vec<Vec<String>>,
+
+    // Campos para la funcionalidad de unirse a texto remoto
+    show_remote_join_dialog: bool,
+    remote_filename: String,
+    remote_ip: String,
+    remote_port: String,
+    show_creatio_button: bool,
 }
 
 impl RedisApp {
     // MODIFICADO: fn new() para crear el canal y el hilo de polling
-    fn new(args: Vec<String>) -> Self {
+    fn new() -> Self {
         let incoming_messages = Arc::new(Mutex::new(String::new()));
         let sub_active = Arc::new(Mutex::new(false));
 
         let last_file_content = Arc::new(Mutex::new(None::<String>));
         let last_file_content_clone = Arc::clone(&last_file_content);
 
-        let address = format!("127.0.0.1:{}", args[1]);
+        let address = format!("127.0.0.1:7001" );
         let main_stream = TcpStream::connect(&address).ok();
         let sub_stream = TcpStream::connect(&address).ok();
 
         let initial_table = vec![vec![String::new(); 5]; 10];
 
-        // Lógica de Redis Pub/Sub (sin cambios)
-        if let Some(ref stream) = sub_stream {
-            if let Ok(mut clone) = stream.try_clone() {
-                let msg_buffer = Arc::clone(&incoming_messages);
-                let flag = Arc::clone(&sub_active);
-
-                thread::spawn(move || {
-                    let mut buffer = [0u8; 1024];
-                    loop {
-                        if *flag.lock().unwrap() {
-                            match clone.read(&mut buffer) {
-                                Ok(0) => break,
-                                Ok(n) => {
-                                    let msg = String::from_utf8_lossy(&buffer[..n]).to_string();
-                                    msg_buffer.lock().unwrap().push_str(&format!("{}\n", msg));
-                                }
-                                Err(_) => break,
-                            }
-                        } else {
-                            thread::sleep(Duration::from_millis(100));
-                        }
-                    }
-                });
-            }
-        }
-
         // NUEVO: Configuración del canal para el polling de archivos
         let (tx, rx) = mpsc::channel();
         let watched_file_path = Arc::new(Mutex::new(None));
         let watched_file_path_clone = Arc::clone(&watched_file_path);
-
-        // NUEVO: Hilo que hace polling para detectar cambios en el archivo
-        thread::spawn(move || {
-            let mut last_modified: Option<SystemTime> = None;
-            let mut last_path: Option<PathBuf> = None;
-
-            loop {
-                thread::sleep(Duration::from_secs(1)); // Revisar cada segundo
-
-                let path_to_watch_opt = watched_file_path_clone.lock().unwrap().clone();
-
-                if let Some(path) = path_to_watch_opt {
-                    // Si el archivo que vigilamos ha cambiado, reseteamos el estado
-                    if last_path.as_ref() != Some(&path) {
-                        last_path = Some(path.clone());
-                        last_modified = fs::metadata(&path).and_then(|m| m.modified()).ok();
-                        continue; // Saltar a la siguiente iteración
-                    }
-
-                    match fs::metadata(&path) {
-                        Ok(metadata) => {
-                            if let Ok(modified) = metadata.modified() {
-                                if let Some(last_mod) = last_modified {
-                                    if modified > last_mod {
-                                        let new_content =
-                                            fs::read_to_string(&path).unwrap_or_default();
-                                        let mut last_content_lock =
-                                            last_file_content_clone.lock().unwrap();
-                                        let old_content =
-                                            last_content_lock.as_ref().cloned().unwrap_or_default();
-
-                                        // Encuentra el primer índice donde difieren
-                                        let start = new_content
-                                            .chars()
-                                            .zip(old_content.chars())
-                                            .position(|(a, b)| a != b)
-                                            .unwrap_or_else(|| {
-                                                std::cmp::min(
-                                                    new_content.chars().count(),
-                                                    old_content.chars().count(),
-                                                )
-                                            });
-
-                                        // Encuentra el último índice común desde el final
-                                        let mut end_new = new_content.chars().count();
-                                        let mut end_old = old_content.chars().count();
-                                        while end_new > start
-                                            && end_old > start
-                                            && new_content.chars().nth(end_new - 1)
-                                                == old_content.chars().nth(end_old - 1)
-                                        {
-                                            end_new -= 1;
-                                            end_old -= 1;
-                                        }
-
-                                        // NUEVO BLOQUE: descripción detallada por carácter
-                                        let change_descriptions = if new_content.chars().count()
-                                            > old_content.chars().count()
-                                        {
-                                            // Inserción
-                                            let count = end_new.saturating_sub(start);
-                                            if count > 0 {
-                                                let added_chars: Vec<char> = new_content
-                                                    .chars()
-                                                    .skip(start)
-                                                    .take(count)
-                                                    .collect();
-                                                added_chars
-                                                    .iter()
-                                                    .enumerate()
-                                                    .map(|(i, ch)| {
-                                                        format!(
-                                                            "Texto agregado en posición {}: \"{}\"",
-                                                            start + i,
-                                                            ch
-                                                        )
-                                                    })
-                                                    .collect::<Vec<String>>()
-                                            } else {
-                                                vec!["Texto agregado (sin detalles)".to_string()]
-                                            }
-                                        } else if new_content.chars().count()
-                                            < old_content.chars().count()
-                                        {
-                                            // Eliminación
-                                            let count = end_old.saturating_sub(start);
-                                            if count > 0 {
-                                                let removed_chars: Vec<char> = old_content
-                                                    .chars()
-                                                    .skip(start)
-                                                    .take(count)
-                                                    .collect();
-                                                removed_chars
-                                                    .iter()
-                                                    .map(|ch| format!("Texto eliminado en posición {}: \"{}\"", start, ch))
-                                                    .collect::<Vec<String>>()
-                                            } else {
-                                                vec!["Texto eliminado (sin detalles)".to_string()]
-                                            }
-                                        } else if new_content != old_content {
-                                            vec!["Texto modificado".to_string()]
-                                        } else {
-                                            vec![
-                                                "Cambio detectado (sin diferencias significativas)"
-                                                    .to_string(),
-                                            ]
-                                        };
-
-                                        *last_content_lock = Some(new_content);
-
-                                        for desc in change_descriptions {
-                                            let _ = tx.send(desc);
-                                        }
-                                    }
-                                }
-                                last_modified = Some(modified);
-                            }
-                        }
-                        Err(_) => {
-                            if last_modified.is_some() {
-                                let _ = tx.send("ELIMINADO".to_string());
-                                last_modified = None;
-                            }
-                        }
-                    }
-                } else {
-                    // Si no hay archivo que vigilar, reseteamos el estado
-                    last_path = None;
-                    last_modified = None;
-                }
-            }
-        });
 
         Self {
             message: String::new(),
@@ -267,150 +115,24 @@ impl RedisApp {
             last_file_content,
             spreadsheet_data: initial_table.clone(),
             previous_spreadsheet_data: initial_table,
+            // Inicializar los nuevos campos
+            show_remote_join_dialog: false,
+            remote_filename: String::new(),
+            remote_ip: String::from("127.0.0.1"),
+            remote_port: String::from("6379"),
+            show_creatio_button: false,
         }
     }
 
-    fn send_message(&mut self) {
-        // ... (sin cambios en esta función)
-        let trimmed = self.message.trim().to_string();
-        let upper = trimmed.to_uppercase();
-        let resp = format_resp_message(&trimmed);
 
-        let is_sub = upper.starts_with("SUBSCRIBE")
-            || upper.starts_with("UNSUBSCRIBE")
-            || upper.starts_with("PSUBSCRIBE")
-            || upper.starts_with("PUNSUBSCRIBE");
-
-        if is_sub {
-            if let Some(ref mut stream) = self.sub_stream {
-                if stream.write_all(resp.unwrap().as_bytes()).is_ok() {
-                    let activate = upper.contains("SUBSCRIBE");
-                    *self.sub_active.lock().unwrap() = activate;
-                    self.response = format!(
-                        "Comando {} enviado. {}",
-                        upper,
-                        if activate {
-                            "Escuchando mensajes..."
-                        } else {
-                            "Suscripción detenida."
-                        }
-                    );
-                } else {
-                    self.response = "Error al enviar comando de suscripción.".to_string();
-                }
-            } else {
-                self.response = "No se pudo conectar al canal de Pub/Sub.".to_string();
-            }
-        } else {
-            if let Some(ref mut stream) = self.main_stream {
-                if stream.write_all(resp.unwrap().as_bytes()).is_ok() {
-                    let mut buffer = [0; 1024];
-                    match stream.read(&mut buffer) {
-                        Ok(n) => {
-                            let raw = String::from_utf8_lossy(&buffer[..n]).to_string();
-                            self.response = parse_client_res(raw).unwrap();
-                        }
-                        Err(e) => {
-                            self.response = format!("Error al leer del servidor: {}", e);
-                        }
-                    }
-                } else {
-                    self.response = "Error al enviar comando normal.".to_string();
-                }
-            } else {
-                self.response = "No se pudo conectar al servidor de comandos.".to_string();
-            }
-        }
-    }
 
     fn handle_login(&mut self) {
         // ... (sin cambios en esta función)
-        if self.username == "u" && self.password == "p" {
+        if self.username == "user" && self.password == "password" {
             self.current_view = CurrentView::MainApp;
             self.login_error_message.clear();
         } else {
             self.login_error_message = "Usuario o contraseña incorrectos.".to_string();
-        }
-    }
-
-    // MODIFICADO: 📂 Abrir archivo de texto para que inicie el monitoreo
-    fn open_text_file_dialog(&mut self) {
-        if let Some(path) = FileDialog::new()
-            .add_filter("Archivos de texto", &["txt"])
-            .pick_file()
-        {
-            match fs::read_to_string(&path) {
-                Ok(content) => {
-                    self.text_editor_filename = path
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_string();
-                    self.text_editor_content = content.clone(); // 👈 importante usar .clone()
-
-                    // NUEVO: Actualizar el contenido anterior para comparación futura
-                    *self.last_file_content.lock().unwrap() = Some(content);
-
-                    // NUEVO: Informar al hilo de polling qué archivo vigilar
-                    *self.watched_file_path.lock().unwrap() = Some(path.clone());
-
-                    // Limpiar notificaciones anteriores y añadir una de confirmación
-                    let mut notifications = self.file_notifications.lock().unwrap();
-                    notifications.clear();
-                    notifications.push(format!(
-                        "Vigilando: {}",
-                        path.file_name().unwrap_or_default().to_string_lossy()
-                    ));
-                }
-
-                Err(e) => {
-                    self.text_editor_content = format!("Error al abrir archivo: {}", e);
-                    *self.watched_file_path.lock().unwrap() = None; // Dejar de vigilar si falla
-                }
-            }
-        }
-    }
-
-    // NUEVO: 💾 Función de guardado rápido
-    fn save_text_file(&mut self) {
-        let path_opt = self.watched_file_path.lock().unwrap().clone();
-        if let Some(path) = path_opt {
-            if let Err(e) = fs::write(&path, &self.text_editor_content) {
-                eprintln!("Error al guardar archivo: {}", e);
-                self.file_notifications
-                    .lock()
-                    .unwrap()
-                    .push(format!("Error al guardar: {}", e));
-            }
-        } else {
-            // Si no hay ruta, usamos el diálogo "Guardar Como"
-            self.save_text_file_as_dialog();
-        }
-    }
-
-    // MODIFICADO: La función original se renombra a "Guardar Como"
-    fn save_text_file_as_dialog(&mut self) {
-        if let Some(path) = FileDialog::new()
-            .set_file_name(&self.text_editor_filename)
-            .add_filter("Archivos de texto", &["txt"])
-            .save_file()
-        {
-            if fs::write(&path, &self.text_editor_content).is_ok() {
-                // Si se guarda exitosamente, empezamos a vigilar este nuevo archivo
-                self.text_editor_filename = path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_string();
-                *self.watched_file_path.lock().unwrap() = Some(path.clone());
-
-                let mut notifications = self.file_notifications.lock().unwrap();
-                notifications.clear();
-                notifications.push(format!(
-                    "Vigilando nuevo archivo: {}",
-                    path.file_name().unwrap_or_default().to_string_lossy()
-                ));
-            }
         }
     }
 
@@ -507,7 +229,7 @@ impl RedisApp {
                                 egui::TextEdit::singleline(&mut self.username)
                                     .hint_text("Ingrese usuario")
                                     .desired_width(f32::INFINITY)
-                                    .font(egui::FontId::proportional(32.0)),
+                                    .text_style(egui::TextStyle::Heading),
                             );
                             ui.add_space(15.0);
 
@@ -518,7 +240,7 @@ impl RedisApp {
                                     .password(true)
                                     .hint_text("Ingrese contraseña")
                                     .desired_width(f32::INFINITY)
-                                    .font(egui::FontId::proportional(32.0)),
+                                    .text_style(egui::TextStyle::Heading),
                             );
                             ui.add_space(25.0);
 
@@ -567,35 +289,6 @@ impl RedisApp {
                     self.current_view = CurrentView::SpreadsheetEditor;
                 }
             });
-
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.label("Comando Redis:");
-                ui.text_edit_singleline(&mut self.message);
-            });
-            if ui.button("Enviar Comando").clicked() {
-                self.send_message();
-            }
-
-            ui.separator();
-            ui.collapsing("↪️ Resultado de comando", |ui| {
-                if !self.response.trim().is_empty() {
-                    ui.code(&self.response);
-                } else {
-                    ui.label("Sin respuesta aún.");
-                }
-            });
-
-            ui.collapsing("📡 Canal de Suscripción (Pub/Sub)", |ui| {
-                let is_sub_active = *self.sub_active.lock().unwrap();
-                if is_sub_active {
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        ui.code(self.incoming_messages.lock().unwrap().as_str());
-                    });
-                } else {
-                    ui.label("No suscrito a ningún canal.");
-                }
-            });
         });
     }
 
@@ -608,37 +301,111 @@ impl RedisApp {
                 if ui.button("⬅️ Volver").clicked() {
                     self.current_view = CurrentView::MainApp;
                 }
-                if ui.button("📂 Abrir").clicked() {
-                    self.open_text_file_requestd = true;
+                // Botón "Unirse a Texto Remoto"
+                if ui.button("🔗 Unirse a Texto Remoto").clicked() {
+                    self.show_remote_join_dialog = true;
                 }
-                // Botón de guardado rápido
-                if ui.button("💾 Guardar").clicked() {
-                    self.save_text_file();
-                }
-                // Botón "Guardar Como"
-                if ui.button("💾 Guardar Como...").clicked() {
-                    self.save_text_file_as_dialog();
+                // Mantener el botón "Crear archivo de texto nuevo"
+                if ui.button("Crear archivo de texto nuevo").clicked() {
+                    self.show_creatio_button = true;
                 }
             });
 
-            ui.label(format!("Archivo: {}", self.text_editor_filename));
+            // Mostrar nombre de archivo (con indicador "en memoria" si corresponde)
+            let filename_display = if self.watched_file_path.lock().unwrap().is_some() {
+                format!("Archivo: {}", self.text_editor_filename)
+            } else {
+                format!("Archivo: {} (en memoria)", self.text_editor_filename)
+            };
+            ui.label(filename_display);
             ui.add_space(10.0);
 
             egui::ScrollArea::vertical().show(ui, |ui| {
-                // Auto-guardado: si el contenido cambia en la UI, se guarda
-                if ui
-                    .add(
-                        egui::TextEdit::multiline(&mut self.text_editor_content)
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(20),
-                    )
-                    .changed()
-                {
-                    self.save_text_file();
-                }
+                // Auto-guardado solo si hay una ruta establecida
+                let response = ui.add(
+                    egui::TextEdit::multiline(&mut self.text_editor_content)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(20),
+                );
             });
 
             ui.separator();
+
+            // Ventana emergente para unirse a texto remoto
+            if self.show_remote_join_dialog {
+                egui::Window::new("Unirse a Texto Remoto")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("Nombre del archivo:");
+                            ui.text_edit_singleline(&mut self.remote_filename);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Dirección IP:");
+                            ui.text_edit_singleline(&mut self.remote_ip);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Puerto:");
+                            ui.text_edit_singleline(&mut self.remote_port);
+                        });
+
+                        ui.separator();
+
+                        ui.horizontal(|ui| {
+                            if ui.button("Cancelar").clicked() {
+                                self.show_remote_join_dialog = false;
+                            }
+
+                            if ui.button("Conectar").clicked() {
+                                // Aquí se implementaría la lógica de conexión
+                                self.file_notifications.lock().unwrap().push(format!(
+                                    "Intentando conectar a {}:{} - archivo: {}",
+                                    self.remote_ip, self.remote_port, self.remote_filename
+                                ));
+                                self.show_remote_join_dialog = false;
+                            }
+                        });
+                    });
+            }
+
+            // Mantener la ventana de creación de texto remoto
+            if self.show_creatio_button {
+                egui::Window::new("Crear a Texto Remoto")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("Nombre del archivo:");
+                            ui.text_edit_singleline(&mut self.remote_filename);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Dirección IP:");
+                            ui.text_edit_singleline(&mut self.remote_ip);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Puerto:");
+                            ui.text_edit_singleline(&mut self.remote_port);
+                        });
+
+                        ui.separator();
+
+                        ui.horizontal(|ui| {
+                            if ui.button("Cancelar").clicked() {
+                                self.show_creatio_button = false;
+                            }
+
+                            if ui.button("Conectar").clicked() {
+                                // Aquí se implementaría la lógica de conexión
+                                self.file_notifications.lock().unwrap().push(format!(
+                                    "Intentando conectar a {}:{} - archivo: {}",
+                                    self.remote_ip, self.remote_port, self.remote_filename
+                                ));
+                                self.show_creatio_button = false;
+                            }
+                        });
+                    });
+            }
 
             // NUEVO: Panel para mostrar notificaciones del monitoreo de archivos
             ui.collapsing("🔔 Notificaciones de Archivo", |ui| {
@@ -746,7 +513,6 @@ impl eframe::App for RedisApp {
         // La lógica de los diálogos se mueve a funciones separadas para mayor claridad
         if self.open_text_file_requestd {
             self.open_text_file_requestd = false;
-            self.open_text_file_dialog();
         }
 
         if self.open_csv_file_requested {
@@ -788,4 +554,20 @@ impl eframe::App for RedisApp {
 
         ctx.request_repaint_after(Duration::from_millis(100));
     }
+}
+
+fn connect_to_redis(address:String) -> Result<TcpStream,std::io::Error>{
+    TcpStream::connect(&address)
+}
+
+fn create_text_service(doc:String, redis_stream: TcpStream)-> JoinHandle<()>{
+    // Llamamos el hashlot y el canal igual al nombre del doc por ahora
+    let doc_hash = doc.to_string();
+    let doc_channel =  doc.to_string();
+    let doc_name = doc.to_string();
+    let socket = redis_stream.try_clone().unwrap();
+    thread::spawn(move || {
+        let mut service: Service<String, TextOperation> = Service::new(doc_name,doc_hash,doc_channel,socket,String::new());
+        service.run();
+    })
 }
