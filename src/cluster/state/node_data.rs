@@ -137,4 +137,8 @@ impl NodeData {
         }
         false
     }
+
+    pub fn get_master_id(&self) -> Option<NodeId> {
+        self.master_id.clone()
+    }
 }

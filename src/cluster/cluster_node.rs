@@ -1,8 +1,12 @@
 //! Módulo encargado de manejar el ciclo de vida del nodo dentro del cluster.
 
+use eframe::egui::output;
+
+use crate::cluster::comms::psync_sender::psync_sender;
 // IMPORTS
 use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::{NodeMessage, SlotRange};
+use crate::storage::data_store;
 use crate::{
     cluster::{
         comms::{
@@ -17,8 +21,8 @@ use crate::{
     logs::aof_logger::AofLogger,
     network::{RespMessage, connection_handler::Handler},
     pubsub::{
-        distributed_manager::{DistributedPubSubManager, PubSubMessage},
         cluster_communication::ClusterCommunicationManager,
+        distributed_manager::{DistributedPubSubManager, PubSubMessage},
     },
     storage::{DataStore, DiskLoader, SnapshotManager},
 };
@@ -88,13 +92,22 @@ impl ClusterNode {
         let tracker = Arc::new(RwLock::new(TimeTracker::new(NODE_TIMEOUT)));
 
         // Crear un NodeOutput compartido
-        let node_output = Arc::new(RwLock::new(NodeOutput::new(output_receiver, tracker.clone())));
+        let node_output = Arc::new(RwLock::new(NodeOutput::new(
+            output_receiver,
+            tracker.clone(),
+        )));
 
         // Iniciar el pubsub manager con el NodeOutput compartido
         let cluster_pubsub_sender = self.start_pubsub_manager(pubsub_receiver, node_output.clone());
 
         // Iniciar la comunicación entre nodos
-        self.start_node_port_comms(output_sender, cluster_pubsub_sender, tracker, node_output);
+        self.start_node_port_comms(
+            output_sender,
+            cluster_pubsub_sender,
+            tracker,
+            node_output,
+            ds,
+        );
 
         loop {
             thread::park(); // TODO: Agregar consola y mantener vivo con eso
@@ -145,7 +158,8 @@ impl ClusterNode {
     ) -> Sender<PubSubMessage> {
         // Crear canales para comunicación distribuida
         let (cluster_pubsub_sender, cluster_pubsub_receiver) = channel::<PubSubMessage>();
-        let (cluster_outgoing_sender, cluster_outgoing_receiver) = channel::<(NodeId, PubSubMessage)>();
+        let (cluster_outgoing_sender, cluster_outgoing_receiver) =
+            channel::<(NodeId, PubSubMessage)>();
 
         // Clonar referencias necesarias
         let known_nodes_clone = self.known_nodes.clone();
@@ -255,20 +269,40 @@ impl ClusterNode {
         pubsub_sender: Sender<PubSubMessage>,
         tracker: Arc<RwLock<TimeTracker>>,
         node_output: Arc<RwLock<NodeOutput>>,
+        data_store: Arc<RwLock<DataStore>>,
     ) {
         let settings_listener_clone = self.node_data.clone();
         let nodes_ref_clone = self.known_nodes.clone();
         let tracker_clone = tracker.clone();
+        let data_store_clone = data_store.clone();
+        let output_sender_clone = output_sender.clone();
         let _ = thread::Builder::new()
             .name("node_listener".to_string())
             .spawn(move || {
                 start_listening(
                     settings_listener_clone,
-                    output_sender,
+                    output_sender_clone,
                     nodes_ref_clone,
                     tracker_clone,
                     pubsub_sender,
+                    data_store_clone,
                 );
+            });
+
+        //seccion psync
+        let psync_node_data = self.node_data.clone();
+        let psync_data_store = data_store.clone();
+        let psync_output = output_sender.clone();
+        let psync_known_nodes = self.known_nodes.clone();
+        let _ = thread::Builder::new()
+            .name("node_listener".to_string())
+            .spawn(move || {
+                psync_sender(
+                    psync_node_data,
+                    psync_data_store,
+                    psync_output,
+                    psync_known_nodes,
+                )
             });
 
         // Usar el NodeOutput compartido para el GossipSender

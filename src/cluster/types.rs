@@ -21,6 +21,7 @@ pub const REHASH_TYPE: u8 = 2;
 pub const FAIL_TYPE: u8 = 3;
 pub const PUBSUB_TYPE: u8 = 4;
 pub const PROMOTION_TYPE: u8 = 5; // Tipo de mensaje para promoción de réplicas
+pub const REQUEST_PSYNC_TYPE: u8 = 6; // Tipo de mensaje para solicitud de PSYNC
 
 pub struct NodeMessage {
     src_id: NodeId,
@@ -177,7 +178,8 @@ impl KnownNode {
     pub fn update(&mut self, latest: GossipEntry) {
         if self.config_epoch > latest.get_config_epoch()
             || self.last_pong_received > latest.get_last_pong_time()
-            || self.flags.is_set(FAIL) // Un nodo FAIL solo se puede recuperar a manualmente
+            || self.flags.is_set(FAIL)
+        // Un nodo FAIL solo se puede recuperar a manualmente
         {
             return;
         }
@@ -271,17 +273,17 @@ impl KnownNode {
         // Cambiar flags de SLAVE a MASTER
         self.flags.unset(SLAVE);
         self.flags.set(MASTER);
-        
+
         // Asignar slots
         if !slots.is_empty() {
             let min_slot = *slots.iter().min().unwrap();
             let max_slot = *slots.iter().max().unwrap();
             self.slots = (min_slot, max_slot);
         }
-        
+
         // Actualizar epoch de configuración
         self.config_epoch = config_epoch;
-        
+
         // Limpiar referencia al master anterior
         self.master_id = None;
     }
@@ -301,7 +303,7 @@ impl KnownNode {
     pub fn set_pfail(&mut self) {
         self.flags.set(PFAIL);
     }
-    
+
     pub fn is_pfail(&self) -> bool {
         NodeFlags::state_contains(self.get_state(), PFAIL)
     }

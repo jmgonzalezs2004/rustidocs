@@ -5,15 +5,18 @@
 use crate::cluster::comms::failing_node::process_node_fail_msg;
 use crate::cluster::comms::gossip_receiver::process_gossip_msg;
 use crate::cluster::comms::join_message::process_join_msg;
+use crate::cluster::comms::psync_reciever::process_psync_message;
 use crate::cluster::comms::pubsub_message::process_pubsub_msg;
 use crate::cluster::comms::replica_promotion::process_promotion_msg;
 use crate::cluster::sharding::rehash_message::process_rehash_msg;
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::{
-    FAIL_TYPE, GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, NodeMessage, REHASH_TYPE, PUBSUB_TYPE, PROMOTION_TYPE,
+    FAIL_TYPE, GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, NodeMessage, PROMOTION_TYPE, PUBSUB_TYPE,
+    REHASH_TYPE, REQUEST_PSYNC_TYPE,
 };
 use crate::pubsub::PubSubMessage;
+use crate::storage::data_store::DataStore;
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Write},
@@ -35,6 +38,7 @@ pub fn start_listening(
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     tracker_lock: Arc<RwLock<TimeTracker>>,
     pubsub_sender: Sender<PubSubMessage>,
+    data_store: Arc<RwLock<DataStore>>,
 ) {
     let node_data = node_data_lock.read().unwrap();
     let addr = node_data.get_addr();
@@ -60,6 +64,7 @@ pub fn start_listening(
                 let known_nodes_aux = known_nodes.clone();
                 let tracker_lock_aux = tracker_lock.clone();
                 let pubsub_sender_aux = pubsub_sender.clone();
+                let data_store_aux = data_store.clone();
                 thread::spawn(move || {
                     handle_connection(
                         stream,
@@ -68,6 +73,7 @@ pub fn start_listening(
                         known_nodes_aux,
                         tracker_lock_aux,
                         pubsub_sender_aux,
+                        data_store_aux,
                     );
                 });
             }
@@ -83,6 +89,7 @@ fn handle_connection(
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     tracker_lock: Arc<RwLock<TimeTracker>>,
     pubsub_sender: Sender<PubSubMessage>,
+    data_store: Arc<RwLock<DataStore>>,
 ) {
     //println!("Node connected from: {}", stream.peer_addr().unwrap());
 
@@ -103,6 +110,7 @@ fn handle_connection(
                     &known_nodes,
                     &tracker_lock,
                     &pubsub_sender,
+                    &data_store,
                 ) {
                     println!("error al leer stream: {}", e);
                     break;
@@ -124,6 +132,7 @@ fn read_stream(
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     tracker_lock: &Arc<RwLock<TimeTracker>>,
     pubsub_sender: &Sender<PubSubMessage>,
+    data_store: &Arc<RwLock<DataStore>>,
 ) -> Result<(), String> {
     let message = NodeMessage::from_bytes(buffer)?;
 
@@ -135,9 +144,14 @@ fn read_stream(
         REHASH_TYPE => process_rehash_msg(message, node_data, known_nodes, output_sender),
         FAIL_TYPE => process_node_fail_msg(message, node_data, known_nodes),
         PROMOTION_TYPE => process_promotion_msg(message, node_data, known_nodes),
-        PUBSUB_TYPE => {
-            process_pubsub_msg(message, node_data, known_nodes, output_sender, pubsub_sender)
-        }
+        PUBSUB_TYPE => process_pubsub_msg(
+            message,
+            node_data,
+            known_nodes,
+            output_sender,
+            pubsub_sender,
+        ),
+        REQUEST_PSYNC_TYPE => process_psync_message(message, node_data, data_store, output_sender),
         _ => Err("Wrong message type received".to_string()),
     }
 }
