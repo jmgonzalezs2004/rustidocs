@@ -112,6 +112,7 @@ fn create_pub(channel_name: String, argument_bytes: &[u8]) -> Vec<u8> {
     resp.extend_from_slice(b"\r\n");
 
     resp
+
 }
 
 #[cfg(test)]
