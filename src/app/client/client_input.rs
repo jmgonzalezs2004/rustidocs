@@ -1,5 +1,5 @@
 use crate::app::network::header::{InstructionType, Message};
-use crate::app::network::redis_parser::read_resp_bulk_string;
+use crate::app::network::redis_parser::{read_resp_bulk_string, read_resp_simple_string};
 use crate::app::operation::generic::Instruction;
 use crate::app::operation::generic::ParsableBytes;
 use std::io::BufReader;
@@ -36,14 +36,15 @@ where
     pub fn run(&mut self) {
         let mut reader = BufReader::new(self.socket.try_clone().unwrap());
         loop {
-            match read_resp_bulk_string(&mut reader) {
+            print!("Client: Voy a leer");
+            match read_resp_simple_string(&mut reader) {
                 Err(ref e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
                     println!("Socket cerrado por el servidor.");
                     break;
                 }
                 Err(e) => {
                     eprintln!("Error leyendo del socket: {}", e);
-                    break;
+                    
                 }
                 Ok(contenido) => {
                     if let Some(message) = Message::<D, O>::resp_to_message(&contenido) {
@@ -65,7 +66,6 @@ where
                         }
                     } else {
                         eprintln!("No se pudo parsear la oepracion: {:?}", contenido);
-                        break;
                     }
                 }
             }

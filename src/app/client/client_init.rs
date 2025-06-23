@@ -1,6 +1,7 @@
 use crate::app::client::client_input::ClientInput;
 use crate::app::client::client_output::ClientOutput;
 use crate::app::network::redis_parser::read_resp_bulk_string;
+use crate::app::network::redis_parser::read_resp_simple_string;
 use crate::app::network::redis_parser::sub_to_channel;
 use crate::app::operation::generic::Applicable;
 use crate::app::operation::generic::Instruction;
@@ -33,8 +34,9 @@ impl ClientThread {
             D: ParsableBytes,
 
     {   
-    let _ = redis_stream.write_all( &sub_to_channel(&channel_name).to_bytes());
+    let _ = redis_stream.write_all( &sub_to_channel(&channel_name));
     let init_message = Message::<D, O>::Init(client_id).message_to_pub(&channel_name);
+    println!("El init message es {:?}",init_message);
     let _ = redis_stream.write_all(&init_message); 
     let (data,version) = get_state::<D, O>(client_id, redis_stream).unwrap();
     
@@ -96,8 +98,10 @@ where
         D: ParsableBytes,
     {
         let mut reader = BufReader::new(stream.try_clone().unwrap());
+        read_resp_bulk_string(&mut reader); // Leo el succesefully
         loop {
-            match read_resp_bulk_string(&mut reader) {
+            print!("ClientInit: Voy a leer");
+            match read_resp_simple_string(&mut reader) {
                 Err(ref e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
                     println!("Socket cerrado por el servidor.");
                     break;
@@ -105,6 +109,7 @@ where
                 Err(e) => {
                     eprintln!("Error leyendo del socket: {}", e);
                     break;
+
                 }
                 Ok(contenido) => {
                     if let Some(message) = Message::<D,O >::resp_to_message(&contenido) {
@@ -118,8 +123,7 @@ where
                             _ => continue,
                         }
                     } else {
-                        eprintln!("No se pudo parsear la oepracion: {:?}", contenido);
-                        break;
+                        eprintln!("No se pudo parsear la oepracion: {}", String::from_utf8_lossy(&contenido));
                     }
                 }
             }
