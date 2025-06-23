@@ -113,9 +113,6 @@ impl RedisApp {
         let (tx, rx) = mpsc::channel();
         let watched_file_path = Arc::new(Mutex::new(None));
 
-      
-
-
 
         Self {
             client_id,
@@ -268,7 +265,8 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
     }
 
     fn create_text_client_data(&mut self,mut socket: TcpStream){
-        if let Ok((client_data,remote_receiver)) = ClientThread::init(self.client_id,&mut socket, self.remote_filename.to_string()){
+        if let Ok((client_data,remote_receiver)) = ClientThread::init::<String, TextOperation>(self.client_id, &mut socket, self.remote_filename.to_string()){
+            self.text_editor_content = client_data.local_data.clone();
             self.text_data = Some(client_data);
             self.text_remote= Some(remote_receiver);
         }
@@ -286,7 +284,7 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
         let doc_channel =  self.remote_filename.to_string();
         let doc_name = self.remote_filename.to_string();
 
-        let mut service: Service<String, TextOperation> = Service::new(doc_name,doc_hash,doc_channel,redis_address,String::new())?;
+        let mut service: Service<String, TextOperation> = Service::new(doc_name,doc_hash,doc_channel,redis_address)?;
 
         println!("Se creo el service");
         Ok(thread::spawn(move || {
