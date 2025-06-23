@@ -12,6 +12,9 @@ use crate::app::{
     operation::generic::{Applicable, ParsableBytes, Transformable},
 };
 
+
+const version_to_save:u64 = 10;
+
 #[derive(Debug)]
 pub struct Service<D, O>
 where
@@ -24,6 +27,7 @@ where
     pub doc_channel: String,
     pub redis_stream: TcpStream,
     pub control_service: ControlService<D, O>,
+    pub delta_version: u64,
 }
 
 impl<D, O> Service<D, O>
@@ -49,6 +53,7 @@ where
             doc_channel,
             redis_stream,
             control_service: ControlService::new(data),
+            delta_version: 0,
         })
     }
 
@@ -87,6 +92,15 @@ where
                                         let pub_message =
                                             response.message_to_pub(&self.doc_channel);
                                         self.redis_stream.write_all(&pub_message).unwrap();
+
+                                        if self.delta_version >= version_to_save{
+                                            self.delta_version = 0;
+                                            self.save_data();
+                                        }
+                                        else{
+                                            self.delta_version += 1;
+                                        }
+                                        
                                     }
                                 }
                             }
@@ -108,5 +122,31 @@ where
                 }
             }
         }
+    }
+
+    fn save_data(&mut self){
+        let mut resp: Vec<u8> = Vec::new();
+        let data = self.control_service.data.to_bytes();
+        resp.extend_from_slice(b"*3\r\n");
+        resp.extend_from_slice(b"$7\r\nPUBLISH\r\n");
+        resp.extend_from_slice(format!("${}\r\n", self.doc_channel.len()).as_bytes());
+        resp.extend_from_slice(self.doc_channel.as_bytes());
+        resp.extend_from_slice(b"\r\n");
+        resp.extend_from_slice(format!("${}\r\n", data.len()).as_bytes());
+        resp.extend_from_slice(&data);
+        resp.extend_from_slice(b"\r\n");
+
+       self.redis_stream.write(&resp);
+    }
+}
+
+
+impl<D, O> Drop for Service<D, O>
+where
+    O: Applicable<D> + Transformable + Clone + ParsableBytes,
+    D: ParsableBytes + Clone,
+{
+    fn drop(&mut self) {
+        self.save_data();
     }
 }

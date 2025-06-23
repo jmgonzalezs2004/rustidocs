@@ -153,6 +153,7 @@ fn create_pub_string(channel_name: String, argument_bytes: &[u8]) -> String {
     resp.push_str("\r\n");
 
     resp
+
 }
 
 #[cfg(test)]
