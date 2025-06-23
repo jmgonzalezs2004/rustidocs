@@ -357,7 +357,7 @@ mod tests {
     /// Crea un handler de prueba con configuración básica.
     fn create_test_handler() -> Handler {
         let (instruction_tx, _) = mpsc::channel();
-        let settings = NodeConfigs::new("./redis.conf").unwrap();
+        let settings = NodeConfigs::new("./tests/utils/redis.conf").unwrap();
         let logger = AofLogger::new(settings.clone());
 
         Handler::new(instruction_tx, settings, logger)

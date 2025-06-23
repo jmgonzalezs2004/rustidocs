@@ -57,24 +57,11 @@ impl GossipSender {
     ) {
         let mut tracker = self.tracker.write().unwrap();
         if let Some(node_id) = tracker.verify_timeout() {
-            println!("🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨 TIMEOUT DETECTADO - NODO {} NO RESPONDE 🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨", node_id);
+            //println!("🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨 TIMEOUT DETECTADO - NODO {} NO RESPONDE 🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨", node_id);
             println!("[TIMEOUT] Detectado timeout para nodo: {}", node_id);
-            let mut k_nodes_write = known_nodes.write().unwrap();
-            let failing_node = k_nodes_write.get_mut(&node_id).unwrap();
-            println!("# SEETEE COMO PFAIL {}", node_id);
-            failing_node.get_flags_mut().set(PFAIL);
-            let failing_node_id = failing_node.get_id();
-            let my_id = node_data.read().unwrap().get_id();
-            if failing_node_id != my_id {
-                println!("[PFAIL] Agregando {} al set de PFAILS de {}", failing_node_id, my_id);
-                failing_node.recognize_as_pfail(failing_node_id.clone());
-            } else {
-                println!("[PFAIL] Evitando agregar {} a su propio PFAILS", failing_node_id);
-            }
-            drop(k_nodes_write);
-            println!("[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para {}", failing_node_id);
+            println!("[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para {}", node_id);
             start_pfail_procedure(
-                failing_node_id,
+                node_id,
                 node_data.clone(),
                 known_nodes.clone(),
                 self.node_output.write().unwrap().set_broadcast_channel(),
@@ -85,7 +72,7 @@ impl GossipSender {
         if let Some(gossip_data) = set_gossip_data(&node_data, &known_nodes, k) {
             self.ping_id += 1;
             let message = create_gossip_msg(self.ping_id, 0, &node_data, gossip_data.0);
-            println!("# Gossip a {}, _{}", gossip_data.1, self.ping_id);
+            //println!("# Gossip a {}, _{}", gossip_data.1, self.ping_id);
 
             let mut aux = known_nodes.write().unwrap();
             let dst_node = aux.get_mut(&gossip_data.1).unwrap();
@@ -114,15 +101,21 @@ pub fn set_gossip_data(
     let node_data_aux = node_data.read().unwrap();
 
     println!(
-        "####\nID {:?} SLOTS {:?} FLAGS {:?} PFAILS ----",
+        "-------------------------------------------\n\
+        ID {:?} SLOTS {:?} FLAGS {:?} PFAILS ----",
         node_data_aux.get_id(),
         node_data_aux.get_slots(),
-        node_data_aux.get_flags(),
+        node_data_aux.get_flags().print(),
     );
     print_slots(&known_nodes_aux);
 
     // La selección del dst no tiene que estar sesgada, para poder enviarle al que creo fallado, por si revive
-    let dst = select_dst_node(&node_data_aux.get_id(), &ids);
+    let available_ids: Vec<_> = known_nodes_aux
+        .iter()
+        .filter(|(_, node)| !node.is_fail() && node_data_aux.get_id() != node.get_id()) // Solo ignoro los FAIL
+        .map(|(id, _)| id.clone())
+        .collect();
+    let dst = select_dst_node(&available_ids);
     let mut gossip_data = select_nodes_to_gossip(&known_nodes_aux, &ids, &dst, k);
     gossip_data.push(node_data_aux.get_own_gossip_entry());
     Some((gossip_data, dst))
@@ -191,12 +184,9 @@ pub fn create_gossip_msg(
     )
 }
 
-fn select_dst_node(node_id: &NodeId, ids: &Vec<NodeId>) -> NodeId {
+fn select_dst_node(ids: &Vec<NodeId>) -> NodeId {
     loop {
         let random = rand::random::<usize>() % ids.len();
-        if &ids[random] == node_id {
-            continue;
-        }
         return ids[random].clone();
     }
 }

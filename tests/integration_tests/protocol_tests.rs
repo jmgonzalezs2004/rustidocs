@@ -97,11 +97,8 @@ fn test_resp_partial_input() {
 
 #[test]
 fn test_resp_invalid_input() {
-    let test_messages = vec![
-        "$5\r\nhello",
-        "+OK",
-    ];
-    
+    let test_messages = vec!["$5\r\nhello", "+OK"];
+
     for test_message in test_messages {
         let result = parse_resp_from_bytes(test_message.as_bytes());
         assert!(result.is_err(), "Should fail to parse: {:?}", test_message);
@@ -160,4 +157,4 @@ fn test_server_response() {
     let response = RespMessage::SimpleString("OK".to_string());
     let serialized_response = serialize_resp_to_bytes(&response);
     assert_eq!(serialized_response, b"+OK\r\n");
-} 
+}

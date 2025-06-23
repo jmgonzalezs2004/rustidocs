@@ -160,7 +160,7 @@ impl RedisApp {
                                         while end_new > start
                                             && end_old > start
                                             && new_content.chars().nth(end_new - 1)
-                                            == old_content.chars().nth(end_old - 1)
+                                                == old_content.chars().nth(end_old - 1)
                                         {
                                             end_new -= 1;
                                             end_old -= 1;

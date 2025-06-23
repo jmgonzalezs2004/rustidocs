@@ -75,7 +75,7 @@ pub fn process_gossip_entries(
             continue;
         }
 
-        if let Some(current_node) = known_nodes.get_mut(&node_id) {
+        if let Some(current_node) = known_nodes.get_mut(&sender_id) {
             if NodeFlags::state_contains(entry.get_state(), PFAIL) {
                 current_node.recognize_as_pfail(entry.get_id());
             } else if current_node.recognized_as_pfail(&entry.get_id())

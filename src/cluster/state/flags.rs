@@ -102,6 +102,11 @@ impl NodeFlags {
 
     // TODO: ELIMNAR!
     pub fn print(&self) -> String {
+        let myself = if self.is_set(ME) {
+            "ME"
+        } else {
+            "KNOWN"
+        };
         let role = if self.is_set(MASTER) {
             "MASTER"
         } else {
@@ -121,7 +126,7 @@ impl NodeFlags {
         } else {
             "CONNECTED"
         };
-        format!("({},{},{})", role, state, noaddr)
+        format!("({},{},{},{})", myself, role, state, noaddr)
     }
 
     pub fn state_contains(state: u8, flag: u8) -> bool {

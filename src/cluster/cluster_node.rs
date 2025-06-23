@@ -35,7 +35,7 @@ use std::{
 };
 
 pub static NODE_TIMEOUT: u64 = 10000; // Tiempo en ms hasta timeout para ping/pong.
-pub static PING_INTERVAL: u64 = 1000; // Tiempo en ms hasta el próximo ping.
+pub static PING_INTERVAL: u64 = 1500; // Tiempo en ms hasta el próximo ping.
 pub static GOSSIP_SECTION_ENTRIES: u64 = 3;
 pub static SLOTS_RANGE: SlotRange = (0, 16383);
 
@@ -86,16 +86,16 @@ impl ClusterNode {
 
         let (output_sender, output_receiver) = channel::<(NodeId, SocketAddr, Option<Vec<u8>>)>();
         let tracker = Arc::new(RwLock::new(TimeTracker::new(NODE_TIMEOUT)));
-        
+
         // Crear un NodeOutput compartido
         let node_output = Arc::new(RwLock::new(NodeOutput::new(output_receiver, tracker.clone())));
-        
+
         // Iniciar el pubsub manager con el NodeOutput compartido
         let cluster_pubsub_sender = self.start_pubsub_manager(pubsub_receiver, node_output.clone());
-        
+
         // Iniciar la comunicación entre nodos
         self.start_node_port_comms(output_sender, cluster_pubsub_sender, tracker, node_output);
-        
+
         loop {
             thread::park(); // TODO: Agregar consola y mantener vivo con eso
         }
@@ -146,11 +146,11 @@ impl ClusterNode {
         // Crear canales para comunicación distribuida
         let (cluster_pubsub_sender, cluster_pubsub_receiver) = channel::<PubSubMessage>();
         let (cluster_outgoing_sender, cluster_outgoing_receiver) = channel::<(NodeId, PubSubMessage)>();
-        
+
         // Clonar referencias necesarias
         let known_nodes_clone = self.known_nodes.clone();
         let local_node_id = self.configs.get_id();
-        
+
         let mut cluster_comm_manager = ClusterCommunicationManager::new(
             cluster_outgoing_receiver,
             node_output,
@@ -174,7 +174,7 @@ impl ClusterNode {
                 known_nodes_clone,
                 cluster_outgoing_sender,
             );
-            
+
             if let Err(e) = distributed_manager.run() {
                 eprintln!("Error en DistributedPubSubManager: {}", e);
             }
@@ -206,7 +206,7 @@ impl ClusterNode {
         if let Some(addr) = known_node {
             println!("[CLUSTER] Trying to connect with {}", addr);
             let addr_clone = addr.clone();
-            
+
             // Parsear la dirección para obtener IP y puerto
             let cluster_addr = if let Ok(socket_addr) = addr.parse::<SocketAddr>() {
                 // Si es una dirección completa, convertir al puerto de comunicación entre nodos
@@ -215,9 +215,9 @@ impl ClusterNode {
                 // Si es solo un puerto, asumir localhost
                 format!("127.0.0.1:{}", addr.parse::<u16>().unwrap_or(7001) + 10000)
             };
-            
+
             println!("[CLUSTER] Connecting to cluster port: {}", cluster_addr);
-            
+
             if let Ok(mut stream) = TcpStream::connect(&cluster_addr) {
                 let join_msg = JoinMessage::new(
                     configs.get_id(),
@@ -250,7 +250,7 @@ impl ClusterNode {
     }
 
     fn start_node_port_comms(
-        &self, 
+        &self,
         output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
         pubsub_sender: Sender<PubSubMessage>,
         tracker: Arc<RwLock<TimeTracker>>,

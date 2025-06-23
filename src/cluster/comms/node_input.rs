@@ -38,11 +38,11 @@ pub fn start_listening(
 ) {
     let node_data = node_data_lock.read().unwrap();
     let addr = node_data.get_addr();
-    let port = addr.port();
+    let port = addr.port() + 10000;
     let ip = addr.ip();
     drop(node_data);
 
-    let node_ip_str = format!("{}:{}", ip, port + NODAL_COMMS_PORT);
+    let node_ip_str = format!("{}:{}", ip, port);
     let node_addr: SocketAddr = node_ip_str.parse().unwrap();
 
     let listener = TcpListener::bind(node_addr).unwrap();

@@ -83,7 +83,7 @@ mod tests {
     use crate::config::node_configs::NodeConfigs;
 
     fn create_test_node_data() -> NodeData {
-        let configs = NodeConfigs::new(&"./test/test_utils/test.conf".to_string())
+        let configs = NodeConfigs::new(&"./tests/utils/test.conf".to_string())
             .expect("No se pudo cargar la configuración de prueba");
         NodeData::new(configs, "test_node".to_string())
     }

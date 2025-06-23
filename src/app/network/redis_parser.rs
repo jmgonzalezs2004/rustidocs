@@ -26,7 +26,10 @@ pub fn read_resp_bulk_string<R: BufRead>(reader: &mut R) -> Result<Vec<u8>, std:
     Ok(content)
 }
 
-
 pub fn sub_to_channel(channel_name: &str) -> String {
-    format!("*2\r\n$9\r\nSUBSCRIBE\r\n${}\r\n{}\r\n", channel_name.len(), channel_name)
+    format!(
+        "*2\r\n$9\r\nSUBSCRIBE\r\n${}\r\n{}\r\n",
+        channel_name.len(),
+        channel_name
+    )
 }

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, RwLock, RwLockReadGuard};
 use std::thread;
 use std::time::Duration;
 
@@ -54,6 +54,26 @@ impl NodeOutput {
         };
         res.run(node_receiver);
         res
+    }
+
+    fn send_payload_to_node(
+        map: &RwLockReadGuard<HashMap<NodeId, TcpStream>>,
+        node_id: &NodeId,
+        payload: &[u8],
+    ) -> Result<(), String> {
+        if let Some(mut stream) = map.get(node_id) {
+            if let Err(e) = stream.write_all(payload) {
+                println!(
+                    "[CLUSTER] Node hasn't an active connection with {:?}({}), {:?}",
+                    stream.peer_addr(),
+                    node_id,
+                    e
+                );
+            }
+        } else {
+            println!("[CLUSTER] No connection has been set with {} yet", node_id);
+        }
+        Ok(())
     }
 
     pub fn run(&mut self, node_receiver: Receiver<(NodeId, SocketAddr, Option<Vec<u8>>)>) {
@@ -249,11 +269,11 @@ mod tests {
     fn test_timeout_cleanup_on_send_error() {
         // Crear un TimeTracker
         let tracker = Arc::new(RwLock::new(TimeTracker::new(5000)));
-        
+
         // Crear un NodeOutput con el tracker
         let (sender, receiver) = mpsc::channel();
         let mut node_output = NodeOutput::new(receiver, tracker.clone());
-        
+
         // Crear un mensaje de ping
         let ping_msg = NodeMessage::new(
             "test_node".to_string(),
@@ -263,10 +283,10 @@ mod tests {
             0,
             vec![],
         );
-        
+
         // Intentar enviar a un nodo que no existe (simular error)
         node_output.send_to_node(&"nonexistent_node".to_string(), ping_msg, Some(123));
-        
+
         // Verificar que la entrada se removió del TimeTracker
         let tracker_guard = tracker.read().unwrap();
         // El TimeTracker debería estar vacío porque se removió la entrada al fallar el envío

@@ -119,7 +119,7 @@ mod tests {
         let ping_command = b"*1\r\n$4\r\nPING\r\n";
         client.write_all(ping_command).unwrap();
         client.flush().unwrap();
-        let settings = NodeConfigs::new(&"./redis.conf".to_string()).unwrap();
+        let settings = NodeConfigs::new(&"./tests/utils/redis.conf".to_string()).unwrap();
         let logger = AofLogger::new(settings);
 
         // Hilo que corre el ClientInput
@@ -162,7 +162,7 @@ mod tests {
         let disconnect_command = b"*1\r\n$10\r\nDISCONNECT\r\n";
         client.write_all(disconnect_command).unwrap();
         client.flush().unwrap();
-        let settings = NodeConfigs::new(&"./redis.conf".to_string()).unwrap();
+        let settings = NodeConfigs::new(&"./tests/utils/redis.conf".to_string()).unwrap();
         let logger = AofLogger::new(settings);
         // Ejecutar ClientInput
         thread::spawn(move || {

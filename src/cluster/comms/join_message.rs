@@ -255,7 +255,8 @@ fn join_slave(
         );
 
         let slots = master_node.get_slots();
-        let rehash_msg = RehashMessage::new(new_id.clone(), SLAVE, slots.0, slots.1, master_id.clone());
+        let rehash_msg =
+            RehashMessage::new(new_id.clone(), SLAVE, slots.0, slots.1, master_id.clone());
         let rehash_bytes = rehash_msg.serialize();
         let rehash_bytes_len = rehash_bytes.len() as u16;
         let node_data = node_data_lock.read().unwrap();

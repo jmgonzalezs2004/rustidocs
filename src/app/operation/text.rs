@@ -4,7 +4,7 @@ const INSERT: u8 = 0;
 const DELETE: u8 = 1;
 const NO_OPERATION: u8 = 2;
 
-impl ParsableBytes for String{
+impl ParsableBytes for String {
     fn to_bytes(&self) -> Vec<u8> {
         let bytes = self.as_bytes();
         let mut result = Vec::with_capacity(8 + bytes.len());
@@ -26,7 +26,6 @@ impl ParsableBytes for String{
         Some((string, 8 + len))
     }
 }
-
 
 /// Operaciones de texto que pueden ser aplicadas a un documento de texto.
 /// Estas operaciones incluyen insertar un caracter en una posicion especifica
@@ -397,7 +396,6 @@ mod tests {
         assert!(TextOperation::from_bytes(&bytes).is_none());
     }
 
-    
     #[test]
     fn test_string_to_bytes_and_back() {
         let original = String::from("Hola mundo!");
@@ -435,4 +433,3 @@ mod tests {
         assert!(String::from_bytes(&bytes).is_none());
     }
 }
-

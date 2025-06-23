@@ -97,6 +97,7 @@ pub struct GossipEntry {
     config_epoch: Epoch,
     slots: SlotRange,
     flags: NodeFlags,
+    
     last_pong_received: TimeStamp,
 }
 

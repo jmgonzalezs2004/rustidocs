@@ -15,7 +15,7 @@ pub fn process_rehash_msg(
 ) -> Result<(), String> {
     let rehash_msg = RehashMessage::from_bytes(&message.get_payload())
         .map_err(|_| "Error when processing the rehash message".to_string())?;
-    
+
     let mut node_data = node_data_lock.write().unwrap();
     if rehash_msg.get_id() == node_data.get_id() {
         node_data.set_slots(rehash_msg.get_slots());
@@ -148,21 +148,22 @@ impl RehashMessage {
         if data.len() < offset + id_len {
             return Err("RehashMessage: data too short for id".to_string());
         }
-        let dst_id = String::from_utf8(data[offset..offset + id_len].to_vec()).map_err(|e| e.to_string())?;
+        let dst_id =
+            String::from_utf8(data[offset..offset + id_len].to_vec()).map_err(|e| e.to_string())?;
         offset += id_len;
-        
+
         if data.len() < offset + 1 {
             return Err("RehashMessage: data too short for role".to_string());
         }
         let role = data[offset];
         offset += 1;
-        
+
         if data.len() < offset + 2 {
             return Err("RehashMessage: data too short for start_slot".to_string());
         }
         let start_slot = u16::from_be_bytes([data[offset], data[offset + 1]]);
         offset += 2;
-        
+
         if data.len() < offset + 2 {
             return Err("RehashMessage: data too short for end_slot".to_string());
         }
@@ -177,7 +178,8 @@ impl RehashMessage {
         if data.len() < offset + m_id_len {
             return Err("RehashMessage: data too short for master_id".to_string());
         }
-        let master_id = String::from_utf8(data[offset..offset + m_id_len].to_vec()).map_err(|e| e.to_string())?;
+        let master_id = String::from_utf8(data[offset..offset + m_id_len].to_vec())
+            .map_err(|e| e.to_string())?;
 
         Ok(Self {
             dst_id,

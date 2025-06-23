@@ -11,6 +11,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
+use crate::cluster::state::flags::PFAIL;
 
 static FAIL_REPORT_VALIDITY_MULT: u64 = 2;
 
@@ -20,6 +21,14 @@ pub fn start_pfail_procedure(
     known_nodes_lock: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     broadcast_sender: Sender<Vec<u8>>,
 ) {
+    let mut known_nodes = known_nodes_lock.write().unwrap();
+    let failing_node =  known_nodes.get_mut(&pfail_id).unwrap();
+    if failing_node.is_fail() || failing_node.is_pfail() {
+        return;
+    }
+    failing_node.get_flags_mut().set(PFAIL);
+    drop(known_nodes);
+    
     println!("[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para nodo: {}", pfail_id);
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(

@@ -436,7 +436,7 @@ mod tests {
 
     /// Crea un NodeData de prueba
     fn create_test_node_data(node_id: &str) -> NodeData {
-        let configs = NodeConfigs::new(&"./test/test_utils/test.conf".to_string())
+        let configs = NodeConfigs::new(&"./tests/utils/test.conf".to_string())
             .expect("No se pudo cargar la configuración de prueba");
         NodeData::new(configs, node_id.to_string())
     }

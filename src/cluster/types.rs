@@ -1,7 +1,7 @@
 use crate::cluster::state::flags::{CONNECTED, FAIL, HANDSHAKE, MASTER, NOADDR, PFAIL, SLAVE};
 use crate::cluster::utils::{
-    read_payload_from_buffer, read_string_from_buffer,
-    read_u8_from_buffer, read_u16_from_buffer, system_time_to_i64,
+    read_payload_from_buffer, read_string_from_buffer, read_u8_from_buffer, read_u16_from_buffer,
+    system_time_to_i64,
 };
 use crate::cluster::{comms::gossip_message::GossipEntry, state::flags::NodeFlags};
 use std::collections::{HashMap, HashSet};
@@ -175,17 +175,9 @@ impl KnownNode {
     }
 
     pub fn update(&mut self, latest: GossipEntry) {
-        // Si el gossip indica que el nodo está CONNECTED (vivo), siempre permitir la actualización
-        // incluso si estaba marcado como FAIL, para permitir que los nodos revivan
-        let is_connected_state = crate::cluster::state::flags::NodeFlags::state_contains(
-            latest.get_state(), 
-            crate::cluster::state::flags::CONNECTED
-        );
-        
         if self.config_epoch > latest.get_config_epoch()
             || self.last_pong_received > latest.get_last_pong_time()
-            || (self.flags.is_set(crate::cluster::state::flags::FAIL) && !is_connected_state)
-        // Si está como FAIL y NO está recibiendo estado CONNECTED, no lo puedo tocar más
+            || self.flags.is_set(FAIL) // Un nodo FAIL solo se puede recuperar a manualmente
         {
             return;
         }
@@ -309,9 +301,17 @@ impl KnownNode {
     pub fn set_pfail(&mut self) {
         self.flags.set(PFAIL);
     }
+    
+    pub fn is_pfail(&self) -> bool {
+        NodeFlags::state_contains(self.get_state(), PFAIL)
+    }
 
     pub fn set_fail(&mut self) {
         self.flags.set(FAIL);
+    }
+
+    pub fn is_fail(&self) -> bool {
+        NodeFlags::state_contains(self.get_state(), FAIL)
     }
 
     pub fn set_handshake(&mut self) {
