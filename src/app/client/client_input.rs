@@ -1,10 +1,10 @@
 use crate::app::network::header::{InstructionType, Message};
+use crate::app::network::redis_parser::contenido_to_message;
 use crate::app::network::redis_parser::{read_resp_bulk_string, read_resp_simple_string};
 use crate::app::operation::generic::Instruction;
 use crate::app::operation::generic::ParsableBytes;
-use crate::network::resp_parser::parse_resp_line;
-use crate::app::network::redis_parser::contenido_to_message;
 use crate::network::RespMessage;
+use crate::network::resp_parser::parse_resp_line;
 use std::io::BufReader;
 use std::net::TcpStream;
 use std::sync::mpsc::Sender;
@@ -44,38 +44,33 @@ where
                 Err(e) => {
                     eprintln!("Error leyendo del socket: {}", e);
                     break;
-                    
                 }
                 Ok(contenido) => {
-                    if let Some(message) = contenido_to_message::<D,O>(contenido) {
-                        match message{
-                            Message::Instruction(op_type,operation ) =>{
+                    if let Some(message) = contenido_to_message::<D, O>(contenido) {
+                        match message {
+                            Message::Instruction(op_type, operation) => {
                                 println!("SE LEE LA INSTRUCCION Y SE MANDA AL SOCKET");
-                                if op_type ==  InstructionType::Response{
-                                    self.sender.send(operation);
-                                }
-                                else { 
+                                if op_type == InstructionType::Response {
+                                    // Añadir manejo de errores cuando el canal está cerrado
+                                    if let Err(err) = self.sender.send(operation) {
+                                        eprintln!("Error enviando operación al canal: {}", err);
+                                        // El canal podría estar cerrado, intentamos reestablecerlo
+                                        break;
+                                    }
+                                } else {
                                     println!("SE LEE LA INSTRUCCION PERO ES REQUEST");
-
-                                    continue
+                                    continue;
                                 }
-
                             }
-                            _ =>  continue,
-                               
-                            
+                            _ => continue,
                         }
-                    }
-                    else{
+                    } else {
                         continue;
                     }
                 }
-                    
-             }
-         }
+            }
+        }
     }
-
-
 }
 
 #[cfg(test)]

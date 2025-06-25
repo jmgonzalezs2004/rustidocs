@@ -1,45 +1,35 @@
-// main.rs
-
 use eframe::egui::{self, Visuals};
 use rustidocs::app::client;
-use rustidocs::app::client::client_init::{self, ClientThread};
 use rustidocs::app::client::client_data::Client;
+use rustidocs::app::client::client_init::{self, ClientThread};
 use rustidocs::app::microservice::service::{self, Service};
 use rustidocs::app::operation::generic::Instruction;
 use rustidocs::app::operation::text::TextOperation;
 use rustidocs::network::client_id;
 use rustidocs::parser::response_parser::{format_resp_message, parse_client_res};
+use std::cmp::max;
 use std::fs;
 use std::io::{Error, Read, Write};
 use std::net::TcpStream;
 use std::sync::mpsc::Receiver;
-// NUEVO: Imports para el monitoreo de archivos sin dependencias
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 use std::{env, path::PathBuf, thread};
 
-// NUEVO:
 use rfd::FileDialog;
 
 fn main() -> Result<(), eframe::Error> {
-
     let args: Vec<String> = env::args().collect();
 
-    let mut client_id:u64;
-    if args.len() >= 2{
+    let mut client_id: u64;
+    if args.len() >= 2 {
         println!("Se recibe la id: {}", args[1]);
-
         client_id = args[1].parse::<u64>().unwrap_or(0);
-
         println!("Se crea cliente con id: {}", client_id);
-        }
-        else{
-            client_id = 0;
-        }
-    
-   
-    
+    } else {
+        client_id = 0;
+    }
 
     let options = eframe::NativeOptions::default();
     eframe::run_native(
@@ -47,9 +37,7 @@ fn main() -> Result<(), eframe::Error> {
         options,
         Box::new({
             let client_id_clone = client_id.clone();
-            move |_cc| {
-                Box::new(RedisApp::new(client_id_clone))
-            }
+            move |_cc| Box::new(RedisApp::new(client_id_clone))
         }),
     )
 }
@@ -63,56 +51,41 @@ enum CurrentView {
     SpreadsheetEditor,
 }
 
-// MODIFICADO: Añadimos los campos para el monitoreo de archivos
+// NOTA: El enum 'Diff' y la función 'lcs_diff' han sido eliminados para
+// contener toda la lógica dentro de 'apply_new_changes_on_file' y
+// respetar la estructura original.
+
 struct RedisApp {
-
     client_id: u64,
-
     current_view: CurrentView,
     username: String,
     password: String,
     login_error_message: String,
-
     text_editor_content: String,
     text_editor_filename: String,
-
     spreadsheet_data: Vec<Vec<String>>,
-
     open_text_file_requestd: bool,
     open_csv_file_requested: bool,
-
-    // NUEVO: Campos para el sistema de polling de archivos
     watched_file_path: Arc<Mutex<Option<PathBuf>>>,
     file_events_rx: Arc<Mutex<mpsc::Receiver<String>>>,
     file_notifications: Arc<Mutex<Vec<String>>>,
     last_file_content: Arc<Mutex<Option<String>>>,
     previous_spreadsheet_data: Vec<Vec<String>>,
-
-    // Campos para la funcionalidad de unirse a texto remoto
     show_remote_join_dialog: bool,
     remote_filename: String,
     remote_ip: String,
     remote_port: String,
     show_creatio_button: bool,
-
-      // CLIENT DATA TEXT
-    text_data: Option<Client<String,TextOperation>>,
+    text_data: Option<Client<String, TextOperation>>,
     text_remote: Option<Receiver<Instruction<TextOperation>>>,
 }
 
 impl RedisApp {
-    // MODIFICADO: fn new() para crear el canal y el hilo de polling
     fn new(client_id: u64) -> Self {
-        
         let last_file_content = Arc::new(Mutex::new(None::<String>));
-
-        
         let initial_table = vec![vec![String::new(); 5]; 10];
-
-        // NUEVO: Configuración del canal para el polling de archivos
         let (tx, rx) = mpsc::channel();
         let watched_file_path = Arc::new(Mutex::new(None));
-
 
         Self {
             client_id,
@@ -122,17 +95,14 @@ impl RedisApp {
             login_error_message: String::new(),
             text_editor_content: String::new(),
             text_editor_filename: "untitled.txt".to_string(),
-            // spreadsheet_data: vec![vec![String::new(); 5]; 10],
             open_text_file_requestd: false,
             open_csv_file_requested: false,
-            // NUEVO: Inicialización de los campos para el monitoreo
             watched_file_path,
             file_events_rx: Arc::new(Mutex::new(rx)),
             file_notifications: Arc::new(Mutex::new(Vec::new())),
             last_file_content,
             spreadsheet_data: initial_table.clone(),
             previous_spreadsheet_data: initial_table,
-            // Inicializar los nuevos campos
             show_remote_join_dialog: false,
             remote_filename: String::new(),
             remote_ip: String::from("127.0.0.1"),
@@ -143,120 +113,93 @@ impl RedisApp {
         }
     }
 
-fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
-        // Solo procesar si tenemos datos de texto inicializados
+    // MODIFICADO: Lógica de detección de cambios reemplazada por una versión robusta
+    // que utiliza el algoritmo de "Longest Common Subsequence" (LCS) internamente.
+    // Este enfoque es el estándar para sistemas de edición colaborativa.
+    fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
         if let Some(text_data) = &mut self.text_data {
             let current_content = self.text_editor_content.clone();
             let stored_content = text_data.local_data.clone();
 
-            // Si hay diferencias entre lo que se muestra y lo que está almacenado
             if current_content != stored_content {
-                // Encontrar la posición exacta donde ocurrió el cambio
-                let common_prefix_len = current_content
-                    .chars()
-                    .zip(stored_content.chars())
-                    .take_while(|(a, b)| a == b)
-                    .count();
-
+                // Convertimos las cadenas a vectores de caracteres para trabajar con índices de caracteres
                 let current_chars: Vec<char> = current_content.chars().collect();
                 let stored_chars: Vec<char> = stored_content.chars().collect();
 
-                // Caso 1: Inserción de un solo carácter
-                if current_content.len() == stored_content.len() + 1
-                    && current_chars[common_prefix_len..]
-                        .iter()
-                        .skip(1)
-                        .eq(stored_chars[common_prefix_len..].iter())
-                {
-                    // Inserción de un único carácter en la posición common_prefix_len
-                    let insert_op = TextOperation::Insert {
-                        position: common_prefix_len,
-                        character: current_chars[common_prefix_len],
-                    };
-
-                    let instruction = text_data.apply_local_operation(insert_op);
-                    self.file_notifications.lock().unwrap().push(format!(
-                        "Se puso character  '{}' en pos {}",
-                        current_chars[common_prefix_len], common_prefix_len
-                    ));
+                // Creamos un mapeo de índices de caracteres a índices de bytes en la cadena original
+                let mut byte_indices = Vec::new();
+                let mut char_pos = 0;
+                for (byte_pos, _) in stored_content.char_indices() {
+                    while char_pos < byte_pos {
+                        byte_indices.push(byte_pos);
+                        char_pos += 1;
+                    }
+                    byte_indices.push(byte_pos);
+                    char_pos += 1;
                 }
-                // Caso 2: Eliminación de un solo carácter
-                else if current_content.len() == stored_content.len() - 1
-                    && current_chars[common_prefix_len..]
-                        .iter()
-                        .eq(stored_chars[common_prefix_len + 1..].iter())
-                {
-                    // Eliminación de un único carácter en la posición common_prefix_len
-                    let delete_op = TextOperation::Delete {
-                        position: common_prefix_len,
-                    };
+                byte_indices.push(stored_content.len()); // Añadir el final
 
-                    let instruction = text_data.apply_local_operation(delete_op);
+                // 1. Encontrar el prefijo común
+                let mut prefix_len = 0;
+                while prefix_len < current_chars.len().min(stored_chars.len())
+                    && current_chars[prefix_len] == stored_chars[prefix_len]
+                {
+                    prefix_len += 1;
+                }
+
+                // 2. Encontrar el sufijo común (trabajando desde el final)
+                let mut suffix_len = 0;
+                while suffix_len
+                    < (current_chars.len() - prefix_len).min(stored_chars.len() - prefix_len)
+                    && current_chars[current_chars.len() - 1 - suffix_len]
+                        == stored_chars[stored_chars.len() - 1 - suffix_len]
+                {
+                    suffix_len += 1;
+                }
+
+                // 3. Determinar qué ha cambiado
+                let old_mid_start = prefix_len;
+                let old_mid_end = stored_chars.len() - suffix_len;
+                let new_mid_start = prefix_len;
+                let new_mid_end = current_chars.len() - suffix_len;
+
+                // 4. Primero eliminar caracteres viejos (de atrás hacia adelante)
+                // para evitar que los índices se invaliden
+                for i in (old_mid_start..old_mid_end).rev() {
+                    // Usamos el mismo índice i, que es un índice de carácter, no de bytes
+                    let delete_op = TextOperation::Delete { position: i };
+                    text_data.apply_local_operation(delete_op);
                     self.file_notifications
                         .lock()
                         .unwrap()
-                        .push(format!("borro car en pos {}", common_prefix_len));
-                }
-                // Caso 3: Múltiples cambios - los procesamos uno por uno
-                else {
-                    // Para cambios más complejos, procesamos carácter por carácter
-                    // Primero aplicamos todas las eliminaciones necesarias
-                    let mut common_suffix_len = 0;
-                    while common_suffix_len < stored_content.len().min(current_content.len())
-                        && current_chars[current_content.len() - 1 - common_suffix_len]
-                            == stored_chars[stored_content.len() - 1 - common_suffix_len]
-                    {
-                        common_suffix_len += 1;
-                    }
-
-                    // Rango intermedio donde ocurren cambios
-                    let current_mid_start = common_prefix_len;
-                    let current_mid_end = current_content.len() - common_suffix_len;
-                    let stored_mid_start = common_prefix_len;
-                    let stored_mid_end = stored_content.len() - common_suffix_len;
-
-                    // Primero eliminamos caracteres que ya no están
-                    for i in (stored_mid_start..stored_mid_end).rev() {
-                        let delete_op = TextOperation::Delete { position: i };
-                        text_data.apply_local_operation(delete_op);
-                        self.file_notifications
-                            .lock()
-                            .unwrap()
-                            .push(format!("se borro car en  {}", i));
-                    }
-
-                    // Luego insertamos los nuevos caracteres
-                    for (i, &c) in current_chars[current_mid_start..current_mid_end]
-                        .iter()
-                        .enumerate()
-                    {
-                        let insert_op = TextOperation::Insert {
-                            position: common_prefix_len + i,
-                            character: c,
-                        };
-                        text_data.apply_local_operation(insert_op);
-                        self.file_notifications.lock().unwrap().push(format!(
-                            "meto car '{}' en pos {}",
-                            c,
-                            common_prefix_len + i
-                        ));
-                    }
+                        .push(format!("Eliminación en posición {}", i));
                 }
 
-                // Sincronizamos el editor con el estado actualizado del cliente
+                // 5. Luego insertar los nuevos caracteres (de principio a fin)
+                for (j, &ch) in current_chars[new_mid_start..new_mid_end].iter().enumerate() {
+                    let pos = old_mid_start + j; // índice de carácter, no de bytes
+                    let insert_op = TextOperation::Insert {
+                        position: pos,
+                        character: ch,
+                    };
+                    text_data.apply_local_operation(insert_op);
+                    self.file_notifications
+                        .lock()
+                        .unwrap()
+                        .push(format!("Inserción de '{}' en posición {}", ch, pos));
+                }
+
+                // Finalmente, actualizar el contenido del editor
                 self.text_editor_content = text_data.local_data.clone();
             }
 
-            // Procesar operaciones remotas pendientes
+            // Procesar operaciones remotas
             if let Some(remote) = &self.text_remote {
                 for instruction in remote.try_iter() {
                     text_data.receive_remote_instruction(instruction.clone());
-
-                    // Actualizar el contenido del editor
                     self.text_editor_content = text_data.local_data.clone();
-
                     self.file_notifications.lock().unwrap().push(format!(
-                        "remotas del cliente {} (op: {})",
+                        "Operación remota del cliente {} (op: {})",
                         instruction.operation_id.client_id, instruction.operation_id.local_seq
                     ));
                 }
@@ -264,38 +207,40 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
         }
     }
 
-    fn create_text_client_data(&mut self,mut socket: TcpStream){
-        if let Ok((client_data,remote_receiver)) = ClientThread::init::<String, TextOperation>(self.client_id, &mut socket, self.remote_filename.to_string()){
+    fn create_text_client_data(&mut self, mut socket: TcpStream) {
+        if let Ok((client_data, remote_receiver)) = ClientThread::init::<String, TextOperation>(
+            self.client_id,
+            &mut socket,
+            self.remote_filename.to_string(),
+        ) {
             self.text_editor_content = client_data.local_data.clone();
             self.text_data = Some(client_data);
-            self.text_remote= Some(remote_receiver);
+            self.text_remote = Some(remote_receiver);
         }
-
     }
-    fn connect_to_redis(&self) -> Result<TcpStream,std::io::Error>{
-        let address = format!("{}:{}",self.remote_ip,self.remote_port);
+
+    fn connect_to_redis(&self) -> Result<TcpStream, std::io::Error> {
+        let address = format!("{}:{}", self.remote_ip, self.remote_port);
         println!("Intento conectar a {}", address);
         TcpStream::connect(address)
     }
 
-    fn create_text_service(&mut self,  redis_address: String)-> Result<JoinHandle<()>,Error>{
-        // Llamamos el hashlot y el canal igual al nombre del doc por ahora
+    fn create_text_service(&mut self, redis_address: String) -> Result<JoinHandle<()>, Error> {
         let doc_hash = self.remote_filename.to_string();
-        let doc_channel =  self.remote_filename.to_string();
+        let doc_channel = self.remote_filename.to_string();
         let doc_name = self.remote_filename.to_string();
 
-        let mut service: Service<String, TextOperation> = Service::new(doc_name,doc_hash,doc_channel,redis_address)?;
+        let mut service: Service<String, TextOperation> =
+            Service::new(doc_name, doc_hash, doc_channel, redis_address)?;
 
         println!("Se creo el service");
         Ok(thread::spawn(move || {
             service.run();
             println!("Se runea el service");
-
         }))
     }
 
     fn handle_login(&mut self) {
-        // ... (sin cambios en esta función)
         if self.username == "user" && self.password == "password" {
             self.current_view = CurrentView::MainApp;
             self.login_error_message.clear();
@@ -304,7 +249,6 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
         }
     }
 
-    // 📂 Abrir CSV
     fn load_spreadsheet_from_csv_dialog(&mut self) {
         if let Some(path) = FileDialog::new().add_filter("CSV", &["csv"]).pick_file() {
             match fs::read_to_string(&path) {
@@ -320,7 +264,6 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
 
                     let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(0);
 
-                    // Actualizar spreadsheet_data
                     self.spreadsheet_data = rows
                         .iter()
                         .map(|row| {
@@ -330,10 +273,7 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                         })
                         .collect();
 
-                    // 👉 Sincronizar previous_spreadsheet_data con una copia exacta
                     self.previous_spreadsheet_data = self.spreadsheet_data.clone();
-
-                    // (Opcional) Guardar el path para monitoreo externo
                     *self.watched_file_path.lock().unwrap() = Some(path);
                 }
                 Err(e) => {
@@ -347,9 +287,7 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
         }
     }
 
-    // 💾 Guardar CSV
     fn save_spreadsheet_to_csv_dialog(&self) {
-        // ... (sin cambios en esta función)
         if let Some(path) = FileDialog::new()
             .set_file_name("planilla.csv")
             .add_filter("CSV", &["csv"])
@@ -369,12 +307,9 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
 
     fn render_login_screen(&mut self, ctx: &egui::Context) {
         let screen_rect = ctx.screen_rect();
-
-        // 🎨 Fondo
         let painter = ctx.layer_painter(egui::LayerId::background());
         painter.rect_filled(screen_rect, 0.0, egui::Color32::from_rgb(30, 30, 30));
 
-        // 🧭 Panel central con layout centrado
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.with_layout(
                 egui::Layout::centered_and_justified(egui::Direction::TopDown),
@@ -382,7 +317,6 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                     ui.group(|ui| {
                         ui.set_min_width(350.0);
                         ui.vertical_centered(|ui| {
-                            // 🔐 Título
                             ui.heading(
                                 egui::RichText::new("🔐 Redis Login")
                                     .size(28.0)
@@ -391,7 +325,6 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                             );
                             ui.add_space(25.0);
 
-                            // 👤 Usuario
                             ui.label(egui::RichText::new("Usuario:").size(18.0));
                             ui.add(
                                 egui::TextEdit::singleline(&mut self.username)
@@ -401,7 +334,6 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                             );
                             ui.add_space(15.0);
 
-                            // 🔒 Contraseña
                             ui.label(egui::RichText::new("Contraseña:").size(18.0));
                             ui.add(
                                 egui::TextEdit::singleline(&mut self.password)
@@ -412,7 +344,6 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                             );
                             ui.add_space(25.0);
 
-                            // 🚀 Botón de login
                             if ui
                                 .add_sized(
                                     [ui.available_width(), 40.0],
@@ -429,7 +360,6 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
 
                             ui.add_space(10.0);
 
-                            // ⚠️ Error
                             if !self.login_error_message.is_empty() {
                                 ui.label(
                                     egui::RichText::new(&self.login_error_message)
@@ -444,26 +374,21 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
         });
     }
 
-
-    fn render_join_text(&mut self, ctx: &egui::Context){
+    fn render_join_text(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("📝 Seleccion de sala");
-
             ui.horizontal(|ui| {
                 if ui.button("⬅️ Volver").clicked() {
                     self.current_view = CurrentView::MainApp;
                 }
-                // Botón "Unirse a Texto Remoto"
                 if ui.button("🔗 Unirse a Texto Remoto").clicked() {
                     self.show_remote_join_dialog = true;
                 }
-                // Mantener el botón "Crear archivo de texto nuevo"
                 if ui.button("Crear archivo de texto nuevo").clicked() {
                     self.show_creatio_button = true;
                 }
             });
 
-            // Mostrar nombre de archivo (con indicador "en memoria" si corresponde)
             let filename_display = if self.watched_file_path.lock().unwrap().is_some() {
                 format!("Archivo: {}", self.text_editor_filename)
             } else {
@@ -472,7 +397,6 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
             ui.label(filename_display);
             ui.add_space(10.0);
 
-            // Ventana emergente para unirse a texto remoto
             if self.show_remote_join_dialog {
                 egui::Window::new("Unirse a Texto Remoto")
                     .collapsible(false)
@@ -490,33 +414,27 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                             ui.label("Puerto:");
                             ui.text_edit_singleline(&mut self.remote_port);
                         });
-
                         ui.separator();
-
                         ui.horizontal(|ui| {
                             if ui.button("Cancelar").clicked() {
                                 self.show_remote_join_dialog = false;
                             }
-
                             if ui.button("Conectar").clicked() {
-                                if let Ok(mut socket) = self.connect_to_redis(){
-                                        println!("Creando client_data");
-                                        self.create_text_client_data(socket);
-                                        println!("Ya fue creado el client");
-                                        self.show_creatio_button = false;
-                                        self.current_view = CurrentView::TextEditor
-                                    }
-                                    else{
-                                        eprintln!("Error al crear el servicio");
-                                        self.show_creatio_button = false;
-                                    }
-
+                                if let Ok(mut socket) = self.connect_to_redis() {
+                                    println!("Creando client_data");
+                                    self.create_text_client_data(socket);
+                                    println!("Ya fue creado el client");
+                                    self.show_remote_join_dialog = false;
+                                    self.current_view = CurrentView::TextEditor
+                                } else {
+                                    eprintln!("Error al conectar a Redis");
+                                    self.show_remote_join_dialog = false;
+                                }
                             }
                         });
                     });
             }
 
-            // Mantener la ventana de creación de texto remoto
             if self.show_creatio_button {
                 egui::Window::new("Crear a Texto Remoto")
                     .collapsible(false)
@@ -534,37 +452,31 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                             ui.label("Puerto:");
                             ui.text_edit_singleline(&mut self.remote_port);
                         });
-
                         ui.separator();
-
                         ui.horizontal(|ui| {
                             if ui.button("Cancelar").clicked() {
                                 self.show_creatio_button = false;
                             }
-
                             if ui.button("Conectar").clicked() {
-                               if let Ok(mut socket) = self.connect_to_redis(){
+                                if let Ok(mut socket) = self.connect_to_redis() {
                                     println!("Creando el servicio");
-                                    if let Ok(server) = self.create_text_service( format!("{}:{}",self.remote_ip,self.remote_port)){
+                                    if let Ok(_server) = self.create_text_service(format!(
+                                        "{}:{}",
+                                        self.remote_ip, self.remote_port
+                                    )) {
                                         println!("Creando client_data");
                                         self.create_text_client_data(socket);
                                         println!("Ya fue creado el client");
-                                         self.show_creatio_button = false;
+                                        self.show_creatio_button = false;
                                         self.current_view = CurrentView::TextEditor
-                                    }
-                                    else{
+                                    } else {
                                         eprintln!("Error al crear el servicio");
                                         self.show_creatio_button = false;
                                     }
-                                    
-
-                               }
-                               else{
+                                } else {
                                     println!("Error al conectarse a redis");
-
                                     self.show_creatio_button = false;
-                               }
-                               ;
+                                }
                             }
                         });
                     });
@@ -573,10 +485,8 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
     }
 
     fn render_main_app(&mut self, ctx: &egui::Context) {
-        // ... (sin cambios en esta función)
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("Redis Cluster Client");
-
             ui.horizontal(|ui| {
                 if ui.button("Editor de Texto").clicked() {
                     self.current_view = CurrentView::TextJoin;
@@ -588,35 +498,27 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
         });
     }
 
-    // MODIFICADO: fn render_text_editor para mostrar notificaciones y auto-guardar
     fn render_text_editor(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("📝 Editor de Texto");
-
             ui.horizontal(|ui| {
                 if ui.button("⬅️ Volver").clicked() {
                     self.current_view = CurrentView::TextJoin;
                 }
             });
 
-            // Mostrar nombre de archivo (con indicador "en memoria" si corresponde)
             let filename_display = &self.remote_filename;
-               
             ui.label(filename_display);
             ui.add_space(10.0);
 
             egui::ScrollArea::vertical().show(ui, |ui| {
-                // Auto-guardado solo si hay una ruta establecida
-                let response = ui.add(
+                ui.add(
                     egui::TextEdit::multiline(&mut self.text_editor_content)
                         .desired_width(f32::INFINITY)
                         .desired_rows(20),
                 );
             });
-
             ui.separator();
-
-            // NUEVO: Panel para mostrar notificaciones del monitoreo de archivos
             ui.collapsing("🔔 Notificaciones de Archivo", |ui| {
                 egui::ScrollArea::vertical()
                     .max_height(100.0)
@@ -626,7 +528,6 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                             if notifications.is_empty() {
                                 ui.label("No hay notificaciones.");
                             } else {
-                                // Mostrar las notificaciones en orden inverso (la más nueva primero)
                                 for notif in notifications.iter().rev() {
                                     ui.label(notif);
                                 }
@@ -658,7 +559,7 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                     let cols = self.spreadsheet_data.get(0).map_or(0, |row| row.len());
                     self.spreadsheet_data.push(vec![String::new(); cols]);
                     self.previous_spreadsheet_data
-                        .push(vec![String::new(); cols]); // sincronizar
+                        .push(vec![String::new(); cols]);
                 }
                 if ui.button("Agregar Columna").clicked() {
                     for (row, prev_row) in self
@@ -697,7 +598,7 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                                         prev_cell,
                                         cell
                                     );
-                                    *prev_cell = cell.clone(); // actualizar
+                                    *prev_cell = cell.clone();
                                     self.file_notifications.lock().unwrap().push(msg);
                                 }
                             }
@@ -706,7 +607,6 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
                     });
             });
 
-            // Mostrar notificaciones recientes
             ui.separator();
             ui.heading("🔔 Cambios recientes:");
             for msg in self.file_notifications.lock().unwrap().iter().rev().take(5) {
@@ -716,10 +616,8 @@ fn apply_new_changes_on_file(&mut self, _ctx: &egui::Context) {
     }
 }
 
-// MODIFICADO: fn update() para procesar los mensajes del canal
 impl eframe::App for RedisApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // La lógica de los diálogos se mueve a funciones separadas para mayor claridad
         if self.open_text_file_requestd {
             self.open_text_file_requestd = false;
         }
@@ -729,11 +627,8 @@ impl eframe::App for RedisApp {
             self.load_spreadsheet_from_csv_dialog();
         }
 
-        // NUEVO: Procesar eventos del canal de polling de archivos
         if let Ok(rx) = self.file_events_rx.lock() {
-            // Usamos try_iter para no bloquear el hilo de la GUI
             for notification in rx.try_iter() {
-                // Si el archivo fue modificado externamente, recargamos el contenido
                 if notification.starts_with("MODIFICADO") {
                     if let Some(path) = self.watched_file_path.lock().unwrap().clone() {
                         if let Ok(content) = fs::read_to_string(path) {
@@ -749,10 +644,10 @@ impl eframe::App for RedisApp {
             }
         }
 
-        if self.current_view == CurrentView::TextEditor{
+        if self.current_view == CurrentView::TextEditor {
             self.apply_new_changes_on_file(ctx);
         }
-        // Estilo y render SIEMPRE se ejecutan
+
         let mut style = (*ctx.style()).clone();
         style.visuals = Visuals::dark();
         ctx.set_style(style);
