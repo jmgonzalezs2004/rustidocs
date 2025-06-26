@@ -37,7 +37,7 @@ pub fn start_pfail_procedure(
         println!("[PFAIL_PROCEDURE] Verificando mayoría para nodo: {}", pfail_id);
         let known_nodes = known_nodes_lock.read().unwrap();
         let mut masters = 0;
-        let mut recognizes_pfail = 1; // Me cuento a mi mismo
+        let mut recognizes_pfail = 1; // Me cuento a mi mismo -> TODO: NO ES DEL TODO CIERTO, SI PARA EL MOMENTO EN EL QUE LLEGO ME LLEGO UN ALIVE, ME CUENTO IGUAL; TAAA MAAAAALLL!!!
 
         for node in known_nodes.iter() {
             if node.1.is_master() {

@@ -2,7 +2,7 @@ use std::{
     io::{BufReader, Write},
     net::TcpStream,
 };
-
+use std::io::BufRead;
 use crate::{app::{
     microservice::control::control_service::ControlService,
     network::{
@@ -11,7 +11,7 @@ use crate::{app::{
     },
     operation::generic::{Applicable, ParsableBytes, Transformable},
 }, network::{resp_parser::parse_resp_line, RespMessage}};
-
+use crate::network::resp_parser::RespParserError;
 
 const version_to_save:u64 = 10;
 
@@ -68,6 +68,10 @@ where
         println!("Server: Entro a run");        
         let mut reader = BufReader::new(self.redis_stream.try_clone().unwrap());
         loop {
+            let buf = reader.fill_buf().map_err(|e| RespParserError::IoError(e.to_string())).unwrap();
+            if buf.is_empty() {
+                continue;
+            }
             println!("Servidor: Voy a leer");
             match parse_resp_line(&mut reader) {
                 Err(e) => {
@@ -75,6 +79,7 @@ where
                     break;
                 }
                 Ok(contenido) => {
+                    println!("### OCNTEIDO {:?}", contenido);
                     if let Some(message) = contenido_to_message::<D, O>(contenido) {
                         match message {
                             Message::Instruction(instruction_type, instruction) => {

@@ -82,21 +82,20 @@ impl NodeOutput {
             loop {
                 match node_receiver.try_recv() {
                     Ok(data) => {
-                        // TODO: Shutwdown msg o Drop!
                         NodeOutput::add_node_socket(aux.clone(), data.0.clone(), data.1); // Si ya existe el id no lo agrega
                         if let Some(payload) = data.2 {
                             let mut connected_nodes = aux.write().unwrap();
                             if let Some(stream) = connected_nodes.get_mut(&data.0) {
-                                if let Err(e) = stream.write_all(&payload) {
-                                    println!("[CLUSTER] Error al mandar datos al nodo_dst {:?}", e);
+                                if let Err(e) = write_complete(stream, &payload) {
+                                    println!("[NO-CLUSTER] Error al mandar datos a {}, ADDR {:?}, {:?}", data.0, data.1, e);
                                 }
                             } else {
-                                println!("[CLUSTER] No hay conexión nodo_src -> nodo_dst");
+                                println!("[NO-CLUSTER] No hay conexión nodo_src -> nodo_dst");
                             }
                         }
                     }
                     Err(_) => {
-                        thread::sleep(Duration::from_secs(2));
+                        thread::sleep(Duration::from_millis(100));
                     }
                 }
             }
@@ -110,7 +109,7 @@ impl NodeOutput {
             while let Ok(data) = receiver.recv() {
                 let mut sockets = node_sockets.write().unwrap();
                 for stream in sockets.values_mut() {
-                    if let Err(e) = stream.write_all(&data) {
+                    if let Err(e) = write_complete(stream, &data) {
                         eprintln!("Error sending broadcast: {:?}", e);
                     }
                 }
@@ -125,7 +124,9 @@ impl NodeOutput {
         node_id: NodeId,
         node_addr: SocketAddr,
     ) {
-        if map.read().unwrap().contains_key(&node_id) {
+        let mut map_atomic = map.write().unwrap();
+        if map_atomic.contains_key(&node_id) {
+            println!("[NO-CLUSTER] Socket ya esite {} en {:?}", node_id, node_addr);
             return;
         }
 
@@ -135,14 +136,13 @@ impl NodeOutput {
         while attempt < max_retries {
             match TcpStream::connect(node_addr) {
                 Ok(stream) => {
-                    let mut sockets = map.write().unwrap();
-                    println!("Nueva conexión con {:?} en {:?}", node_id, node_addr);
-                    sockets.insert(node_id, stream);
+                    println!("[NO-CLUSTER] Nueva conexión con {:?} en {:?}", node_id, node_addr);
+                    map_atomic.insert(node_id, stream);
                     return; // Éxito, salimos
                 }
                 Err(e) => {
                     println!(
-                        "Intento {} de {}: error al conectar con {}: {}",
+                        "[NO-CLUSTER] Intento {} de {}: error al conectar con {}: {}",
                         attempt + 1,
                         max_retries,
                         node_addr,
@@ -155,7 +155,7 @@ impl NodeOutput {
         }
 
         println!(
-            "No se pudo establecer conexión con nodo {} en {}",
+            "[NO-CLUSTER] No se pudo establecer conexión con nodo {} en {}",
             node_id, node_addr
         );
     }
@@ -166,10 +166,11 @@ impl NodeOutput {
 
     pub fn send_to_node(&mut self, node_id: &NodeId, msg: NodeMessage, ping_id: Option<u64>) {
         // TODO redirigir al hilo sender!!! porque esto es lo mismo que el otro
-        let map = self.node_sockets.read().unwrap();
+        let mut map = self.node_sockets.write().unwrap();
 
-        if let Some(mut stream) = map.get(node_id) {
-            match stream.write_all(&*msg.serialize()) {
+        if let Some(mut stream) = map.get_mut(node_id) {
+            println!("{} STREAM {:?}", node_id, stream);
+            match write_complete(&mut stream, &msg.serialize()) {
                 Ok(_) => {
                     if let Some(id) = ping_id {
                         let mut tracker = self.tracker.write().unwrap();
@@ -177,7 +178,7 @@ impl NodeOutput {
                     }
                 }
                 Err(e) => {
-                    println!("Error al enviar stream desde output: {}", e);
+                    println!("Error al enviar stream hacia {} [{:?}] desde output: {}", node_id, stream.peer_addr(), e);
                     // Si hay error de envío y era un ping, remover la entrada del TimeTracker
                     // para evitar falsos positivos de timeout
                     if let Some(id) = ping_id {
@@ -292,4 +293,20 @@ mod tests {
         // El TimeTracker debería estar vacío porque se removió la entrada al fallar el envío
         // (Nota: esto es una verificación indirecta ya que no tenemos acceso directo al contenido interno)
     }
+}
+
+fn write_complete(stream: &mut TcpStream, data: &[u8]) -> std::io::Result<()> {
+    let mut written = 0;
+    while written < data.len() {
+        match stream.write(&data[written..]) {
+            Ok(n) => written += n,
+            Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(1));
+                continue;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    stream.flush()?;
+    Ok(())
 }

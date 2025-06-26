@@ -28,6 +28,8 @@ pub fn process_rehash_msg(
         node_data.add_cepoch();
         if rehash_msg.get_role() == SLAVE {
             node_data.set_as_slave(rehash_msg.get_master_id());
+        } else {
+            node_data.set_as_master();
         }
 
         // Si está en handshake, mando primer gossip.

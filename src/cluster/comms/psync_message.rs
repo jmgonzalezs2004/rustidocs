@@ -1,3 +1,5 @@
+use std::io::Read;
+use crate::cluster::utils::{read_string_from_buffer, read_u16_from_buffer};
 use crate::storage::DataStore;
 
 pub struct PsyncMessage {
@@ -13,22 +15,26 @@ impl PsyncMessage {
         }
     }
 
-    pub fn from_bytes(bytes: &[u8]) -> Self {
-        let node_id = String::from_utf8(bytes[0..16].to_vec()).unwrap();
+    pub fn from_bytes<R: Read>(buffer: &mut R) -> Self {
+        let node_id_len = read_u16_from_buffer(buffer).unwrap();
+        println!("LONGITUD ES: {}", node_id_len);
+        let node_id = read_string_from_buffer(buffer, node_id_len as usize).unwrap(); // PANIQUEAAAAAA
 
-        let data_store = DataStore::from_bytes(&bytes[24..]).unwrap();
+        let data_store = DataStore::from_bytes(buffer).unwrap();
 
         PsyncMessage {
             node_id,
-
             data_store,
         }
     }
 
-    pub fn to_bytes(&self) -> Vec<u8> {
+    pub fn serialize(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
-        bytes.extend_from_slice(self.node_id.as_bytes());
-        bytes.extend_from_slice(&self.data_store.to_bytes());
+        let id_bytes = self.node_id.as_bytes();
+        bytes.extend_from_slice(&(id_bytes.len() as u16).to_be_bytes());
+        bytes.extend_from_slice(id_bytes);
+        bytes.extend_from_slice(&self.data_store.serialize());
         bytes
     }
+    
 }

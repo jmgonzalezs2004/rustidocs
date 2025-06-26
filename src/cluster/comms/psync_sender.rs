@@ -40,7 +40,7 @@ pub fn psync_send(
     let myself = node_data.read().unwrap();
 
     if NodeFlags::state_contains(myself.get_state(), MASTER) {
-        return; // No soy master, no hago nada
+        return; // Soy master, no hago nada
     };
 
     let id_de_mi_master = myself.get_master_id().unwrap_or_default();
@@ -52,24 +52,28 @@ pub fn psync_send(
         let psync_message =
             PsyncMessage::new(myself.get_id().clone(), data_store.read().unwrap().clone());
 
-        let bytes = psync_message.to_bytes();
+        let bytes = psync_message.serialize();
 
+        println!("[PS-CLUSTER] PSYNC message: {:?}", master_node);
         //Armo NodeMessage
         let message = NodeMessage::new(
             myself.get_id().clone(),
             myself.get_ip().clone(),
-            myself.get_port().clone(),
+            myself.get_port().clone()+10000,
             REQUEST_PSYNC_TYPE,
             bytes.len() as u16,
             bytes,
         );
         // Envio el mensaje al master
+        println!("[PS-CLUSTER] Envío un PSYNC message desde réplica hacia {} [{:?}]", master_node.get_id(), master_node.get_addr());
+        let master_addr = master_node.get_addr();
+        let node_master_addr = SocketAddr::new(master_addr.ip(), master_addr.port()+10000);
         output
             .send((
                 master_node.get_id(),
-                master_node.get_addr(),
+                node_master_addr,
                 Some(message.serialize()),
             ))
-            .expect("Failed to send PSYNC message");
+            .expect("[PS-CLUSTER] Failed to send PSYNC message");
     }
 }

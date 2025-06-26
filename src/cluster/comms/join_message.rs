@@ -12,6 +12,7 @@ use std::{
     net::SocketAddr,
     sync::{Arc, RwLock, mpsc::Sender},
 };
+use std::sync::RwLockWriteGuard;
 
 pub fn process_join_msg(
     message: NodeMessage,
@@ -117,17 +118,17 @@ pub fn handle_join_message(
         masters.len()
     );
 
-    let addr_str = format!("{}:{}", join_msg.ip, join_msg.port);
+    let addr_str = format!("{}:{}", join_msg.get_ip(), join_msg.get_port());
     let addr = addr_str.parse().unwrap();
-    let _ = output_sender.send((join_msg.get_id(), addr, None));
+    //let _ = output_sender.send((join_msg.get_id(), addr, None));
 
     // Decisión: master o slave
-    if nodes.len() + 1 < 3 {
+    if nodes.len() + 1 < 2 {
         // Si hay menos de 3 nodos en total, lo asignamos como master
         println!("[CLUSTER] Node {} assigned as MASTER", new_id);
         new_node.get_flags_mut().set(MASTER);
         // Redistribuir slots entre los masters
-        let rehash_msg = rehash(&mut *nodes, &node_data, join_msg.clone());
+        let rehash_msg = rehash(&mut nodes, &node_data, join_msg.clone());
         let _ = output_sender.send((new_id.clone(), addr, Some(rehash_msg.serialize())));
     } else {
         // Si ya hay suficientes masters, asignar como slave
@@ -170,7 +171,7 @@ pub fn handle_join_message(
  * - `output_sender`: canal que podría usarse para disparar comunicaciones (no se usa en esta función, pero se deja por consistencia).
 */
 fn rehash(
-    nodes: &mut HashMap<NodeId, KnownNode>,
+    nodes: &mut RwLockWriteGuard<HashMap<NodeId, KnownNode>>,
     actual_node: &Arc<RwLock<NodeData>>,
     join_msg: JoinMessage,
 ) -> NodeMessage {

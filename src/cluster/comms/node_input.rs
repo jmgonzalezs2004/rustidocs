@@ -26,7 +26,7 @@ use std::{
 };
 
 static NODAL_COMMS_PORT: u16 = 10000;
-static PEEK_INTERVAL: u64 = 10;
+static PEEK_INTERVAL: u64 = 100;
 
 // TODO: estaría bueno poner la lógica de cada tipo de mensaje en una estructura
 // separada, para que node_input.rs no tenga toda la implementación de los mensajes,
@@ -50,13 +50,13 @@ pub fn start_listening(
     let node_addr: SocketAddr = node_ip_str.parse().unwrap();
 
     let listener = TcpListener::bind(node_addr).unwrap();
-    println!("[NODE] Listening node communication on {}", node_addr);
+    println!("[NI-NODE] Listening node communication on {}", node_addr);
 
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
                 println!(
-                    "[CLUSTER] New TcpStream with {}",
+                    "[NI-CLUSTER] New TcpStream with {}",
                     stream.peer_addr().unwrap()
                 );
                 let node_data_aux = node_data_lock.clone();
@@ -77,7 +77,7 @@ pub fn start_listening(
                     );
                 });
             }
-            Err(e) => println!("Connection failed: {}", e),
+            Err(e) => println!("[NI-CLUSTER] Connection failed: {}", e),
         }
     }
 }
@@ -112,17 +112,17 @@ fn handle_connection(
                     &pubsub_sender,
                     &data_store,
                 ) {
-                    println!("error al leer stream: {}", e);
+                    println!("[NI-CLUSTER] error al leer stream: {}", e);
                     break;
                 }
             }
             Err(e) => {
-                println!("Error while peeking: {}", e);
+                println!("[NI-CLUSTER] Error while peeking: {}", e);
                 break;
             }
         }
     }
-    println!("Closing node connection");
+    println!("[NI-CLUSTER] Closing node connection");
 }
 
 fn read_stream(

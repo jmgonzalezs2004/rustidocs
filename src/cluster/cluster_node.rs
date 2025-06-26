@@ -96,7 +96,7 @@ impl ClusterNode {
             output_receiver,
             tracker.clone(),
         )));
-
+        
         // Iniciar el pubsub manager con el NodeOutput compartido
         let cluster_pubsub_sender = self.start_pubsub_manager(pubsub_receiver, node_output.clone());
 
@@ -249,6 +249,7 @@ impl ClusterNode {
                     data,
                 );
                 stream.write_all(&aux.serialize()).unwrap();
+                stream.flush().unwrap();
                 println!("[CLUSTER] JoinMessage sent to {}", addr_clone);
             } else {
                 println!("[CLUSTER] couldn't connect with {}", addr_clone);

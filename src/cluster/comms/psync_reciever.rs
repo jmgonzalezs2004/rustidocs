@@ -2,7 +2,7 @@ use std::{
     net::SocketAddr,
     sync::{Arc, RwLock, mpsc::Sender},
 };
-
+use std::io::Cursor;
 use crate::{
     cluster::{
         comms::psync_message::PsyncMessage,
@@ -27,8 +27,9 @@ pub fn process_psync_message(
     }
 
     drop(node_data_master); // Release the read lock before processing the message
-
-    let mut psync_message = PsyncMessage::from_bytes(&message.get_payload());
+    let mut payload = message.get_payload();
+    let mut cursor = Cursor::new(&mut payload);
+    let psync_message = PsyncMessage::from_bytes(&mut cursor);
 
     let replica_node_id = psync_message.node_id.clone();
 
@@ -63,7 +64,7 @@ pub fn process_psync_message(
     // Create a PSYNC response message with updated data store
     let response = PsyncMessage::new(replica_node_id.clone(), updated_data_store);
 
-    let serialized_response = response.to_bytes();
+    let serialized_response = response.serialize();
 
     // Send the updated data store back to the replica node
     if let Err(e) = output.send((replica_node_id, node_addr, Some(serialized_response))) {

@@ -15,6 +15,12 @@ pub fn read_u64_from_buffer<R: Read>(reader: &mut R) -> Result<u64, &'static str
     Ok(u64::from_be_bytes(buf))
 }
 
+pub fn read_u32_from_buffer<R: Read>(reader: &mut R) -> Result<u64, &'static str> {
+    let mut buf = [0u8; 8];
+    reader.read_exact(&mut buf).map_err(|_| "u64 err")?;
+    Ok(u64::from_be_bytes(buf))
+}
+
 pub fn read_u16_from_buffer<R: Read>(reader: &mut R) -> Result<u16, &'static str> {
     let mut buf = [0u8; 2];
     reader.read_exact(&mut buf).map_err(|_| "u16 err")?;

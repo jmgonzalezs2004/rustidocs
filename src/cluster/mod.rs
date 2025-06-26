@@ -5,4 +5,4 @@ pub(crate) mod sharding;
 pub(crate) mod state;
 mod time_tracker;
 pub mod types;
-mod utils;
+pub mod utils;
