@@ -42,7 +42,11 @@ where
         doc_channel: String,
         redis_address: String,
     ) -> Result<Self,std::io::Error>{
+
+        // Conexion inicial al address
         let mut redis_stream = TcpStream::connect(redis_address)?;
+
+        // Modularizar de aca la parte de la data
         let data: Option<D> = get_data(&mut redis_stream, doc_name.to_string());
         let data = if data.is_none() {
             println!("No se encontro hash, se inicializa por default");
@@ -51,9 +55,14 @@ where
             println!("Se encontro hash");
             data.unwrap()
         };
+        // Aca termina la parte de la da ta
+
+        //Aca se trata de subscribir al canal
         let mensaje = &sub_to_channel(&doc_channel);
         println!("Voy a enviar {:?} a redis",mensaje);
-        redis_stream.write_all(&mensaje);
+        redis_stream.write_all(&mensaje)?;
+
+        // Suponemos que ya estamos subscritos y creamos la instancia
         Ok(Service {
             doc_name,
             doc_hash,
@@ -79,7 +88,7 @@ where
                     break;
                 }
                 Ok(contenido) => {
-                    println!("### OCNTEIDO {:?}", contenido);
+                    println!("### CONTEIDO {:?}", contenido);
                     if let Some(message) = contenido_to_message::<D, O>(contenido) {
                         match message {
                             Message::Instruction(instruction_type, instruction) => {
@@ -94,8 +103,11 @@ where
                                             .control_service
                                             .apply_operation(instruction)
                                             .unwrap();
+                                         println!("Instruccion aplicada,creando response");
+
                                         let response: Message<D, O> =
                                             Message::create_response(instruction);
+
                                         let pub_message =
                                             response.message_to_pub(&self.doc_channel);
                                         self.redis_stream.write_all(&pub_message).unwrap();
