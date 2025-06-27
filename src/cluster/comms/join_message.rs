@@ -1,4 +1,4 @@
-use crate::cluster::state::flags::{CONNECTED, HANDSHAKE};
+use crate::cluster::state::flags::{NodeFlags, CONNECTED, HANDSHAKE};
 use crate::cluster::{
     sharding::rehash_message::RehashMessage,
     state::{
@@ -95,7 +95,7 @@ pub fn handle_join_message(
     join_msg: JoinMessage,
     output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-    node_data: &Arc<RwLock<NodeData>>,
+    node_data_lock: &Arc<RwLock<NodeData>>,
 ) {
     let mut nodes = known_nodes.write().unwrap();
     let new_node_id = join_msg.get_id();
@@ -122,15 +122,17 @@ pub fn handle_join_message(
 
     let addr_str = format!("{}:{}", join_msg.get_ip(), join_msg.get_port());
     let addr = addr_str.parse().unwrap();
-    //let _ = output_sender.send((join_msg.get_id(), addr, None));
+    let node_data = node_data_lock.read().unwrap();
+    let total_masters = masters.len() + if NodeFlags::state_contains(node_data.get_state(), MASTER) { 1 } else { 0 };
+    drop(node_data);
 
     // Decisión: master o slave
-    if nodes.len() + 1 < MAX_AMOUNT_MASTERS {
+    if total_masters < MAX_AMOUNT_MASTERS {
         // Si hay menos de 3 nodos en total, lo asignamos como master
         println!("[CLUSTER] Node {} assigned as MASTER", new_node_id);
         new_node.get_flags_mut().set(MASTER);
         // Redistribuir slots entre los masters
-        let rehash_msg = rehash(&mut nodes, &node_data, join_msg.clone());
+        let rehash_msg = rehash(&mut nodes, &node_data_lock, join_msg.clone());
         let _ = output_sender.send((new_node_id.clone(), addr, Some(rehash_msg.serialize())));
     } else {
         // Si ya hay suficientes masters, asignar como slave
@@ -144,7 +146,7 @@ pub fn handle_join_message(
         }
         let master_refs: Vec<_> = masters.iter().collect();
         join_slave(
-            &node_data,
+            &node_data_lock,
             &mut new_node,
             &master_refs,
             &mut *nodes,

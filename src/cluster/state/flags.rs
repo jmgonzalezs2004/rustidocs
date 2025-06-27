@@ -1,4 +1,4 @@
-pub const CONNECTED: u8 = 0b1000_0000; // 128
+
 pub const MASTER: u8 = 0b0000_0001; // 1
 pub const SLAVE: u8 = 0b0000_0010; // 2
 pub const PFAIL: u8 = 0b0000_0100; // 4
@@ -6,6 +6,7 @@ pub const FAIL: u8 = 0b0000_1000; // 8
 pub const HANDSHAKE: u8 = 0b0001_0000; // 16
 pub const NOADDR: u8 = 0b0010_0000; // 32 Mío, no se comparte en gossips
 pub const ME: u8 = 0b0100_0000; // 64
+pub const CONNECTED: u8 = 0b1000_0000; // 128
 
 /// Flags de los nodos del cluster, incluye:
 /// - MASTER;

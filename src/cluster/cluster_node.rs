@@ -36,7 +36,7 @@ use std::{
 };
 
 pub static NODE_TIMEOUT: u64 = 10000; // Tiempo en ms hasta timeout para ping/pong.
-pub static PING_INTERVAL: u64 = 1500; // Tiempo en ms hasta el próximo ping.
+pub static PING_INTERVAL: u64 = 333; // Tiempo en ms hasta el próximo ping.
 pub static GOSSIP_SECTION_ENTRIES: u64 = 3;
 pub static SLOTS_RANGE: SlotRange = (0, 16383);
 

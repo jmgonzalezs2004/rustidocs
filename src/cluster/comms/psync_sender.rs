@@ -52,7 +52,7 @@ pub fn psync_send(
 
     if let Some(master_node) = nodos_conocidos.get(&id_de_mi_master) {
         let psync_message =
-            PsyncMessage::new(myself.get_id(), data_store.read().unwrap().clone());
+            PsyncMessage::new(myself.get_id(), data_store.read().unwrap().clone(), None);
 
         let bytes = psync_message.serialize();
 

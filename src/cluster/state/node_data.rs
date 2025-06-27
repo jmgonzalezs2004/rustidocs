@@ -7,7 +7,7 @@
 
 use crate::cluster::comms::gossip_message::GossipEntry;
 use crate::cluster::state::flags::*;
-use crate::cluster::types::NodeId;
+use crate::cluster::types::{NodeId, TimeStamp};
 use crate::cluster::types::SlotRange;
 use crate::cluster::types::{Epoch, NodeIp};
 use crate::cluster::utils::system_time_to_i64;
@@ -25,6 +25,7 @@ pub struct NodeData {
     config_epoch: Epoch,   // Epoch de la configuración del nodo [CAMBIA]
     node_flags: NodeFlags, // Bitmap de get_flags del nodo (ej: replica, master, etc) [CAMBIA]
     master_id: Option<NodeId>, // Id del nodo master, si es que existe [CAMBIA]
+    last_update_time: TimeStamp,
                            //Aca los campos relacionados al ping pong
                            //ping_send: Option<TimeStamp>,     // [CAMBIA]
                            //pong_received: Option<TimeStamp>, // [CAMBIA]
@@ -41,13 +42,14 @@ impl NodeData {
         node_flags.set(CONNECTED);
         NodeData {
             node_id,
+            port,
+            addr,
+            slot_range: configs.get_hash_slots(), // Rango vacio
             current_epoch: 0,
             config_epoch: 0,
             node_flags,
-            slot_range: configs.get_hash_slots(), // Rango vacio
             master_id: None,
-            addr,
-            port,
+            last_update_time: -1,
         }
     }
 
@@ -129,6 +131,8 @@ impl NodeData {
             self.config_epoch,
             self.node_flags.clone(),
             system_time_to_i64(SystemTime::now()), // Como lo voy a usar en el gossip, la información de mi mismo está actulizada.
+            self.master_id.clone(),
+            self.last_update_time,
         )
     }
 
@@ -141,5 +145,9 @@ impl NodeData {
 
     pub fn get_master_id(&self) -> Option<NodeId> {
         self.master_id.clone()
+    }
+    
+    pub fn set_last_update_time(&mut self, time: TimeStamp) {
+        self.last_update_time = time;
     }
 }

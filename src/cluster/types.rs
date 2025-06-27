@@ -126,6 +126,7 @@ pub struct KnownNode {
     flags: NodeFlags,
     last_ping_sent: TimeStamp,
     last_pong_received: TimeStamp,
+    last_ds_updated: TimeStamp,
     master_id: Option<NodeId>,
     replicas_ids: Vec<NodeId>,
     pfail_ids: HashSet<NodeId>,
@@ -142,6 +143,7 @@ impl KnownNode {
             flags: NodeFlags::new(),
             last_ping_sent: -1,
             last_pong_received: -1,
+            last_ds_updated: -1,
             master_id: None,
             replicas_ids: vec![],
             pfail_ids: HashSet::new(),
@@ -162,6 +164,7 @@ impl KnownNode {
             flags,
             last_ping_sent: -1,
             last_pong_received: entry.get_last_pong_time(),
+            last_ds_updated: entry.get_last_update_time(),
             master_id: None,      // TODO: entry.get_master(),
             replicas_ids: vec![], // TODO: entry.get_replicas(),
             pfail_ids: HashSet::new(),
@@ -183,10 +186,13 @@ impl KnownNode {
         {
             return;
         }
+        // TODO: Llamar force update
         self.slots = latest.get_slots();
         self.flags.set(latest.get_state());
         self.config_epoch = latest.get_config_epoch();
         self.last_pong_received = latest.get_last_pong_time();
+        self.master_id = latest.get_master_id();
+        self.last_ds_updated = latest.get_last_update_time();
     }
 
     pub fn force_update(&mut self, latest: GossipEntry) {
@@ -197,6 +203,8 @@ impl KnownNode {
         self.flags.set(latest.get_state());
         self.config_epoch = latest.get_config_epoch();
         self.last_pong_received = latest.get_last_pong_time();
+        self.master_id = latest.get_master_id();
+        self.last_ds_updated = latest.get_last_update_time();
     }
 
     pub fn get_gossip_entry(&self) -> GossipEntry {
@@ -208,6 +216,8 @@ impl KnownNode {
             self.config_epoch,
             self.flags.clone(),
             self.last_pong_received,
+            self.master_id.clone(),
+            self.last_ds_updated,
         );
         res
     }
@@ -315,6 +325,10 @@ impl KnownNode {
     pub fn is_fail(&self) -> bool {
         NodeFlags::state_contains(self.get_state(), FAIL)
     }
+    
+    pub fn disconnect(&mut self) {
+        self.flags.unset(CONNECTED);
+    }
 
     pub fn set_handshake(&mut self) {
         self.flags.set(HANDSHAKE);
@@ -374,6 +388,10 @@ impl KnownNode {
 
     pub fn addr_is_set(&mut self) {
         self.flags.unset(NOADDR)
+    }
+    
+    pub fn get_last_update_time(&self) -> TimeStamp {
+        self.last_ds_updated
     }
 }
 

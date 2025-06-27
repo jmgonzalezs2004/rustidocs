@@ -169,6 +169,8 @@ mod tests {
             1,
             flags,
             1234567890,
+            None,
+            -1,
         );
 
         // Procesar el mensaje de gossip

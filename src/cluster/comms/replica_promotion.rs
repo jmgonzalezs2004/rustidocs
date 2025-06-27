@@ -1,15 +1,17 @@
-use crate::cluster::state::flags::FAIL;
+use crate::cluster::state::flags::{NodeFlags, CONNECTED, FAIL, SLAVE};
 use crate::cluster::state::node_data::NodeData;
-use crate::cluster::types::{Epoch, KnownNode, NodeId, NodeMessage, PROMOTION_TYPE};
+use crate::cluster::types::{Epoch, KnownNode, NodeId, NodeMessage, TimeStamp, PROMOTION_TYPE};
 use crate::cluster::utils::{read_string_from_buffer, read_u16_from_buffer, read_u64_from_buffer};
 use std::collections::HashMap;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
+use crate::cluster::cluster_node::SLOTS_RANGE;
 
 /// Constantes para la promoción de réplicas
-const PROMOTION_DELAY: u64 = 1000; // 1 segundo de delay antes de iniciar promoción
+const PROMOTION_DELAY: u64 = 2000; // 1 segundo de delay antes de iniciar promoción
+static DEFINITIVE_FAILURE: TimeStamp = i64::MAX;
 
 /// Inicia el proceso de promoción de réplica
 pub fn start_promotion(
@@ -35,13 +37,14 @@ pub fn start_promotion(
             .collect();
 
         if replicas.is_empty() {
+            println!("{:?}", known_nodes);
             println!("[PROMOTION] No hay réplicas disponibles para el master fallido {}", failed_master_id);
             return;
         }
 
         // Elegir la mejor réplica (con mayor offset de replicación)
         let best_replica = replicas.iter()
-            .max_by_key(|replica| replica.get_replication_offset())
+            .max_by_key(|replica| replica.get_last_update_time())
             .unwrap();
 
         println!("[PROMOTION] Iniciando promoción de réplica {} para reemplazar master {}", 
@@ -83,6 +86,8 @@ pub fn start_promotion(
 
         if let Err(_) = broadcast_sender.send(broadcast_message.serialize()) {
             println!("[PROMOTION] Error al enviar mensaje de promoción");
+        } else {
+            let _ = process_promotion_msg(broadcast_message, &sender_data_lock, &known_nodes_lock);
         }
     });
 }
@@ -90,7 +95,7 @@ pub fn start_promotion(
 /// Procesa un mensaje de promoción recibido
 pub fn process_promotion_msg(
     message: NodeMessage,
-    _node_data_lock: &Arc<RwLock<NodeData>>,
+    node_data_lock: &Arc<RwLock<NodeData>>,
     known_nodes_lock: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
 ) -> Result<(), String> {
     let promotion_msg = PromotionMessage::from_bytes(&message.get_payload())?;
@@ -102,28 +107,44 @@ pub fn process_promotion_msg(
     let slots_to_assume = promotion_msg.get_slots_to_assume().clone();
     let config_epoch = promotion_msg.get_config_epoch();
     
-    // Verificar que el master fallido realmente falló (lectura inmutable)
+    // Verificar que el master fallido realmente falló
     {
         let known_nodes = known_nodes_lock.read().unwrap();
         if let Some(failed_master) = known_nodes.get(&failed_master_id) {
             if !failed_master.get_flags().is_set(FAIL) {
                 return Err("El master no está marcado como fallido".to_string());
             }
+            let failed_slots = failed_master.get_slots();
+            if failed_slots.0 == 0 && failed_slots.1 == 0 {
+                return Err("El master ya fue limpiado".to_string());
+            }
         }
     }
-    
-    // Procesar la promoción (escritura mutable)
+
     let mut known_nodes = known_nodes_lock.write().unwrap();
+    let mut myself = node_data_lock.write().unwrap();
+    if myself.get_id() == candidate_id && NodeFlags::state_contains(myself.get_state(), SLAVE) {
+        myself.set_as_master();
+        myself.set_slots((*slots_to_assume.first().unwrap(), *slots_to_assume.last().unwrap()));
+        myself.add_cepoch();
+
+        if let Some(failed_master) = known_nodes.get_mut(&failed_master_id) {
+            failed_master.clear_slots();
+            failed_master.set_last_pong_time(Some(DEFINITIVE_FAILURE));
+        }
+        println!("[PROMOTION] Réplica {} promovida exitosamente a master", candidate_id);
+        return Ok(())
+    }
+    drop(myself);
     
+    // Procesar la promoción
     if let Some(candidate) = known_nodes.get_mut(&candidate_id) {
         if !candidate.is_slave() {
             return Err("El candidato no es una réplica".to_string());
         }
 
-        // Promover la réplica
         candidate.promote_to_master(slots_to_assume, config_epoch);
 
-        // Actualizar el master fallido
         if let Some(failed_master) = known_nodes.get_mut(&failed_master_id) {
             failed_master.clear_slots();
         }

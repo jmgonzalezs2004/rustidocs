@@ -3,7 +3,8 @@ use std::{
     sync::{Arc, RwLock, mpsc::Sender},
 };
 use std::io::Cursor;
-use std::sync::{RwLockReadGuard, RwLockWriteGuard};
+use std::sync::RwLockWriteGuard;
+use std::time::SystemTime;
 use crate::{
     cluster::{
         comms::psync_message::PsyncMessage,
@@ -14,6 +15,7 @@ use crate::{
 };
 use crate::cluster::state::flags::{NodeFlags, SLAVE};
 use crate::cluster::types::REQUEST_PSYNC_TYPE;
+use crate::cluster::utils::system_time_to_i64;
 
 /// Propone iniciar el psync, se lo manda al maestro y el maestro hace los cambios en la data store para devolver.
 pub fn process_psync_message(
@@ -23,9 +25,9 @@ pub fn process_psync_message(
     output: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
 ) -> Result<(), String> {
 
-    let node_data_master = node_data.read().unwrap();
-    if NodeFlags::state_contains(node_data_master.get_state(), SLAVE) {
-        return update_data_store(message, data_store);
+    let mut myself = node_data.write().unwrap();
+    if NodeFlags::state_contains(myself.get_state(), SLAVE) {
+        return update_data_store(message, &mut myself, data_store);
     }
     
     
@@ -44,13 +46,13 @@ pub fn process_psync_message(
 
     let node_addr = message.get_addr();
 
-    let psync_res = PsyncMessage::new(replica_node_id.clone(), updated_data_store);
+    let psync_res = PsyncMessage::new(replica_node_id.clone(), updated_data_store, Some(system_time_to_i64(SystemTime::now())));
     let bytes = psync_res.serialize();
     
     let response = NodeMessage::new(
-        node_data_master.get_id(),
-        node_data_master.get_ip(),
-        node_data_master.get_port(),
+        myself.get_id(),
+        myself.get_ip(),
+        myself.get_port(),
         REQUEST_PSYNC_TYPE,
         bytes.len() as u16,
         bytes,
@@ -64,6 +66,7 @@ pub fn process_psync_message(
 
 fn update_data_store(
     message: NodeMessage,
+    myself: &mut RwLockWriteGuard<NodeData>,
     data_store: &Arc<RwLock<DataStore>>,
 ) -> Result<(), String> {
     let mut payload = message.get_payload();
@@ -73,5 +76,6 @@ fn update_data_store(
     let mut data_store = data_store.write().unwrap();
     
     data_store.update(psync_message.data_store);
+    myself.set_last_update_time(system_time_to_i64(SystemTime::now()));
     Ok(())
 }
