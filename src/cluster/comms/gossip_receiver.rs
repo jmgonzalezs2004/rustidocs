@@ -130,7 +130,7 @@ mod tests {
         let config = NodeConfigs::new("config/node_1.conf").unwrap();
         
         // Crear nodo A
-        let node_data = Arc::new(RwLock::new(NodeData::new(config, "node_a".to_string())));
+        let node_data = Arc::new(RwLock::new(NodeData::new(config)));
         
         let known_nodes = Arc::new(RwLock::new(HashMap::new()));
 

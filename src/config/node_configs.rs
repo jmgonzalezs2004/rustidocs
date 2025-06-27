@@ -3,6 +3,7 @@ use rand::RngCore;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddr;
+use crate::cluster::comms::node_input::NODAL_COMMS_PORT;
 
 #[derive(Clone, Debug)]
 pub struct NodeConfigs {
@@ -174,7 +175,7 @@ impl NodeConfigs {
 
     pub fn get_node_port(&self) -> u16 {
         let aux = self.port.parse::<usize>().unwrap_or(0);
-        (aux + 10000) as u16
+        aux as u16 + NODAL_COMMS_PORT
     }
 
     pub fn get_node_ip(&self) -> String {

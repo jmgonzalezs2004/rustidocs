@@ -66,7 +66,7 @@ fn send_first_gossip(
     let message = NodeMessage::new(
         node_data.get_id(),
         node_data.get_ip(),
-        node_data.get_port(),
+        node_data.get_port()+10000,
         GOSSIP_TYPE,
         payload.len() as u16,
         payload,

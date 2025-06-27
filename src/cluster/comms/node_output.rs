@@ -259,6 +259,22 @@ impl NodeOutput {
     }
 }
 
+fn write_complete(stream: &mut TcpStream, data: &[u8]) -> std::io::Result<()> {
+    let mut written = 0;
+    while written < data.len() {
+        match stream.write(&data[written..]) {
+            Ok(n) => written += n,
+            Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(1));
+                continue;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    stream.flush()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,20 +309,4 @@ mod tests {
         // El TimeTracker debería estar vacío porque se removió la entrada al fallar el envío
         // (Nota: esto es una verificación indirecta ya que no tenemos acceso directo al contenido interno)
     }
-}
-
-fn write_complete(stream: &mut TcpStream, data: &[u8]) -> std::io::Result<()> {
-    let mut written = 0;
-    while written < data.len() {
-        match stream.write(&data[written..]) {
-            Ok(n) => written += n,
-            Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(1));
-                continue;
-            }
-            Err(e) => return Err(e),
-        }
-    }
-    stream.flush()?;
-    Ok(())
 }

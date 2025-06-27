@@ -115,6 +115,9 @@ pub fn set_gossip_data(
         .filter(|(_, node)| !node.is_fail() && node_data_aux.get_id() != node.get_id()) // Solo ignoro los FAIL
         .map(|(id, _)| id.clone())
         .collect();
+    if available_ids.len() == 0 {
+        return None;
+    }
     let dst = select_dst_node(&available_ids);
     let mut gossip_data = select_nodes_to_gossip(&known_nodes_aux, &ids, &dst, k);
     gossip_data.push(node_data_aux.get_own_gossip_entry());

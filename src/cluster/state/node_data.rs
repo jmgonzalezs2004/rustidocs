@@ -32,9 +32,10 @@ pub struct NodeData {
 }
 
 impl NodeData {
-    pub fn new(configs: NodeConfigs, node_id: NodeId) -> Self {
+    pub fn new(configs: NodeConfigs) -> Self {
         let addr = configs.get_addr();
         let port = configs.get_node_port();
+        let node_id = configs.get_id();
         let mut node_flags = NodeFlags::new();
         node_flags.set(ME);
         node_flags.set(CONNECTED);

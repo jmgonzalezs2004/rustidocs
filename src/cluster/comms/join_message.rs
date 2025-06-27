@@ -96,9 +96,9 @@ pub fn handle_join_message(
     node_data: &Arc<RwLock<NodeData>>,
 ) {
     let mut nodes = known_nodes.write().unwrap();
-    let new_id = join_msg.get_id();
-    if nodes.contains_key(&new_id) {
-        println!("[CLUSTER] Nodo {} ya estaba registrado, se ignora", new_id);
+    let new_node_id = join_msg.get_id();
+    if nodes.contains_key(&new_node_id) {
+        println!("[CLUSTER] Nodo {} ya estaba registrado, se ignora", new_node_id);
         return;
     }
 
@@ -113,7 +113,7 @@ pub fn handle_join_message(
         .collect();
     println!(
         "[CLUSTER] Nodo {} se une. Total actuales: {} nodos, {} masters",
-        new_id,
+        new_node_id,
         nodes.len(),
         masters.len()
     );
@@ -125,24 +125,23 @@ pub fn handle_join_message(
     // Decisión: master o slave
     if nodes.len() + 1 < 2 {
         // Si hay menos de 3 nodos en total, lo asignamos como master
-        println!("[CLUSTER] Node {} assigned as MASTER", new_id);
+        println!("[CLUSTER] Node {} assigned as MASTER", new_node_id);
         new_node.get_flags_mut().set(MASTER);
         // Redistribuir slots entre los masters
         let rehash_msg = rehash(&mut nodes, &node_data, join_msg.clone());
-        let _ = output_sender.send((new_id.clone(), addr, Some(rehash_msg.serialize())));
+        let _ = output_sender.send((new_node_id.clone(), addr, Some(rehash_msg.serialize())));
     } else {
         // Si ya hay suficientes masters, asignar como slave
         new_node.get_flags_mut().set(SLAVE);
         if masters.is_empty() {
             println!(
                 "[CLUSTER] Error - Not enough MASTERS, assigning {} as SLAVE",
-                new_id
+                new_node_id
             );
             return;
         }
         let master_refs: Vec<_> = masters.iter().collect();
         join_slave(
-            new_id.clone(),
             &node_data,
             &mut new_node,
             &master_refs,
@@ -150,7 +149,7 @@ pub fn handle_join_message(
             &output_sender,
         );
     }
-    nodes.insert(new_id.clone(), new_node);
+    nodes.insert(new_node_id.clone(), new_node);
     println!("[CLUSTER] New node added {}", join_msg.node_id);
 }
 
@@ -202,10 +201,11 @@ fn rehash(
     let rehash_msg = RehashMessage::new(join_msg.get_id(), MASTER, start, end, "".to_string());
     let rehash_bytes = rehash_msg.serialize();
 
+    println!("MI DATA ES {:?} ###############################################################################################", myself.get_addr());
     let aux = NodeMessage::new(
         myself.get_id(),
-        myself.get_addr().ip().to_string(),
-        myself.get_addr().port(),
+        myself.get_ip(),
+        myself.get_port(),
         REHASH_TYPE,
         rehash_bytes.len() as u16,
         rehash_bytes,
@@ -229,7 +229,6 @@ fn rehash(
  * - `nodes`: mapa de nodos conocidos, usado para actualizar el nodo master.
  */
 fn join_slave(
-    new_id: NodeId,
     node_data_lock: &Arc<RwLock<NodeData>>,
     new_node: &mut KnownNode,
     masters: &[&KnownNode],
@@ -240,7 +239,7 @@ fn join_slave(
     let master_id = masters[master_index].get_id();
     println!(
         "[CLUSTER] Nodo {} asignado como SLAVE de {}",
-        new_id, master_id
+        new_node.get_id(), master_id
     );
 
     new_node.get_flags_mut().set(SLAVE);
@@ -248,7 +247,7 @@ fn join_slave(
 
     if let Some(master_node) = nodes.get_mut(&master_id) {
         let before = master_node.get_replicas().len();
-        master_node.add_replica(new_id.clone());
+        master_node.add_replica(new_node.get_id());
         let after = master_node.get_replicas().len();
         println!(
             "[CLUSTER] Master {} ahora tiene {} réplicas (antes tenía {})",
@@ -257,10 +256,16 @@ fn join_slave(
 
         let slots = master_node.get_slots();
         let rehash_msg =
-            RehashMessage::new(new_id.clone(), SLAVE, slots.0, slots.1, master_id.clone());
+            RehashMessage::new(new_node.get_id(), SLAVE, slots.0, slots.1, master_id.clone());
         let rehash_bytes = rehash_msg.serialize();
         let rehash_bytes_len = rehash_bytes.len() as u16;
         let node_data = node_data_lock.read().unwrap();
+        
+        println!("MI DATA ES {:?} ###############################################################################################", node_data.get_addr());
+        let new_node_addr = SocketAddr::new(new_node.get_addr().ip(), new_node.get_addr().port());
+        
+        
+        
         let msg = NodeMessage::new(
             node_data.get_id(),
             node_data.get_ip(),
@@ -270,6 +275,6 @@ fn join_slave(
             rehash_bytes,
         );
 
-        let _ = output_sender.send((new_id, new_node.get_addr(), Some(msg.serialize())));
+        let _ = output_sender.send((new_node.get_id(), new_node_addr, Some(msg.serialize())));
     }
 }

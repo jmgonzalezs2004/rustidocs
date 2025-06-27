@@ -686,18 +686,18 @@ mod tests {
     fn create_test_settings() -> NodeConfigs {
         // Crear un archivo de configuración temporal para el test
         let config_content = r#"
-bind 127.0.0.1
-port 6379
-role M
-maxclients 1000
-save 900 15
-dbfilename dump.rdb
-dir ./
-logfile redis.log
-loglevel notice
-node-id test_node_123
-hash-slots 0-16383
-"#;
+            bind 127.0.0.1
+            port 6379
+            role M
+            maxclients 1000
+            save 900 15
+            dbfilename dump.rdb
+            dir ./
+            logfile redis.log
+            loglevel notice
+            node-id test_node_123
+            hash-slots 0-16383
+            "#;
 
         std::fs::write("test.conf", config_content).expect("Failed to write test config");
         let result = NodeConfigs::new("test.conf");
@@ -712,7 +712,7 @@ hash-slots 0-16383
     ) {
         let (tx, rx) = mpsc::channel();
         let settings = create_test_settings();
-        let node_data = NodeData::new(settings.clone(), "test_node".to_string());
+        let node_data = NodeData::new(settings.clone());
 
         let executor = CommandExecutor::new(
             create_test_datastore(),

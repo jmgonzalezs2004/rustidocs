@@ -25,7 +25,7 @@ use std::{
     thread,
 };
 
-static NODAL_COMMS_PORT: u16 = 10000;
+pub static NODAL_COMMS_PORT: u16 = 10000;
 static PEEK_INTERVAL: u64 = 100;
 
 // TODO: estaría bueno poner la lógica de cada tipo de mensaje en una estructura
@@ -42,7 +42,7 @@ pub fn start_listening(
 ) {
     let node_data = node_data_lock.read().unwrap();
     let addr = node_data.get_addr();
-    let port = addr.port() + 10000;
+    let port = addr.port() + NODAL_COMMS_PORT;
     let ip = addr.ip();
     drop(node_data);
 

@@ -67,7 +67,7 @@ pub fn psync_send(
         // Envio el mensaje al master
         println!("[PS-CLUSTER] Envío un PSYNC message desde réplica hacia {} [{:?}]", master_node.get_id(), master_node.get_addr());
         let master_addr = master_node.get_addr();
-        let node_master_addr = SocketAddr::new(master_addr.ip(), master_addr.port()+10000);
+        let node_master_addr = SocketAddr::new(master_addr.ip(), master_addr.port());
         output
             .send((
                 master_node.get_id(),

@@ -55,7 +55,6 @@ impl ClusterNode {
         let logger = AofLogger::new(configs.clone());
         let node_data = Arc::new(RwLock::new(NodeData::new(
             configs.clone(),
-            configs.get_id(),
         )));
         let known_nodes = Arc::new(RwLock::new(HashMap::<NodeId, KnownNode>::new()));
         ClusterNode {
@@ -236,14 +235,14 @@ impl ClusterNode {
                 let join_msg = JoinMessage::new(
                     configs.get_id(),
                     configs.get_node_ip(),
-                    configs.get_node_port(),
+                    configs.get_node_port(), //+10000
                 );
                 let data = join_msg.to_bytes();
                 let length = data.len() as u16;
                 let aux = NodeMessage::new(
                     configs.get_id(),
                     configs.get_node_ip(),
-                    configs.get_node_port(),
+                    configs.get_node_port(), //+10000
                     JOIN_TYPE,
                     length,
                     data,
