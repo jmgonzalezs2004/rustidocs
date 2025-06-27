@@ -9,5 +9,6 @@ pub mod parser;
 pub mod pubsub;
 pub mod security;
 pub mod storage;
+pub mod client_lib;
 /// Arrancar servidores, cargas config, etc.
 pub fn start() {}
