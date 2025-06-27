@@ -88,6 +88,7 @@ pub trait Applicable<D> {
     fn apply(&self, data: &mut D);
 }
 
+// ESTE TRAIT HAY QUE MOVERLO A UNA JERARQUIA MAS GENERAL PORQUE ES USADA POR CLIENT_LIB
 pub trait ParsableBytes: Sized {
     fn to_bytes(&self) -> Vec<u8>;
     fn from_bytes(bytes: &[u8]) -> Option<(Self, usize)>;
