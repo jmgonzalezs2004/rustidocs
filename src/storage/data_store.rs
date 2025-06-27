@@ -30,6 +30,32 @@ impl DataStore {
     pub fn len(&self) -> usize {
         self.string_db.len() + self.list_db.len() + self.set_db.len()
     }
+    
+    pub fn update(&mut self, data_store: DataStore) {
+        self.string_db = data_store.string_db;
+        self.list_db = data_store.list_db;
+        self.set_db = data_store.set_db;
+    }
+
+    pub(crate) fn sync_database<T: Clone>(
+        master_db: &HashMap<String, T>,
+        updated_db: &mut HashMap<String, T>
+    ) {
+        for (key, value) in master_db {
+            updated_db.insert(key.clone(), value.clone());
+        }
+
+        let keys_to_remove: Vec<_> = updated_db
+            .keys()
+            .filter(|key| !master_db.contains_key(*key))
+            .cloned()
+            .collect();
+
+        for key in keys_to_remove {
+            updated_db.remove(&key);
+        }
+    }
+
 
     pub fn from_bytes<R: Read>(buffer: &mut R) -> Result<Self, String> {
         let mut string_db = HashMap::new();
@@ -45,22 +71,23 @@ impl DataStore {
             string_db.insert(key, value);
         }
         
-        let list_db = HashMap::new();
+        let mut list_db = HashMap::new();
         let list_db_len = read_u64_from_buffer(buffer)?;
         for _ in 0..list_db_len {
             let read_key_len = read_u32_from_buffer(buffer)?;
             let key = read_string_from_buffer(buffer, read_key_len as usize)?;
             
             let mut list = Vec::new();
-            let mut list_len = read_u64_from_buffer(buffer)?;
+            let list_len = read_u64_from_buffer(buffer)?;
             for _ in 0..list_len {
                 let read_list_item_len = read_u64_from_buffer(buffer)?;
                 let list_item = read_string_from_buffer(buffer, read_list_item_len as usize)?;
                 list.push(list_item);
             }
+            list_db.insert(key, list);
         }
         
-        let set_db = HashMap::new();
+        let mut set_db = HashMap::new();
         let set_db_len = read_u64_from_buffer(buffer)?;
         for _ in 0..set_db_len {
             let read_key_len = read_u32_from_buffer(buffer)?;
@@ -73,6 +100,7 @@ impl DataStore {
                 let set_item = read_string_from_buffer(buffer, read_set_item_len as usize)?;
                 set.insert(set_item);
             }
+            set_db.insert(key, set);
         }
 
         Ok(DataStore {

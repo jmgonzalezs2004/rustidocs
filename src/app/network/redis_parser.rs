@@ -69,7 +69,7 @@ where
             println!("el string a parsear es {}",string);
             Some(Message::resp_to_message(&string)?)
         }
-        RespMessage::BulkString(data) => {
+        RespMessage::BulkString(_) => {
             Some(Message::resp_to_message(&String::from_utf8(vec![83, 117, 99, 99, 101, 115, 115, 102, 117, 108, 108, 121, 32, 115, 117, 98, 115, 99, 114, 105, 98, 101, 100, 46]).unwrap().to_string())?)
         }
         _ => {

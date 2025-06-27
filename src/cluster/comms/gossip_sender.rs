@@ -2,7 +2,6 @@
 
 // IMPORTS
 use crate::cluster::comms::failing_node::start_pfail_procedure;
-use crate::cluster::state::flags::PFAIL;
 use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::GOSSIP_TYPE;
 use crate::cluster::{

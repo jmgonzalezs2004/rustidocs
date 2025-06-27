@@ -51,7 +51,7 @@ where
             println!("Se encontro hash");
             data.unwrap()
         };
-        let mut mensaje = &sub_to_channel(&doc_channel);
+        let mensaje = &sub_to_channel(&doc_channel);
         println!("Voy a enviar {:?} a redis",mensaje);
         redis_stream.write_all(&mensaje);
         Ok(Service {

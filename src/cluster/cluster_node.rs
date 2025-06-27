@@ -1,12 +1,9 @@
 //! Módulo encargado de manejar el ciclo de vida del nodo dentro del cluster.
 
-use eframe::egui::output;
-
-use crate::cluster::comms::psync_sender::psync_sender;
 // IMPORTS
+use crate::cluster::comms::psync_sender::psync_sender;
 use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::{NodeMessage, SlotRange};
-use crate::storage::data_store;
 use crate::{
     cluster::{
         comms::{

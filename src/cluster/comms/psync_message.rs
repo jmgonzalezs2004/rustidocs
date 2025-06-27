@@ -17,9 +17,7 @@ impl PsyncMessage {
 
     pub fn from_bytes<R: Read>(buffer: &mut R) -> Self {
         let node_id_len = read_u16_from_buffer(buffer).unwrap();
-        println!("LONGITUD ES: {}", node_id_len);
-        let node_id = read_string_from_buffer(buffer, node_id_len as usize).unwrap(); // PANIQUEAAAAAA
-
+        let node_id = read_string_from_buffer(buffer, node_id_len as usize).unwrap();
         let data_store = DataStore::from_bytes(buffer).unwrap();
 
         PsyncMessage {

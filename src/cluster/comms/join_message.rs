@@ -14,6 +14,8 @@ use std::{
 };
 use std::sync::RwLockWriteGuard;
 
+static MAX_AMOUNT_MASTERS: usize = 3;
+
 pub fn process_join_msg(
     message: NodeMessage,
     node_data: &Arc<RwLock<NodeData>>,
@@ -123,7 +125,7 @@ pub fn handle_join_message(
     //let _ = output_sender.send((join_msg.get_id(), addr, None));
 
     // Decisión: master o slave
-    if nodes.len() + 1 < 2 {
+    if nodes.len() + 1 < MAX_AMOUNT_MASTERS {
         // Si hay menos de 3 nodos en total, lo asignamos como master
         println!("[CLUSTER] Node {} assigned as MASTER", new_node_id);
         new_node.get_flags_mut().set(MASTER);
@@ -201,7 +203,6 @@ fn rehash(
     let rehash_msg = RehashMessage::new(join_msg.get_id(), MASTER, start, end, "".to_string());
     let rehash_bytes = rehash_msg.serialize();
 
-    println!("MI DATA ES {:?} ###############################################################################################", myself.get_addr());
     let aux = NodeMessage::new(
         myself.get_id(),
         myself.get_ip(),
@@ -261,11 +262,8 @@ fn join_slave(
         let rehash_bytes_len = rehash_bytes.len() as u16;
         let node_data = node_data_lock.read().unwrap();
         
-        println!("MI DATA ES {:?} ###############################################################################################", node_data.get_addr());
         let new_node_addr = SocketAddr::new(new_node.get_addr().ip(), new_node.get_addr().port());
-        
-        
-        
+
         let msg = NodeMessage::new(
             node_data.get_id(),
             node_data.get_ip(),

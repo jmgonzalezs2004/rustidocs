@@ -56,7 +56,7 @@ impl NodeOutput {
         res
     }
 
-    fn send_payload_to_node(
+    /*fn send_payload_to_node(
         map: &RwLockReadGuard<HashMap<NodeId, TcpStream>>,
         node_id: &NodeId,
         payload: &[u8],
@@ -74,7 +74,7 @@ impl NodeOutput {
             println!("[CLUSTER] No connection has been set with {} yet", node_id);
         }
         Ok(())
-    }
+    }*/
 
     pub fn run(&mut self, node_receiver: Receiver<(NodeId, SocketAddr, Option<Vec<u8>>)>) {
         let aux = self.node_sockets.clone();
@@ -124,9 +124,8 @@ impl NodeOutput {
         node_id: NodeId,
         node_addr: SocketAddr,
     ) {
-        let mut map_atomic = map.write().unwrap();
-        if map_atomic.contains_key(&node_id) {
-            println!("[NO-CLUSTER] Socket ya esite {} en {:?}", node_id, node_addr);
+        let mut known_streams = map.write().unwrap();
+        if known_streams.contains_key(&node_id) {
             return;
         }
 
@@ -137,7 +136,7 @@ impl NodeOutput {
             match TcpStream::connect(node_addr) {
                 Ok(stream) => {
                     println!("[NO-CLUSTER] Nueva conexión con {:?} en {:?}", node_id, node_addr);
-                    map_atomic.insert(node_id, stream);
+                    known_streams.insert(node_id, stream);
                     return; // Éxito, salimos
                 }
                 Err(e) => {
@@ -279,8 +278,8 @@ fn write_complete(stream: &mut TcpStream, data: &[u8]) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use crate::cluster::time_tracker::TimeTracker;
-    use crate::cluster::types::{NodeId, NodeMessage, GOSSIP_TYPE};
-    use std::sync::{Arc, RwLock, mpsc};
+    use crate::cluster::types::{NodeMessage, GOSSIP_TYPE};
+    use std::sync::{Arc, RwLock};
 
     #[test]
     fn test_timeout_cleanup_on_send_error() {
@@ -288,7 +287,7 @@ mod tests {
         let tracker = Arc::new(RwLock::new(TimeTracker::new(5000)));
 
         // Crear un NodeOutput con el tracker
-        let (sender, receiver) = mpsc::channel();
+        let (_, receiver) = channel();
         let mut node_output = NodeOutput::new(receiver, tracker.clone());
 
         // Crear un mensaje de ping
@@ -305,8 +304,8 @@ mod tests {
         node_output.send_to_node(&"nonexistent_node".to_string(), ping_msg, Some(123));
 
         // Verificar que la entrada se removió del TimeTracker
-        let tracker_guard = tracker.read().unwrap();
+        let mut tracker_guard = tracker.write().unwrap();
         // El TimeTracker debería estar vacío porque se removió la entrada al fallar el envío
-        // (Nota: esto es una verificación indirecta ya que no tenemos acceso directo al contenido interno)
+        assert_eq!(tracker_guard.verify_timeout(), None);
     }
 }

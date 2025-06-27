@@ -14,8 +14,10 @@ use crate::{
         },
         types::{KnownNode, NodeId, NodeMessage, REQUEST_PSYNC_TYPE},
     },
-    storage::{DataStore, data_store},
+    storage::{DataStore},
 };
+
+static PSYNC_INTERVAL: u64 = 2;
 
 //Mensaje de confirmacion, devuelvo la data store actualizada
 pub fn psync_sender(
@@ -25,7 +27,7 @@ pub fn psync_sender(
     nodos_conocidos: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
 ) {
     loop {
-        thread::sleep(std::time::Duration::from_secs(5));
+        thread::sleep(std::time::Duration::from_secs(PSYNC_INTERVAL));
         // Check if the node is a master node
         psync_send(&node_data, &data_store, &output, &nodos_conocidos);
     }
@@ -50,16 +52,16 @@ pub fn psync_send(
 
     if let Some(master_node) = nodos_conocidos.get(&id_de_mi_master) {
         let psync_message =
-            PsyncMessage::new(myself.get_id().clone(), data_store.read().unwrap().clone());
+            PsyncMessage::new(myself.get_id(), data_store.read().unwrap().clone());
 
         let bytes = psync_message.serialize();
 
         println!("[PS-CLUSTER] PSYNC message: {:?}", master_node);
         //Armo NodeMessage
         let message = NodeMessage::new(
-            myself.get_id().clone(),
-            myself.get_ip().clone(),
-            myself.get_port().clone()+10000,
+            myself.get_id(),
+            myself.get_ip(),
+            myself.get_port(),
             REQUEST_PSYNC_TYPE,
             bytes.len() as u16,
             bytes,
