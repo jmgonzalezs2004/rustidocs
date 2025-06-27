@@ -1,14 +1,14 @@
 use crate::app::operation::generic::ParsableBytes;
 
 
-#[derive(Clone,PartialEq)]
-enum DocType{
+#[derive(Debug,Clone,PartialEq)]
+pub enum DocType{
     Text,
     SpreadSheet,
 }
 
 impl DocType{
-    pub fn string_type(&self) -> String{
+    fn string_type(&self) -> String{
         match self {
             DocType::Text => "Text".to_string(),
             DocType::SpreadSheet => "Spreadsheat".to_string(),
@@ -17,6 +17,7 @@ impl DocType{
     }
 }
 
+#[derive(Debug, Clone,PartialEq)]
 pub struct Document{
     name: String,
     doc_type: DocType,
