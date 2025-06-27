@@ -13,7 +13,7 @@ use crate::{app::{
 }, network::{resp_parser::parse_resp_line, RespMessage}};
 use crate::network::resp_parser::RespParserError;
 
-const version_to_save:u64 = 10;
+const VERSION_TO_SAVE:u64 = 10;
 
 #[derive(Debug)]
 pub struct Service<D, O>
@@ -100,7 +100,7 @@ where
                                             response.message_to_pub(&self.doc_channel);
                                         self.redis_stream.write_all(&pub_message).unwrap();
 
-                                        if self.delta_version >= version_to_save{
+                                        if self.delta_version >= VERSION_TO_SAVE{
                                             self.delta_version = 0;
                                             self.save_data();
                                         }
