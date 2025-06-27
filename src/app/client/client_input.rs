@@ -51,6 +51,7 @@ where
                             Message::Instruction(op_type, operation) => {
                                 println!("SE LEE LA INSTRUCCION Y SE MANDA AL SOCKET");
                                 if op_type == InstructionType::Response {
+                                    println!("La instruccion es response");
                                     // Añadir manejo de errores cuando el canal está cerrado
                                     if let Err(err) = self.sender.send(operation) {
                                         eprintln!("Error enviando operación al canal: {}", err);
