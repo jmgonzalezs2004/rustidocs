@@ -63,7 +63,6 @@ impl NodeData {
     // Marca este nodo como master
     pub fn set_as_master(&mut self) {
         self.node_flags.set(MASTER); // Marca este nodo como master
-        self.node_flags.unset(SLAVE);
         self.master_id = None;
     }
 

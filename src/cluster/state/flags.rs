@@ -109,16 +109,16 @@ impl NodeFlags {
             "KNOWN"
         };
         let role = if self.is_set(MASTER) {
-            "MASTER"
+            "\x1b[32mMASTER\x1b[0m"
         } else {
-            "SLAVE"
+            "\x1b[34mSLAVE\x1b[0m"
         };
         let state = if self.is_set(CONNECTED) {
             "ALIVE"
         } else if self.is_set(PFAIL) {
-            "PFAIL"
+            "\x1b[33mPFAIL\x1b[0m"
         } else {
-            "FAIL"
+            "\x1b[31mFAIL\x1b[0m"
         };
         let noaddr = if self.is_set(NOADDR) {
             "NOADDR"

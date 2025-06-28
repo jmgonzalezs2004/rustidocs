@@ -22,6 +22,7 @@ pub const FAIL_TYPE: u8 = 3;
 pub const PUBSUB_TYPE: u8 = 4;
 pub const PROMOTION_TYPE: u8 = 5; // Tipo de mensaje para promoción de réplicas
 pub const REQUEST_PSYNC_TYPE: u8 = 6; // Tipo de mensaje para solicitud de PSYNC
+pub const NEW_MASTER_TYPE: u8 = 7;
 
 pub struct NodeMessage {
     src_id: NodeId,
@@ -279,17 +280,15 @@ impl KnownNode {
     }
 
     /// Promueve una réplica a master
-    pub fn promote_to_master(&mut self, slots: Vec<u16>, config_epoch: Epoch) {
+    pub fn promote_to_master(&mut self, slots: SlotRange, config_epoch: Epoch) {
         // Cambiar flags de SLAVE a MASTER
         self.flags.unset(SLAVE);
         self.flags.set(MASTER);
 
         // Asignar slots
-        if !slots.is_empty() {
-            let min_slot = *slots.iter().min().unwrap();
-            let max_slot = *slots.iter().max().unwrap();
-            self.slots = (min_slot, max_slot);
-        }
+        let min_slot = slots.0;
+        let max_slot = slots.1;
+        self.slots = (min_slot, max_slot);
 
         // Actualizar epoch de configuración
         self.config_epoch = config_epoch;

@@ -101,7 +101,7 @@ pub fn set_gossip_data(
 
     println!(
         "-------------------------------------------\n\
-        ID {:?} SLOTS {:?} FLAGS {:?} PFAILS ----",
+        ID {} SLOTS {:?} FLAGS {} PFAILS ----",
         node_data_aux.get_id(),
         node_data_aux.get_slots(),
         node_data_aux.get_flags().print(),
@@ -126,7 +126,7 @@ pub fn set_gossip_data(
 fn print_slots(known_node: &RwLockReadGuard<HashMap<NodeId, KnownNode>>) {
     for node in known_node.values() {
         println!(
-            "ID {:?} SLOTS {:?} FLAGS {:?} PFAILS {:?}",
+            "ID {} SLOTS {:?} FLAGS {} PFAILS {:?}",
             node.get_id(),
             node.get_slots(),
             node.flags_detail(),
