@@ -43,7 +43,7 @@ impl ClientInput {
                 Err(_) => {
                     self.logger
                         .log_notice(format!("Client {} disconnected", self.client_id));
-                    eprintln!("Error al parsear el mensaje RESP o conexión cerrada.");
+                    eprintln!("Error al parsear el mensaje RESP o conexión cerrada de {}.", self.client_id);
                     break;
                 }
             };

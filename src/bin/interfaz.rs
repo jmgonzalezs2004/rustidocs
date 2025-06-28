@@ -225,21 +225,6 @@ impl RedisApp {
         TcpStream::connect(address)
     }
 
-    fn create_text_service(&mut self, redis_address: String) -> Result<JoinHandle<()>, Error> {
-        let doc_hash = self.remote_filename.to_string();
-        let doc_channel = self.remote_filename.to_string();
-        let doc_name = self.remote_filename.to_string();
-
-        let mut service: Service<String, TextOperation> =
-            Service::new(doc_name, doc_hash, doc_channel, redis_address)?;
-
-        println!("Se creo el service");
-        Ok(thread::spawn(move || {
-            service.run();
-            println!("Se runea el service");
-        }))
-    }
-
     fn handle_login(&mut self) {
         if self.username == "user" && self.password == "password" {
             self.current_view = CurrentView::MainApp;
@@ -456,27 +441,6 @@ impl RedisApp {
                         ui.horizontal(|ui| {
                             if ui.button("Cancelar").clicked() {
                                 self.show_creatio_button = false;
-                            }
-                            if ui.button("Conectar").clicked() {
-                                if let Ok(mut socket) = self.connect_to_redis() {
-                                    println!("Creando el servicio");
-                                    if let Ok(_server) = self.create_text_service(format!(
-                                        "{}:{}",
-                                        self.remote_ip, self.remote_port
-                                    )) {
-                                        println!("Creando client_data");
-                                        self.create_text_client_data(socket);
-                                        println!("Ya fue creado el client");
-                                        self.show_creatio_button = false;
-                                        self.current_view = CurrentView::TextEditor
-                                    } else {
-                                        eprintln!("Error al crear el servicio");
-                                        self.show_creatio_button = false;
-                                    }
-                                } else {
-                                    println!("Error al conectarse a redis");
-                                    self.show_creatio_button = false;
-                                }
                             }
                         });
                     });

@@ -17,6 +17,28 @@ impl DocType{
     }
 }
 
+impl ParsableBytes for DocType {
+    fn to_bytes(&self) -> Vec<u8> {
+        let byte = match self {
+            DocType::Text => 0u8,
+            DocType::SpreadSheet => 1u8,
+        };
+        vec![byte]
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Option<(Self, usize)> {
+        if bytes.is_empty() {
+            return None;
+        }
+        let doc_type = match bytes[0] {
+            0 => DocType::Text,
+            1 => DocType::SpreadSheet,
+            _ => return None,
+        };
+        Some((doc_type, 1))
+    }
+}
+
 #[derive(Debug, Clone,PartialEq)]
 pub struct Document{
     name: String,

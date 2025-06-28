@@ -1,25 +1,23 @@
 use std::{
     io::{BufReader, Write},
-    net::TcpStream,
+    net::TcpStream, sync::mpsc::Sender,
 };
 use std::io::BufRead;
 use crate::{app::{
-    microservice::control::control_service::ControlService,
-    network::{
+    index::index_instructions::IndexInstructions, microservice::{control::control_service::ControlService, control_instructions::ControlInstruction}, network::{
         header::{InstructionType, Message},
         redis_parser::{contenido_to_message, read_resp_bulk_string, read_resp_simple_string, sub_to_channel},
-    },
-    operation::generic::{Applicable, ParsableBytes, Transformable},
+    }, operation::generic::{Applicable, ParsableBytes, Transformable}
 }, network::{resp_parser::parse_resp_line, RespMessage}};
 use crate::network::resp_parser::RespParserError;
 
-const VERSION_TO_SAVE:u64 = 10;
+const VERSION_TO_SAVE:u64 = 1;
 
 #[derive(Debug)]
 pub struct Service<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,
-    D: ParsableBytes + Clone + Default,
+    D: ParsableBytes + Clone + Default + std::fmt::Debug,
 
 {
     pub doc_name: String,
@@ -27,13 +25,14 @@ where
     pub doc_channel: String,
     pub redis_stream: TcpStream,
     pub control_service: ControlService<D, O>,
+    state_sender: Sender<ControlInstruction>,
     pub delta_version: u64,
 }
 
 impl<D, O> Service<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,
-    D: ParsableBytes + Clone + Default,
+    D: ParsableBytes + Clone + Default + std::fmt::Debug,
 
 {
     pub fn new(
@@ -41,6 +40,7 @@ where
         doc_hash: String,
         doc_channel: String,
         redis_address: String,
+        state_sender: Sender<ControlInstruction>
     ) -> Result<Self,std::io::Error>{
 
         // Conexion inicial al address
@@ -70,6 +70,7 @@ where
             redis_stream,
             control_service: ControlService::new(data),
             delta_version: 0,
+            state_sender,
         })
     }
 
@@ -77,8 +78,11 @@ where
         println!("Server: Entro a run");        
         let mut reader = BufReader::new(self.redis_stream.try_clone().unwrap());
         loop {
+            println!("Arranco el loop de nuevo");
+
             let buf = reader.fill_buf().map_err(|e| RespParserError::IoError(e.to_string())).unwrap();
             if buf.is_empty() {
+                println!("Estoy Empty niggaa");
                 continue;
             }
             println!("Servidor: Voy a leer");
@@ -103,21 +107,30 @@ where
                                             .control_service
                                             .apply_operation(instruction)
                                             .unwrap();
-                                         println!("Instruccion aplicada,creando response");
+                                         println!("Instruccion aplicada, estado: {:?}",self.control_service.data);
+                                            println!("Instruccion aplicada,creando response");
+
 
                                         let response: Message<D, O> =
                                             Message::create_response(instruction);
-
+                                         println!("Creo la instruccion y trato de enviarla");
                                         let pub_message =
                                             response.message_to_pub(&self.doc_channel);
                                         self.redis_stream.write_all(&pub_message).unwrap();
+                                         println!("La envie ");
 
                                         if self.delta_version >= VERSION_TO_SAVE{
+                                            println!("Trato de guardar");
                                             self.delta_version = 0;
                                             self.save_data();
+                                            println!("Ya guarde");
+
                                         }
                                         else{
+
                                             self.delta_version += 1;
+                                            println!("Sumo al delta y queda {}",self.delta_version);
+
                                         }
                                         
                                     }
@@ -159,9 +172,9 @@ where
         resp.extend_from_slice(&data);
         resp.extend_from_slice(b"\r\n");
 
-        if let Err(e) = self.redis_stream.write_all(&resp) {
-            eprintln!("Error al guardar datos en Redis: {}", e);
-        }
+        println!("Se quiere enviar {:?}", resp);
+       self.redis_stream.write_all(&resp).unwrap();
+          
     }
 }
 
@@ -169,7 +182,7 @@ where
 impl<D, O> Drop for Service<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,
-    D: ParsableBytes + Clone + Default,
+    D: ParsableBytes + Clone + Default + std::fmt::Debug,
 {
     fn drop(&mut self) {
         self.save_data();

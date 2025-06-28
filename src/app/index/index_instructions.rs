@@ -1,28 +1,42 @@
-use crate::app::index::document::Document;
+use crate::app::index::document::{DocType, Document};
 use crate::app::index::documents::Documents;
 use crate::app::microservice::index::Index;
 use crate::app::operation::generic::ParsableBytes;
 
 pub enum IndexInstructions {
     Docs(Documents),
+    CreateDoc(String,DocType),
+    RemoveDoc(String),
     Refresh,
 }
-
 impl ParsableBytes for IndexInstructions {
     fn from_bytes(bytes: &[u8]) -> Option<(IndexInstructions, usize)> {
-        // Suponiendo que el primer byte indica el tipo de instrucción
         match bytes.first()? {
             0 => {
                 // Docs
                 Documents::from_bytes(&bytes[1..]).map(|(docs_vec, used)| {
                     (
                         IndexInstructions::Docs(Documents::from(docs_vec)),
-                        used + 1 // +1 for the instruction byte
+                        used + 1
                     )
                 })
             }
             1 => {
-                // Refresh no tiene datos adicionales
+                // CreateDoc
+                let (name, used1) = String::from_bytes(&bytes[1..])?;
+                let (doc_type, used2) = DocType::from_bytes(&bytes[1 + used1..])?;
+                Some((
+                    IndexInstructions::CreateDoc(name, doc_type),
+                    1 + used1 + used2,
+                ))
+            }
+            2 => {
+                // RemoveDoc
+                let (name, used) = String::from_bytes(&bytes[1..])?;
+                Some((IndexInstructions::RemoveDoc(name), 1 + used))
+            }
+            3 => {
+                // Refresh
                 Some((IndexInstructions::Refresh, 1))
             }
             _ => None,
@@ -36,7 +50,18 @@ impl ParsableBytes for IndexInstructions {
                 v.extend(docs.to_bytes());
                 v
             }
-            IndexInstructions::Refresh => vec![1],
+            IndexInstructions::CreateDoc(name, doc_type) => {
+                let mut v = vec![1];
+                v.extend(name.to_bytes());
+                v.extend(doc_type.to_bytes());
+                v
+            }
+            IndexInstructions::RemoveDoc(name) => {
+                let mut v = vec![2];
+                v.extend(name.to_bytes());
+                v
+            }
+            IndexInstructions::Refresh => vec![3],
         }
     }
 }
