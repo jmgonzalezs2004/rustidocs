@@ -81,7 +81,7 @@ pub fn process_gossip_entries(
             } else if sender_node.recognized_as_pfail(&entry.get_id())
                 && NodeFlags::state_contains(entry.get_state(), CONNECTED)
             {
-                sender_node.recognize_as_alive(entry.get_id());
+                sender_node.recognize_as_alive(&entry.get_id());
             }
             
             if sender_node.get_id() == entry.get_id() {
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn test_pfail_cleanup_bug_fix() {
         // Crear configuración para el nodo A desde un archivo temporal
-        let config = NodeConfigs::new("config/node_1.conf").unwrap();
+        let config = NodeConfigs::new("tests/utils/g_r_test.conf").unwrap();
         
         // Crear nodo A
         let node_data = Arc::new(RwLock::new(NodeData::new(config)));

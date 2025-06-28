@@ -34,9 +34,10 @@ use std::{
     },
     thread,
 };
+use crate::cluster::comms::node_input::NODAL_COMMS_PORT;
 
 pub static NODE_TIMEOUT: u64 = 10000; // Tiempo en ms hasta timeout para ping/pong.
-pub static PING_INTERVAL: u64 = 333; // Tiempo en ms hasta el próximo ping.
+pub static PING_INTERVAL: u64 = 500; // Tiempo en ms hasta el próximo ping.
 pub static GOSSIP_SECTION_ENTRIES: u64 = 3;
 pub static SLOTS_RANGE: SlotRange = (0, 16383);
 
@@ -220,10 +221,10 @@ impl ClusterNode {
             // Parsear la dirección para obtener IP y puerto
             let cluster_addr = if let Ok(socket_addr) = addr.parse::<SocketAddr>() {
                 // Si es una dirección completa, convertir al puerto de comunicación entre nodos
-                format!("{}:{}", socket_addr.ip(), socket_addr.port() + 10000)
+                format!("{}:{}", socket_addr.ip(), socket_addr.port() + NODAL_COMMS_PORT)
             } else {
                 // Si es solo un puerto, asumir localhost
-                format!("127.0.0.1:{}", addr.parse::<u16>().unwrap_or(7001) + 10000)
+                format!("127.0.0.1:{}", addr.parse::<u16>().unwrap_or(7001) + NODAL_COMMS_PORT)
             };
 
             println!("[CLUSTER] Connecting to cluster port: {}", cluster_addr);
@@ -232,14 +233,14 @@ impl ClusterNode {
                 let join_msg = JoinMessage::new(
                     configs.get_id(),
                     configs.get_node_ip(),
-                    configs.get_node_port(), //+10000
+                    configs.get_node_port(),
                 );
                 let data = join_msg.to_bytes();
                 let length = data.len() as u16;
                 let aux = NodeMessage::new(
                     configs.get_id(),
                     configs.get_node_ip(),
-                    configs.get_node_port(), //+10000
+                    configs.get_node_port(),
                     JOIN_TYPE,
                     length,
                     data,

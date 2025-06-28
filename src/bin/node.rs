@@ -8,10 +8,10 @@
 //!
 //! ```bash
 //! # Iniciar como primer nodo del cluster
-//! cargo run --bin node config/node_1.conf
+//! cargo run --bin node nodes/node_1.conf
 //!
 //! # Unirse a un cluster existente
-//! cargo run --bin node config/node_2.conf 127.0.0.1:7001
+//! cargo run --bin node nodes/node_2.conf 127.0.0.1:7001
 //! ```
 //!
 //! # Argumentos
@@ -21,7 +21,7 @@
 //!
 //! # Ejemplos de configuración
 //!
-//! Ver archivos de ejemplo en `config/` para diferentes configuraciones de nodos.
+//! Ver archivos de ejemplo en `nodes/` para diferentes configuraciones de nodos.
 
 use rustidocs::cluster::cluster_node::ClusterNode;
 use rustidocs::config::node_configs::NodeConfigs;
@@ -156,9 +156,9 @@ fn print_usage() {
     println!("  nodo_conocido  (Opcional) Dirección IP:puerto de un nodo conocido");
     println!();
     println!("Ejemplos:");
-    println!("  cargo run --bin node config/node1.conf");
-    println!("  cargo run --bin node config/node2.conf 127.0.0.1:7001");
+    println!("  cargo run --bin node nodes/node1.conf");
+    println!("  cargo run --bin node nodes/node2.conf 127.0.0.1:7001");
     println!();
     println!("Archivos de configuración:");
-    println!("  Ver archivos de ejemplo en config/ para diferentes configuraciones");
+    println!("  Ver archivos de ejemplo en nodes/ para diferentes configuraciones");
 }

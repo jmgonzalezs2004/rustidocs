@@ -1,6 +1,9 @@
-use crate::cluster::types::TimeStamp;
+use std::collections::HashMap;
+use crate::cluster::types::{KnownNode, NodeId, TimeStamp};
 use std::io::Read;
+use std::sync::RwLockReadGuard;
 use std::time::{SystemTime, UNIX_EPOCH};
+use crate::cluster::state::node_data::NodeData;
 
 pub fn system_time_to_i64(time: SystemTime) -> i64 {
     match time.duration_since(UNIX_EPOCH) {
@@ -57,6 +60,63 @@ pub fn read_payload_from_buffer<R: Read>(
         .read_exact(&mut data)
         .map_err(|e| format!("Error while reading data itself {}", e))?;
     Ok(data)
+}
+
+fn visible_width(s: &str) -> usize {
+    let mut width = 0;
+    let mut in_escape = false;
+    for c in s.chars() {
+        match c {
+            '\x1b' => in_escape = true,
+            'm' if in_escape => in_escape = false,
+            _ if !in_escape => width += 1,
+            _ => {}
+        }
+    }
+    width
+}
+
+fn pad_ansi(s: &str, total_width: usize) -> String {
+    let visible = visible_width(s);
+    let padding = if total_width > visible {
+        total_width - visible
+    } else {
+        0
+    };
+    format!("{}{}", s, " ".repeat(padding))
+}
+
+pub fn print_slots(known_nodes: &RwLockReadGuard<HashMap<NodeId, KnownNode>>, node_data_aux: &RwLockReadGuard<NodeData>) {
+    let mut nodes: Vec<_> = known_nodes.values().collect();
+    let myself = KnownNode::new_from_entry(&node_data_aux.get_own_gossip_entry());
+    nodes.push(&myself);
+    nodes.sort_by_key(|n| n.get_id()); // por si querés que esté ordenado
+
+    println!("{}", "-".repeat(130));
+    // Header
+    println!(
+        "{} {} {} {} {}",
+        pad_ansi("ID", 12),
+        pad_ansi("SLOTS", 20),
+        pad_ansi("FLAGS", 35),
+        pad_ansi("MASTER", 12),
+        pad_ansi("PFAILS", 8)
+    );
+
+    // Separator
+    println!("{}", "-".repeat(130));
+
+    // Rows
+    for node in nodes {
+        let id = pad_ansi(&node.get_id(), 12);
+        let slots = pad_ansi(&format!("{:?}", node.get_slots()), 20);
+        let flags = pad_ansi(&node.flags_detail(), 35);
+        let master = pad_ansi(&node.get_master_id().unwrap_or(&"----".to_string()), 12);
+        let pfails = pad_ansi(&format!("{:?}", node.get_pfails()), 8);
+
+        println!("{} {} {} {} {}", id, slots, flags, master, pfails);
+    }
+    println!("{}", "-".repeat(130));
 }
 
 #[cfg(test)]

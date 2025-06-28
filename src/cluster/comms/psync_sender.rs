@@ -56,7 +56,7 @@ pub fn psync_send(
 
         let bytes = psync_message.serialize();
 
-        println!("[PS-CLUSTER] PSYNC message: {:?}", master_node);
+        println!("[PS-CLUSTER] PSYNC message hacia {}", master_node.get_id());
         //Armo NodeMessage
         let message = NodeMessage::new(
             myself.get_id(),
@@ -67,7 +67,7 @@ pub fn psync_send(
             bytes,
         );
         // Envio el mensaje al master
-        println!("[PS-CLUSTER] Envío un PSYNC message desde réplica hacia {} [{:?}]", master_node.get_id(), master_node.get_addr());
+        println!("[PS-CLUSTER] Envío un PSYNC message desde réplica hacia {}", master_node.get_id());
         let master_addr = master_node.get_addr();
         let node_master_addr = SocketAddr::new(master_addr.ip(), master_addr.port());
         output

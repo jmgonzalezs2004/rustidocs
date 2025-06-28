@@ -113,7 +113,6 @@ fn handle_connection(
                     &data_store,
                 ) {
                     println!("[NI-CLUSTER] error al leer stream: {}", e);
-                    break;
                 }
             }
             Err(e) => {
@@ -135,6 +134,7 @@ fn read_stream(
     data_store: &Arc<RwLock<DataStore>>,
 ) -> Result<(), String> {
     let message = NodeMessage::from_bytes(buffer)?;
+    println!("[NI-CLUSTER] Recibí mensaje tipo: {}", message.get_request_type());
 
     match message.get_request_type() {
         GOSSIP_TYPE => {

@@ -62,17 +62,17 @@ fn start_gossip_protocol(
 
 1. **Iniciar Nodo1**:
    ```bash
-   cargo run --bin node -- --config config/node_1.conf
+   cargo run --bin node -- --nodes nodes/node_1.conf
    ```
 
 2. **Iniciar Nodo2** (conectando a Nodo1):
    ```bash
-   cargo run --bin node -- --config config/node_2.conf --known-node 127.0.0.1:7001
+   cargo run --bin node -- --nodes nodes/node_2.conf --known-node 127.0.0.1:7001
    ```
 
 3. **Iniciar Nodo3** (conectando a Nodo2):
    ```bash
-   cargo run --bin node -- --config config/node_3.conf --known-node 127.0.0.1:7002
+   cargo run --bin node -- --nodes nodes/node_3.conf --known-node 127.0.0.1:7002
    ```
 
 4. **Esperar 10-15 segundos** para que el protocolo gossip propague la información

@@ -699,10 +699,10 @@ mod tests {
             hash-slots 0-16383
             "#;
 
-        std::fs::write("test.conf", config_content).expect("Failed to write test config");
+        std::fs::write("test.conf", config_content).expect("Failed to write test nodes");
         let result = NodeConfigs::new("test.conf");
         std::fs::remove_file("test.conf").ok(); // Limpiar archivo temporal
-        result.expect("Failed to create test config")
+        result.expect("Failed to create test nodes")
     }
 
     /// Crea un CommandExecutor de prueba.

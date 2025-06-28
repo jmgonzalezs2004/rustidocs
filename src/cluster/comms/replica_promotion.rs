@@ -83,7 +83,7 @@ pub fn start_promotion(
         if let Err(_) = broadcast_sender.send(broadcast_message.serialize()) {
             println!("[PROMOTION] Error al enviar mensaje de promoción");
         } else {
-            let _ = process_promotion_msg(broadcast_message, &sender_data_lock, &known_nodes_lock);
+            let _ = process_promotion_msg(broadcast_message, &sender_data_lock, &known_nodes_lock); // A mi no me va a llegar, entonces lo proceso...
         }
     });
 }
@@ -150,11 +150,6 @@ pub fn process_promotion_msg(
     }
     Ok(())
 }
-
-/*fn send_new_master_messages(node_data: &Arc<RwLock<NodeData>>) {
-    let myself = node_data.read().unwrap();
-    let new_master_msg = NewMasterMessage::new(myself.get_id().clone(), myself.get_slots());
-}*/
 
 /// Mensaje de promoción de réplica
 #[derive(Debug)]

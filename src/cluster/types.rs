@@ -166,7 +166,7 @@ impl KnownNode {
             last_ping_sent: -1,
             last_pong_received: entry.get_last_pong_time(),
             last_ds_updated: entry.get_last_update_time(),
-            master_id: None,      // TODO: entry.get_master(),
+            master_id: entry.get_master_id(),
             replicas_ids: vec![], // TODO: entry.get_replicas(),
             pfail_ids: HashSet::new(),
         }
@@ -187,13 +187,7 @@ impl KnownNode {
         {
             return;
         }
-        // TODO: Llamar force update
-        self.slots = latest.get_slots();
-        self.flags.set(latest.get_state());
-        self.config_epoch = latest.get_config_epoch();
-        self.last_pong_received = latest.get_last_pong_time();
-        self.master_id = latest.get_master_id();
-        self.last_ds_updated = latest.get_last_update_time();
+        self.force_update(latest);
     }
 
     pub fn force_update(&mut self, latest: GossipEntry) {
@@ -369,8 +363,8 @@ impl KnownNode {
         self.pfail_ids.insert(node_id);
     }
 
-    pub fn recognize_as_alive(&mut self, node_id: NodeId) {
-        self.pfail_ids.remove(&node_id);
+    pub fn recognize_as_alive(&mut self, node_id: &NodeId) {
+        self.pfail_ids.remove(node_id);
     }
 
     pub fn recognized_as_pfail(&self, node_id: &NodeId) -> bool {
