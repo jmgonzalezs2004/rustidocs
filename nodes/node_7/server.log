@@ -1,0 +1,8 @@
+80581:M 29 Jun 2025 12:34:17.425 * AOF Logger started
+80581:M 29 Jun 2025 12:34:17.425 - Starting DB retrieve from /nodes/node_7/dump.rdb
+80581:M 29 Jun 2025 12:34:17.426 - No DB backup was found, starting with blank ds
+80581:M 29 Jun 2025 12:34:17.426 * Server listening on 127.0.0.1:7007
+12188:M 29 Jun 2025 16:41:55.273 * AOF Logger started
+12188:M 29 Jun 2025 16:41:55.274 - Starting DB retrieve from /nodes/node_7/dump.rdb
+12188:M 29 Jun 2025 16:41:55.274 - No DB backup was found, starting with blank ds
+12188:M 29 Jun 2025 16:41:55.274 * Server listening on 127.0.0.1:7007

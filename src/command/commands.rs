@@ -23,7 +23,6 @@ use std::sync::mpsc::Sender;
 use std::thread;
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::types::{KnownNode, NodeId, SlotRange};
-use crate::command::utils::parse_flat_cluster_slots;
 
 /// Errores específicos de comandos
 #[derive(Debug)]
@@ -559,7 +558,7 @@ pub fn return_cluster_slots_data(node_data_lock: &Arc<RwLock<NodeData>>, known_n
             let data = vec![addr.ip().to_string(), addr.port().to_string(), id.to_string(), role];
             map.insert(slots, vec![data]);
         } else {
-            let mut data = map.get_mut(&slots).unwrap();
+            let data = map.get_mut(&slots).unwrap();
             let addr = node.get_addr();
             data.push(vec![addr.ip().to_string(), addr.port().to_string(), id.to_string(), role]);
         }
@@ -575,6 +574,5 @@ pub fn return_cluster_slots_data(node_data_lock: &Arc<RwLock<NodeData>>, known_n
             }
         }
     }
-    //println!("{:?}", parse_flat_cluster_slots(&res));
     Ok(ResponseType::List(res))
 }

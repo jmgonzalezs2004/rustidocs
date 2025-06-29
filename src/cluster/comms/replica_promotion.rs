@@ -1,4 +1,3 @@
-use crate::cluster::state::flags::{NodeFlags, CONNECTED, FAIL, SLAVE};
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::types::{Epoch, KnownNode, NodeId, NodeMessage, SlotRange, TimeStamp, PROMOTION_TYPE};
 use crate::cluster::utils::{read_string_from_buffer, read_u16_from_buffer, read_u64_from_buffer};
@@ -7,8 +6,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
-use eframe::egui::accesskit::Node;
-use crate::cluster::cluster_node::SLOTS_RANGE;
+use crate::cluster::state::flags::{NodeFlags, FAIL, SLAVE};
 
 /// Constantes para la promoción de réplicas
 const PROMOTION_DELAY: u64 = 2000; // 1 segundo de delay antes de iniciar promoción

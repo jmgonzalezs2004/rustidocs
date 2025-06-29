@@ -1,0 +1,24 @@
+80532:M 29 Jun 2025 12:33:48.464 * AOF Logger started
+80532:M 29 Jun 2025 12:33:48.464 - Starting DB retrieve from /nodes/node_6/dump.rdb
+80532:M 29 Jun 2025 12:33:48.464 - No DB backup was found, starting with blank ds
+80532:M 29 Jun 2025 12:33:48.464 * Server listening on 127.0.0.1:7006
+81710:M 29 Jun 2025 12:42:25.803 * AOF Logger started
+81710:M 29 Jun 2025 12:42:25.804 - Starting DB retrieve from /nodes/node_6/dump.rdb
+81710:M 29 Jun 2025 12:42:25.804 - No DB backup was found, starting with blank ds
+81710:M 29 Jun 2025 12:42:25.804 * Server listening on 127.0.0.1:7006
+1691:M 29 Jun 2025 15:31:31.077 * AOF Logger started
+1691:M 29 Jun 2025 15:31:31.078 - Starting DB retrieve from /nodes/node_6/dump.rdb
+1691:M 29 Jun 2025 15:31:31.078 - No DB backup was found, starting with blank ds
+1691:M 29 Jun 2025 15:31:31.078 * Server listening on 127.0.0.1:7006
+4407:M 29 Jun 2025 15:44:52.314 * AOF Logger started
+4407:M 29 Jun 2025 15:44:52.316 - Starting DB retrieve from /nodes/node_6/dump.rdb
+4407:M 29 Jun 2025 15:44:52.316 - No DB backup was found, starting with blank ds
+4407:M 29 Jun 2025 15:44:52.316 * Server listening on 127.0.0.1:7006
+12100:M 29 Jun 2025 16:41:09.449 * AOF Logger started
+12100:M 29 Jun 2025 16:41:09.450 - Starting DB retrieve from /nodes/node_6/dump.rdb
+12100:M 29 Jun 2025 16:41:09.450 - No DB backup was found, starting with blank ds
+12100:M 29 Jun 2025 16:41:09.450 * Server listening on 127.0.0.1:7006
+13919:M 29 Jun 2025 16:51:39.487 * AOF Logger started
+13919:M 29 Jun 2025 16:51:39.487 - Starting DB retrieve from /nodes/node_6/dump.rdb
+13919:M 29 Jun 2025 16:51:39.487 - No DB backup was found, starting with blank ds
+13919:M 29 Jun 2025 16:51:39.487 * Server listening on 127.0.0.1:7006

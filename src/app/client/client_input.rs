@@ -1,9 +1,7 @@
 use crate::app::network::header::{InstructionType, Message};
 use crate::app::network::redis_parser::contenido_to_message;
-use crate::app::network::redis_parser::{read_resp_bulk_string, read_resp_simple_string};
 use crate::app::operation::generic::Instruction;
 use crate::app::operation::generic::ParsableBytes;
-use crate::network::RespMessage;
 use crate::network::resp_parser::parse_resp_line;
 use std::io::BufReader;
 use std::net::TcpStream;
@@ -76,13 +74,14 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::io::Cursor;
+    use crate::app::network::redis_parser::read_resp_bulk_string;
+
 
     #[test]
     fn test_read_resp_bulk_string() {
         let data = b"$5\r\nhello\r\n";
-        let mut cursor = Cursor::new(data);
+        let mut _cursor = Cursor::new(data);
         let data = b"$5\r\nhello\r\n$5\r\nworld\r\n";
         let mut cursor = Cursor::new(data);
         let result = read_resp_bulk_string(&mut cursor).unwrap();

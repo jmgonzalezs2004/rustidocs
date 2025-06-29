@@ -1,6 +1,5 @@
-use crate::app::index::document::{DocType, Document};
+use crate::app::index::document::DocType;
 use crate::app::index::documents::Documents;
-use crate::app::microservice::index::Index;
 use crate::app::operation::generic::ParsableBytes;
 
 pub enum IndexInstructions {
@@ -69,7 +68,7 @@ impl ParsableBytes for IndexInstructions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::index::document::DocType;
+    use crate::app::index::document::{DocType, Document};
 
     fn make_documents() -> Documents {
         // Assuming Documents can be created from a Vec<Document>

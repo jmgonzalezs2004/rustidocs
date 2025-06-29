@@ -1,40 +1,34 @@
 //! Módulo encargado de manejar el ciclo de vida del nodo dentro del cluster.
 
-// IMPORTS
-use crate::cluster::comms::psync_sender::psync_sender;
+use std::collections::HashMap;
+use std::error::Error;
+use std::io::Write;
+use std::net::{SocketAddr, TcpStream};
+use std::str::FromStr;
+use std::sync::{Arc, RwLock};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::thread;
+use std::time::Duration;
+
+use crate::cluster::comms::{
+    gossip_sender::GossipSender,
+    join_message::JoinMessage,
+    node_input::{start_listening_with_encryption, NodeInputEncryptionType, NODAL_COMMS_PORT},
+    node_output::{NodeOutput, NodeEncryptionType},
+    psync_sender::psync_sender,
+};
+use crate::cluster::state::node_data::NodeData;
 use crate::cluster::time_tracker::TimeTracker;
-use crate::cluster::types::{NodeMessage, SlotRange};
-use crate::{
-    cluster::{
-        comms::{
-            gossip_sender::GossipSender, join_message::JoinMessage, node_input::start_listening,
-            node_output::NodeOutput,
-        },
-        state::node_data::NodeData,
-        types::{JOIN_TYPE, KnownNode, NodeId},
-    },
-    command::{Instruction, command_executor::CommandExecutor, types::Command},
-    config::node_configs::NodeConfigs,
-    logs::aof_logger::AofLogger,
-    network::{RespMessage, connection_handler::Handler},
-    pubsub::{
-        cluster_communication::ClusterCommunicationManager,
-        distributed_manager::{DistributedPubSubManager, PubSubMessage},
-    },
-    storage::{DataStore, DiskLoader, SnapshotManager},
+use crate::cluster::types::{JOIN_TYPE, KnownNode, NodeId, NodeMessage, SlotRange};
+use crate::command::{command_executor::CommandExecutor, instruction::Instruction, types::Command};
+use crate::config::node_configs::NodeConfigs;
+use crate::logs::aof_logger::AofLogger;
+use crate::network::{connection_handler::Handler, resp_message::RespMessage};
+use crate::pubsub::{
+    cluster_communication::ClusterCommunicationManager,
+    distributed_manager::{DistributedPubSubManager, PubSubMessage},
 };
-use std::{
-    collections::HashMap,
-    error::Error,
-    io::Write,
-    net::{SocketAddr, TcpStream},
-    sync::{
-        Arc, RwLock,
-        mpsc::{Receiver, Sender, channel},
-    },
-    thread,
-};
-use crate::cluster::comms::node_input::NODAL_COMMS_PORT;
+use crate::storage::{data_store::DataStore, disk_loader::DiskLoader, snapshot_manager::SnapshotManager};
 
 pub static NODE_TIMEOUT: u64 = 10000; // Tiempo en ms hasta timeout para ping/pong.
 pub static PING_INTERVAL: u64 = 500; // Tiempo en ms hasta el próximo ping.
@@ -46,21 +40,44 @@ pub struct ClusterNode {
     node_data: Arc<RwLock<NodeData>>,
     logger: Arc<AofLogger>,
     known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    pub tls_server_name: Option<String>,
 }
 
 impl ClusterNode {
-    pub fn new(configs: NodeConfigs) -> Self {
+    pub fn new(configs: NodeConfigs) -> Result<Self, Box<dyn Error>> {
+        let node_data = Arc::new(RwLock::new(NodeData::new(configs.clone())));
         let logger = AofLogger::new(configs.clone());
-        let node_data = Arc::new(RwLock::new(NodeData::new(
-            configs.clone(),
-        )));
-        let known_nodes = Arc::new(RwLock::new(HashMap::<NodeId, KnownNode>::new()));
-        ClusterNode {
+        let known_nodes = Arc::new(RwLock::new(HashMap::new()));
+
+        Ok(Self {
             configs,
             node_data,
             logger,
             known_nodes,
-        }
+            tls_server_name: Some("localhost".to_string()), // Habilitar TLS por defecto
+        })
+    }
+
+    /// Crea un ClusterNode con TLS
+    pub fn new_with_tls(configs: NodeConfigs, server_name: String) -> Result<Self, Box<dyn Error>> {
+        let mut node = Self::new(configs)?;
+        node.tls_server_name = Some(server_name);
+        Ok(node)
+    }
+
+    /// Crea un ClusterNode sin encriptación
+    pub fn new_without_encryption(configs: NodeConfigs) -> Result<Self, Box<dyn Error>> {
+        let node_data = Arc::new(RwLock::new(NodeData::new(configs.clone())));
+        let logger = AofLogger::new(configs.clone());
+        let known_nodes = Arc::new(RwLock::new(HashMap::new()));
+
+        Ok(Self {
+            configs,
+            node_data,
+            logger,
+            known_nodes,
+            tls_server_name: None, // Sin encriptación
+        })
     }
 
     pub fn start(&mut self, known_node: Option<String>) -> Result<(), Box<dyn Error>> {
@@ -88,11 +105,30 @@ impl ClusterNode {
         let (output_sender, output_receiver) = channel::<(NodeId, SocketAddr, Option<Vec<u8>>)>();
         let tracker = Arc::new(RwLock::new(TimeTracker::new(NODE_TIMEOUT)));
 
-        // Crear un NodeOutput compartido
-        let node_output = Arc::new(RwLock::new(NodeOutput::new(
-            output_receiver,
-            tracker.clone(),
-        )));
+        // Determinar tipo de encriptación para node_output
+        let node_output_encryption = if self.tls_server_name.is_some() {
+            NodeEncryptionType::Tls
+        } else {
+            NodeEncryptionType::None
+        };
+
+        // Determinar tipo de encriptación para node_input
+        let node_input_encryption = if self.tls_server_name.is_some() {
+            NodeInputEncryptionType::Tls
+        } else {
+            NodeInputEncryptionType::None
+        };
+
+        // Crear node_output con encriptación
+        let node_output = match node_output_encryption {
+            NodeEncryptionType::None => {
+                Arc::new(RwLock::new(NodeOutput::new(output_receiver, tracker.clone())))
+            },
+            NodeEncryptionType::Tls => {
+                let server_name = self.tls_server_name.as_ref().unwrap().clone();
+                Arc::new(RwLock::new(NodeOutput::new_with_tls(output_receiver, tracker.clone(), server_name)))
+            }
+        };
         
         // Iniciar el pubsub manager con el NodeOutput compartido
         let cluster_pubsub_sender = self.start_pubsub_manager(pubsub_receiver, node_output.clone());
@@ -229,7 +265,21 @@ impl ClusterNode {
 
             println!("[CLUSTER] Connecting to cluster port: {}", cluster_addr);
 
-            if let Ok(mut stream) = TcpStream::connect(&cluster_addr) {
+            if let Ok(stream) = TcpStream::connect(&cluster_addr) {
+                // Crear stream encriptado si TLS está habilitado
+                let mut encrypted_stream: Box<dyn std::io::Write> = {
+                    // Por ahora asumimos que TLS está habilitado por defecto
+                    println!("[CLUSTER] Aplicando TLS para conexión saliente");
+                    let client_config = crate::security::tls_lite::TlsClientConfig::new("localhost".to_string());
+                    match crate::security::tls_lite::TlsClientStream::new(stream, client_config) {
+                        Ok(tls_stream) => Box::new(tls_stream),
+                        Err(e) => {
+                            println!("[CLUSTER] Error en handshake TLS saliente: {}", e);
+                            return;
+                        }
+                    }
+                };
+
                 let join_msg = JoinMessage::new(
                     configs.get_id(),
                     configs.get_node_ip(),
@@ -245,9 +295,12 @@ impl ClusterNode {
                     length,
                     data,
                 );
-                stream.write_all(&aux.serialize()).unwrap();
-                stream.flush().unwrap();
-                println!("[CLUSTER] JoinMessage sent to {}", addr_clone);
+                
+                if let Err(e) = encrypted_stream.write_all(&aux.serialize()) {
+                    println!("[CLUSTER] Error enviando JoinMessage: {}", e);
+                } else {
+                    println!("[CLUSTER] JoinMessage sent to {} via TLS", addr_clone);
+                }
             } else {
                 println!("[CLUSTER] couldn't connect with {}", addr_clone);
             }
@@ -274,16 +327,25 @@ impl ClusterNode {
         let tracker_clone = tracker.clone();
         let data_store_clone = data_store.clone();
         let output_sender_clone = output_sender.clone();
+        
+        // Determinar tipo de encriptación para node_input
+        let node_input_encryption = if self.tls_server_name.is_some() {
+            NodeInputEncryptionType::Tls
+        } else {
+            NodeInputEncryptionType::None
+        };
+        
         let _ = thread::Builder::new()
             .name("node_listener".to_string())
             .spawn(move || {
-                start_listening(
+                start_listening_with_encryption(
                     settings_listener_clone,
                     output_sender_clone,
                     nodes_ref_clone,
                     tracker_clone,
                     pubsub_sender,
                     data_store_clone,
+                    node_input_encryption,
                 );
             });
 

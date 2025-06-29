@@ -1,13 +1,20 @@
 use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::{NodeId, PUBSUB_TYPE};
 use crate::cluster::types::NodeMessage;
+use crate::security::tls_lite::{TlsClientStream, TlsClientConfig};
 use std::collections::HashMap;
-use std::io::Write;
-use std::net::{SocketAddr, TcpStream};
+use std::io::{BufReader, Read, Write};
+use std::net::{SocketAddr, TcpStream, TcpListener};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
 use std::thread;
 use std::time::Duration;
+use std::sync::{Arc, Mutex, RwLock};
+
+// Trait para streams que pueden ser usados en comunicación nodo-nodo
+trait NodeStream: std::io::Read + std::io::Write + Send {}
+
+impl NodeStream for TcpStream {}
+impl NodeStream for TlsClientStream {}
 
 /// Errores específicos del manejo de conexiones salientes.
 #[derive(Debug, PartialEq)]
@@ -20,6 +27,8 @@ pub enum NodeOutputError {
     SendError(String),
     /// Nodo no encontrado en el pool de conexiones
     NodeNotFound(String),
+    /// Error de encriptación
+    EncryptionError(String),
 }
 
 impl std::fmt::Display for NodeOutputError {
@@ -29,6 +38,7 @@ impl std::fmt::Display for NodeOutputError {
             NodeOutputError::LockError(msg) => write!(f, "Error de lock: {}", msg),
             NodeOutputError::SendError(msg) => write!(f, "Error de envío: {}", msg),
             NodeOutputError::NodeNotFound(msg) => write!(f, "Nodo no encontrado: {}", msg),
+            NodeOutputError::EncryptionError(msg) => write!(f, "Error de encriptación: {}", msg),
         }
     }
 }
@@ -39,8 +49,16 @@ impl std::error::Error for NodeOutputError {}
 /// a diferencia de ClientOutput que cada instancia contenia la salida de un solo cliente.
 /// node output contiene el socket de todos los nodos del cluster.
 pub struct NodeOutput {
-    node_sockets: Arc<Mutex<HashMap<NodeId, TcpStream>>>,
+    node_sockets: Arc<Mutex<HashMap<NodeId, Box<dyn NodeStream>>>>,
     tracker: Arc<RwLock<TimeTracker>>,
+    encryption_enabled: bool,
+    encryption_type: NodeEncryptionType,
+}
+
+#[derive(Debug, Clone)]
+pub enum NodeEncryptionType {
+    None,
+    Tls,
 }
 
 impl NodeOutput {
@@ -51,6 +69,24 @@ impl NodeOutput {
         let mut res = NodeOutput {
             node_sockets: Arc::new(Mutex::new(HashMap::new())),
             tracker,
+            encryption_enabled: false,
+            encryption_type: NodeEncryptionType::None,
+        };
+        res.run(node_receiver);
+        res
+    }
+
+    /// Crea un NodeOutput con TLS
+    pub fn new_with_tls(
+        node_receiver: Receiver<(NodeId, SocketAddr, Option<Vec<u8>>)>,
+        tracker: Arc<RwLock<TimeTracker>>,
+        server_name: String,
+    ) -> Self {
+        let mut res = NodeOutput {
+            node_sockets: Arc::new(Mutex::new(HashMap::new())),
+            tracker,
+            encryption_enabled: true,
+            encryption_type: NodeEncryptionType::Tls,
         };
         res.run(node_receiver);
         res
@@ -58,11 +94,12 @@ impl NodeOutput {
 
     pub fn run(&mut self, node_receiver: Receiver<(NodeId, SocketAddr, Option<Vec<u8>>)>) {
         let aux = self.node_sockets.clone();
+        let encryption_type = self.encryption_type.clone();
         thread::spawn(move || {
             loop {
                 match node_receiver.try_recv() {
                     Ok(data) => {
-                        NodeOutput::add_node_socket(aux.clone(), data.0.clone(), data.1); // Si ya existe el id no lo agrega
+                        NodeOutput::add_node_socket(aux.clone(), data.0.clone(), data.1, &encryption_type);
                         if let Some(payload) = data.2 {
                             let mut connected_nodes = aux.lock().unwrap();
                             if let Some(stream) = connected_nodes.get_mut(&data.0) {
@@ -98,11 +135,12 @@ impl NodeOutput {
         sender
     }
 
-    /// Agrega un socket para un nodo específico.
+    /// Agrega un socket para un nodo específico con encriptación opcional.
     fn add_node_socket(
-        map: Arc<Mutex<HashMap<NodeId, TcpStream>>>,
+        map: Arc<Mutex<HashMap<NodeId, Box<dyn NodeStream>>>>,
         node_id: NodeId,
         node_addr: SocketAddr,
+        encryption_type: &NodeEncryptionType,
     ) {
         let mut known_streams = map.lock().unwrap();
         if known_streams.contains_key(&node_id) {
@@ -116,7 +154,29 @@ impl NodeOutput {
             match TcpStream::connect(node_addr) {
                 Ok(stream) => {
                     println!("[NO-CLUSTER] Nueva conexión con {:?} en {:?}", node_id, node_addr);
-                    known_streams.insert(node_id, stream);
+                    
+                    // Aplicar encriptación según el tipo configurado
+                    let encrypted_stream: Box<dyn NodeStream> = match encryption_type {
+                        NodeEncryptionType::None => {
+                            println!("[NO-CLUSTER] Conexión sin encriptación");
+                            Box::new(stream)
+                        },
+                        NodeEncryptionType::Tls => {
+                            println!("[NO-CLUSTER] Aplicando TLS");
+                            let client_config = TlsClientConfig::new("localhost".to_string());
+                            match TlsClientStream::new(stream, client_config) {
+                                Ok(tls_stream) => Box::new(tls_stream),
+                                Err(e) => {
+                                    println!("[NO-CLUSTER] Error en handshake TLS: {}", e);
+                                    attempt += 1;
+                                    thread::sleep(Duration::from_millis(500));
+                                    continue;
+                                }
+                            }
+                        }
+                    };
+                    
+                    known_streams.insert(node_id, encrypted_stream);
                     return; // Éxito, salimos
                 }
                 Err(e) => {
@@ -140,15 +200,14 @@ impl NodeOutput {
     }
 
     pub fn open_connection_with(&mut self, node_id: NodeId, node_addr: SocketAddr) {
-        NodeOutput::add_node_socket(self.node_sockets.clone(), node_id, node_addr);
+        NodeOutput::add_node_socket(self.node_sockets.clone(), node_id, node_addr, &self.encryption_type);
     }
 
     pub fn send_to_node(&mut self, node_id: &NodeId, msg: NodeMessage, ping_id: Option<u64>) {
-        // TODO redirigir al hilo sender!!! porque esto es lo mismo que el otro
         let mut map = self.node_sockets.lock().unwrap();
 
-        if let Some(mut stream) = map.get_mut(node_id) {
-            match write_complete(&mut stream, &msg.serialize()) {
+        if let Some(stream) = map.get_mut(node_id) {
+            match write_complete(stream, &msg.serialize()) {
                 Ok(_) => {
                     if let Some(id) = ping_id {
                         let mut tracker = self.tracker.write().unwrap();
@@ -156,9 +215,7 @@ impl NodeOutput {
                     }
                 }
                 Err(e) => {
-                    println!("Error al enviar stream hacia {} [{:?}] desde output: {}", node_id, stream.peer_addr(), e);
-                    // Si hay error de envío y era un ping, remover la entrada del TimeTracker
-                    // para evitar falsos positivos de timeout
+                    println!("Error al enviar stream hacia {} desde output: {}", node_id, e);
                     if let Some(id) = ping_id {
                         let mut tracker = self.tracker.write().unwrap();
                         tracker.remove_entry(id);
@@ -167,14 +224,12 @@ impl NodeOutput {
             }
         } else {
             println!("No hay conexión con el nodo: {}", node_id);
-            // Si no hay conexión y era un ping, remover la entrada del TimeTracker
             if let Some(id) = ping_id {
                 let mut tracker = self.tracker.write().unwrap();
                 tracker.remove_entry(id);
             }
         }
     }
-
 
     /// Envía un mensaje pub/sub a un nodo específico.
     ///
@@ -192,25 +247,20 @@ impl NodeOutput {
         node_id: &NodeId,
         data: &[u8],
     ) -> Result<(), NodeOutputError> {
-        let sockets = self.node_sockets.lock().map_err(|e| {
+        let mut sockets = self.node_sockets.lock().map_err(|e| {
             NodeOutputError::LockError(format!(
-                "Error obteniendo read lock para nodo {}: {}",
+                "Error obteniendo write lock para nodo {}: {}",
                 node_id, e
             ))
         })?;
 
-        let stream = sockets.get(node_id).ok_or_else(|| {
+        let stream = sockets.get_mut(node_id).ok_or_else(|| {
             NodeOutputError::NodeNotFound(format!("Nodo {} no encontrado en el pool", node_id))
-        })?;
-
-        // Obtener una referencia mutable del stream
-        let mut stream_clone = stream.try_clone().map_err(|e| {
-            NodeOutputError::SendError(format!("Error clonando stream para {}: {}", node_id, e))
         })?;
 
         // Crear un NodeMessage completo con el header correcto
         let node_message = NodeMessage::new(
-            "".to_string(), // Puerto origen (no crítico para pub/sub)
+            "".to_string(),
             "".to_string(),
             0,
             PUBSUB_TYPE,
@@ -220,7 +270,7 @@ impl NodeOutput {
 
         // Serializar y enviar el mensaje completo
         let serialized_message = node_message.serialize();
-        stream_clone.write_all(&serialized_message).map_err(|e| {
+        write_complete(stream, &serialized_message).map_err(|e| {
             NodeOutputError::SendError(format!(
                 "Error enviando mensaje pub/sub a {}: {}",
                 node_id, e
@@ -235,9 +285,19 @@ impl NodeOutput {
 
         Ok(())
     }
+
+    /// Verifica si la encriptación está habilitada
+    pub fn is_encryption_enabled(&self) -> bool {
+        self.encryption_enabled
+    }
+
+    /// Obtiene el tipo de encriptación
+    pub fn get_encryption_type(&self) -> &NodeEncryptionType {
+        &self.encryption_type
+    }
 }
 
-fn write_complete(stream: &mut TcpStream, data: &[u8]) -> std::io::Result<()> {
+fn write_complete(stream: &mut Box<dyn NodeStream>, data: &[u8]) -> std::io::Result<()> {
     let mut written = 0;
     while written < data.len() {
         match stream.write(&data[written..]) {

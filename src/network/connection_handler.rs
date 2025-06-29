@@ -15,12 +15,60 @@ use crate::command::Instruction;
 use crate::config::node_configs::NodeConfigs;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
+use crate::security::tls_lite::{TlsServerStream, TlsServerConfig};
 use std::fmt;
 use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
+use std::io::{Read, Write};
+
+/// Enum para manejar diferentes tipos de streams
+#[derive(Debug)]
+enum ClientStream {
+    Tcp(TcpStream),
+    Tls(TlsServerStream),
+}
+
+impl Read for ClientStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            ClientStream::Tcp(stream) => stream.read(buf),
+            ClientStream::Tls(stream) => stream.read(buf),
+        }
+    }
+}
+
+impl Write for ClientStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            ClientStream::Tcp(stream) => stream.write(buf),
+            ClientStream::Tls(stream) => stream.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            ClientStream::Tcp(stream) => stream.flush(),
+            ClientStream::Tls(stream) => stream.flush(),
+        }
+    }
+}
+
+impl ClientStream {
+    fn try_clone(&self) -> std::io::Result<ClientStream> {
+        match self {
+            ClientStream::Tcp(stream) => {
+                stream.try_clone().map(ClientStream::Tcp)
+            },
+            ClientStream::Tls(_) => {
+                // TlsServerStream no implementa try_clone, así que devolvemos un error
+                Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "TLS streams cannot be cloned"))
+            }
+        }
+    }
+}
 
 /// Error que puede ocurrir durante el manejo de conexiones.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +87,8 @@ pub enum ConnectionHandlerError {
     JoinError(String),
     /// Error de lock en mutex
     LockError(String),
+    /// Error en handshake TLS
+    TlsError(String),
 }
 
 impl fmt::Display for ConnectionHandlerError {
@@ -59,6 +109,7 @@ impl fmt::Display for ConnectionHandlerError {
             }
             ConnectionHandlerError::JoinError(msg) => write!(f, "Error al unir hilos: {}", msg),
             ConnectionHandlerError::LockError(msg) => write!(f, "Error de lock: {}", msg),
+            ConnectionHandlerError::TlsError(msg) => write!(f, "Error en handshake TLS: {}", msg),
         }
     }
 }
@@ -188,6 +239,7 @@ impl Handler {
 
     /// Maneja una nueva conexión de cliente.
     ///
+    /// Detecta automáticamente si la conexión es TLS o TCP normal.
     /// Crea hilos separados para entrada y salida del cliente.
     ///
     /// # Arguments
@@ -201,11 +253,21 @@ impl Handler {
         &mut self,
         client_stream: TcpStream,
     ) -> Result<(), ConnectionHandlerError> {
+        // Detectar si la conexión es TLS o TCP normal
+        let client_stream = self.detect_and_establish_connection(client_stream)?;
+        
         let (output_sender, output_receiver) = mpsc::channel();
 
-        let client_stream_clone = client_stream
-            .try_clone()
-            .map_err(|e| ConnectionHandlerError::StreamCloneError(e.to_string()))?;
+        // Intentar clonar el stream para input y output
+        let client_stream_clone = match client_stream.try_clone() {
+            Ok(clone) => clone,
+            Err(_) => {
+                // Si no se puede clonar (TLS), usar el stream original solo para input
+                self.handle_tls_connection(client_stream, output_sender)?;
+                return Ok(());
+            }
+        };
+
         let instruction_sender_clone = self.instruction_sender.clone();
         let client_id = self.next_id.clone();
         let client_logger = self.logger.clone();
@@ -214,7 +276,7 @@ impl Handler {
             let mut client = ClientInput::new(
                 client_id,
                 instruction_sender_clone,
-                client_stream_clone,
+                Box::new(client_stream_clone),
                 output_sender,
                 client_logger,
             );
@@ -231,7 +293,7 @@ impl Handler {
         let output = thread::spawn(move || {
             let mut client = ClientOutput::new(
                 client_id,
-                client_stream_clone,
+                Box::new(client_stream_clone),
                 output_receiver,
                 disconnect_sender_clone,
             );
@@ -240,6 +302,84 @@ impl Handler {
 
         let client_id = self.next_id.clone();
         self.connections.push((client_id, input, output));
+        Ok(())
+    }
+
+    /// Detecta si la conexión entrante es TLS o TCP normal
+    fn detect_and_establish_connection(&self, mut tcp_stream: TcpStream) -> Result<ClientStream, ConnectionHandlerError> {
+        // Configurar timeout para no bloquear indefinidamente
+        tcp_stream.set_read_timeout(Some(std::time::Duration::from_millis(100)))
+            .map_err(|e| ConnectionHandlerError::TlsError(format!("Error configurando timeout: {}", e)))?;
+
+        // Intentar leer el primer byte para detectar TLS
+        let mut peek_buffer = [0u8; 1];
+        match tcp_stream.read(&mut peek_buffer) {
+            Ok(1) => {
+                // Si el primer byte es 0x16, es un handshake TLS
+                if peek_buffer[0] == 0x16 {
+                    self.logger.log_notice("Detectada conexión TLS, estableciendo handshake...".to_string());
+                    
+                    // Restaurar timeout normal
+                    tcp_stream.set_read_timeout(None)
+                        .map_err(|e| ConnectionHandlerError::TlsError(format!("Error restaurando timeout: {}", e)))?;
+                    
+                    // Establecer conexión TLS
+                    let server_config = TlsServerConfig::new();
+                    let tls_stream = TlsServerStream::new(tcp_stream, server_config)
+                        .map_err(|e| ConnectionHandlerError::TlsError(format!("Error en handshake TLS: {}", e)))?;
+                    
+                    self.logger.log_notice("Handshake TLS exitoso".to_string());
+                    Ok(ClientStream::Tls(tls_stream))
+                } else {
+                    // Es una conexión TCP normal
+                    self.logger.log_notice("Detectada conexión TCP normal".to_string());
+                    
+                    // Restaurar timeout normal
+                    tcp_stream.set_read_timeout(None)
+                        .map_err(|e| ConnectionHandlerError::TlsError(format!("Error restaurando timeout: {}", e)))?;
+                    
+                    Ok(ClientStream::Tcp(tcp_stream))
+                }
+            },
+            _ => {
+                // Si no se puede leer, asumir que es TCP normal
+                self.logger.log_notice("Asumiendo conexión TCP normal".to_string());
+                
+                // Restaurar timeout normal
+                tcp_stream.set_read_timeout(None)
+                    .map_err(|e| ConnectionHandlerError::TlsError(format!("Error restaurando timeout: {}", e)))?;
+                
+                Ok(ClientStream::Tcp(tcp_stream))
+            }
+        }
+    }
+
+    /// Maneja conexiones TLS que no se pueden clonar
+    fn handle_tls_connection(
+        &mut self,
+        client_stream: ClientStream,
+        output_sender: Sender<RespMessage>,
+    ) -> Result<(), ConnectionHandlerError> {
+        let instruction_sender_clone = self.instruction_sender.clone();
+        let client_id = self.next_id.clone();
+        let client_logger = self.logger.clone();
+
+        let input = thread::spawn(move || {
+            let mut client = ClientInput::new(
+                client_id,
+                instruction_sender_clone,
+                Box::new(client_stream),
+                output_sender,
+                client_logger,
+            );
+            let _ = client.run();
+        });
+
+        let client_id = self.next_id.clone();
+        self.update_id();
+        
+        // Para TLS, solo tenemos un thread (input) ya que no se puede clonar
+        self.connections.push((client_id, input, thread::spawn(|| {})));
         Ok(())
     }
 

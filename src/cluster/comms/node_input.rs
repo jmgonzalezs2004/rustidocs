@@ -15,7 +15,8 @@ use crate::cluster::types::{
     FAIL_TYPE, GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, NodeMessage, PROMOTION_TYPE, PUBSUB_TYPE,
     REHASH_TYPE, REQUEST_PSYNC_TYPE,
 };
-use crate::pubsub::PubSubMessage;
+use crate::pubsub::distributed_manager::PubSubMessage;
+use crate::security::tls_lite::{TlsServerStream, TlsServerConfig};
 use crate::storage::data_store::DataStore;
 use std::{
     collections::HashMap,
@@ -28,9 +29,17 @@ use std::{
 pub static NODAL_COMMS_PORT: u16 = 10000;
 static PEEK_INTERVAL: u64 = 100;
 
-// TODO: estaría bueno poner la lógica de cada tipo de mensaje en una estructura
-// separada, para que node_input.rs no tenga toda la implementación de los mensajes,
-// sino que solo se encargue de recibirlos y despacharlos a la estructura correspondiente.
+// Trait para streams que pueden ser usados en comunicación nodo-nodo
+trait NodeInputStream: std::io::Read + std::io::Write + Send {}
+
+impl NodeInputStream for TcpStream {}
+impl NodeInputStream for TlsServerStream {}
+
+#[derive(Clone)]
+pub enum NodeInputEncryptionType {
+    None,
+    Tls,
+}
 
 pub fn start_listening(
     node_data_lock: Arc<RwLock<NodeData>>,
@@ -40,6 +49,34 @@ pub fn start_listening(
     pubsub_sender: Sender<PubSubMessage>,
     data_store: Arc<RwLock<DataStore>>,
 ) {
+    start_listening_with_encryption(
+        node_data_lock,
+        output_sender,
+        known_nodes,
+        tracker_lock,
+        pubsub_sender,
+        data_store,
+        NodeInputEncryptionType::None,
+    );
+}
+
+pub fn start_listening_with_encryption(
+    node_data_lock: Arc<RwLock<NodeData>>,
+    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
+    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    tracker_lock: Arc<RwLock<TimeTracker>>,
+    pubsub_sender: Sender<PubSubMessage>,
+    data_store: Arc<RwLock<DataStore>>,
+    encryption_type: NodeInputEncryptionType,
+) {
+    let node_data_aux = node_data_lock.clone();
+    let output_sender_aux = output_sender.clone();
+    let known_nodes_aux = known_nodes.clone();
+    let tracker_lock_aux = tracker_lock.clone();
+    let pubsub_sender_aux = pubsub_sender.clone();
+    let data_store_aux = data_store.clone();
+    let encryption_type_aux = encryption_type.clone();
+
     let node_data = node_data_lock.read().unwrap();
     let addr = node_data.get_addr();
     let port = addr.port() + NODAL_COMMS_PORT;
@@ -49,37 +86,39 @@ pub fn start_listening(
     let node_ip_str = format!("{}:{}", ip, port);
     let node_addr: SocketAddr = node_ip_str.parse().unwrap();
 
-    let listener = TcpListener::bind(node_addr).unwrap();
-    println!("[NI-NODE] Listening node communication on {}", node_addr);
+    thread::spawn(move || {
+        let listener = TcpListener::bind(node_addr).unwrap();
+        println!("[NI-NODE] Listening node communication on {}", node_addr);
 
-    for stream in listener.incoming() {
-        match stream {
-            Ok(stream) => {
-                println!(
-                    "[NI-CLUSTER] New TcpStream with {}",
-                    stream.peer_addr().unwrap()
-                );
-                let node_data_aux = node_data_lock.clone();
-                let output_sender_aux = output_sender.clone();
-                let known_nodes_aux = known_nodes.clone();
-                let tracker_lock_aux = tracker_lock.clone();
-                let pubsub_sender_aux = pubsub_sender.clone();
-                let data_store_aux = data_store.clone();
-                thread::spawn(move || {
-                    handle_connection(
-                        stream,
-                        node_data_aux,
-                        output_sender_aux,
-                        known_nodes_aux,
-                        tracker_lock_aux,
-                        pubsub_sender_aux,
-                        data_store_aux,
-                    );
-                });
+        for stream in listener.incoming() {
+            match stream {
+                Ok(stream) => {
+                    println!("[NI-CLUSTER] New connection from {:?}", stream.peer_addr().unwrap());
+                    let node_data_aux = node_data_aux.clone();
+                    let output_sender_aux = output_sender_aux.clone();
+                    let known_nodes_aux = known_nodes_aux.clone();
+                    let tracker_lock_aux = tracker_lock_aux.clone();
+                    let pubsub_sender_aux = pubsub_sender_aux.clone();
+                    let data_store_aux = data_store_aux.clone();
+                    let encryption_type_aux = encryption_type_aux.clone();
+
+                    thread::spawn(move || {
+                        handle_connection(
+                            stream,
+                            node_data_aux,
+                            output_sender_aux,
+                            known_nodes_aux,
+                            tracker_lock_aux,
+                            pubsub_sender_aux,
+                            data_store_aux,
+                            encryption_type_aux,
+                        );
+                    });
+                }
+                Err(e) => println!("[NI-CLUSTER] Connection failed: {}", e),
             }
-            Err(e) => println!("[NI-CLUSTER] Connection failed: {}", e),
         }
-    }
+    });
 }
 
 fn handle_connection(
@@ -90,34 +129,46 @@ fn handle_connection(
     tracker_lock: Arc<RwLock<TimeTracker>>,
     pubsub_sender: Sender<PubSubMessage>,
     data_store: Arc<RwLock<DataStore>>,
+    encryption_type: NodeInputEncryptionType,
 ) {
-    //println!("Node connected from: {}", stream.peer_addr().unwrap());
-
-    let mut buffer = BufReader::new(&stream);
-    loop {
-        let mut peek_buf = [0u8; 1];
-        match buffer.get_ref().peek(&mut peek_buf) {
-            Ok(0) => {
-                // El cliente no ha mandado nada todavía
-                thread::sleep(std::time::Duration::from_millis(PEEK_INTERVAL));
-                continue;
-            }
-            Ok(_) => {
-                if let Err(e) = read_stream(
-                    &mut buffer,
-                    &node_data,
-                    &output_sender,
-                    &known_nodes,
-                    &tracker_lock,
-                    &pubsub_sender,
-                    &data_store,
-                ) {
-                    println!("[NI-CLUSTER] error al leer stream: {}", e);
+    // Aplicar encriptación según el tipo configurado
+    let encrypted_stream: Box<dyn NodeInputStream> = match encryption_type {
+        NodeInputEncryptionType::None => {
+            println!("[NI-CLUSTER] Conexión sin encriptación");
+            Box::new(stream)
+        },
+        NodeInputEncryptionType::Tls => {
+            println!("[NI-CLUSTER] Aplicando TLS");
+            let server_config = TlsServerConfig::new();
+            match TlsServerStream::new(stream, server_config) {
+                Ok(tls_stream) => Box::new(tls_stream),
+                Err(e) => {
+                    println!("[NI-CLUSTER] Error en handshake TLS: {}", e);
+                    return;
                 }
             }
+        }
+    };
+
+    // Para streams encriptados, no podemos usar peek, así que leemos directamente
+    let mut buffer = BufReader::new(encrypted_stream);
+    loop {
+        // Intentar leer un mensaje completo
+        match read_stream(
+            &mut buffer,
+            &node_data,
+            &output_sender,
+            &known_nodes,
+            &tracker_lock,
+            &pubsub_sender,
+            &data_store,
+        ) {
+            Ok(_) => {
+                // Mensaje procesado exitosamente, continuar
+            }
             Err(e) => {
-                println!("[NI-CLUSTER] Error while peeking: {}", e);
-                break;
+                println!("[NI-CLUSTER] error al leer stream: {}. Cerrando conexión.", e);
+                break; // Cerramos la conexión ante cualquier error de lectura
             }
         }
     }
@@ -125,7 +176,7 @@ fn handle_connection(
 }
 
 fn read_stream(
-    buffer: &mut BufReader<&TcpStream>,
+    buffer: &mut BufReader<Box<dyn NodeInputStream>>,
     node_data: &Arc<RwLock<NodeData>>,
     output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,

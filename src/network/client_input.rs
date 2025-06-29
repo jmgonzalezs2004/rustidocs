@@ -3,14 +3,17 @@ use crate::network::resp_parser::parse_resp_line;
 
 use super::resp_message::RespMessage;
 use crate::logs::aof_logger::AofLogger;
-use std::io::BufReader;
-use std::net::TcpStream;
+use std::io::{BufReader, Read, Write};
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
+// Trait para streams que pueden leer y escribir
+pub trait ClientConnection: Read + Write {}
+impl<T: Read + Write> ClientConnection for T {}
+
 pub struct ClientInput {
     client_id: String,
-    connection: TcpStream,
+    connection: Box<dyn ClientConnection>,
     instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
     output_sender: Sender<RespMessage>,
     logger: Arc<AofLogger>,
@@ -20,21 +23,21 @@ impl ClientInput {
     pub fn new(
         client_id: String,
         instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
-        conection: TcpStream,
+        connection: Box<dyn ClientConnection>,
         output_sender: Sender<RespMessage>,
         logger: Arc<AofLogger>,
     ) -> Self {
         Self {
             client_id,
             instruction_sender,
-            connection: conection,
+            connection,
             output_sender,
             logger,
         }
     }
 
     pub fn run(&mut self) {
-        let mut reader = BufReader::new(&self.connection);
+        let mut reader = BufReader::new(self.connection.as_mut());
 
         loop {
             // Llama a resp_parser para parsear el mensaje -> devuelve RespMessage
@@ -127,7 +130,7 @@ mod tests {
             let mut client_input = ClientInput::new(
                 "AA000".to_string(),
                 instruction_tx,
-                server_socket,
+                Box::new(server_socket),
                 output_tx,
                 logger,
             );
@@ -169,7 +172,7 @@ mod tests {
             let mut client_input = ClientInput::new(
                 "AA000".to_string(),
                 instruction_tx,
-                server_socket,
+                Box::new(server_socket),
                 output_tx,
                 logger,
             );

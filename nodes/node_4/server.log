@@ -1,0 +1,28 @@
+80489:M 29 Jun 2025 12:33:21.115 * AOF Logger started
+80489:M 29 Jun 2025 12:33:21.115 - Starting DB retrieve from /nodes/node_4/dump.rdb
+80489:M 29 Jun 2025 12:33:21.115 - No DB backup was found, starting with blank ds
+80489:M 29 Jun 2025 12:33:21.115 * Server listening on 127.0.0.1:7004
+81685:M 29 Jun 2025 12:42:06.273 * AOF Logger started
+81685:M 29 Jun 2025 12:42:06.274 - Starting DB retrieve from /nodes/node_4/dump.rdb
+81685:M 29 Jun 2025 12:42:06.274 - No DB backup was found, starting with blank ds
+81685:M 29 Jun 2025 12:42:06.274 * Server listening on 127.0.0.1:7004
+1592:M 29 Jun 2025 15:30:39.958 * AOF Logger started
+1592:M 29 Jun 2025 15:30:39.959 - Starting DB retrieve from /nodes/node_4/dump.rdb
+1592:M 29 Jun 2025 15:30:39.959 - No DB backup was found, starting with blank ds
+1592:M 29 Jun 2025 15:30:39.959 * Server listening on 127.0.0.1:7004
+4385:M 29 Jun 2025 15:44:39.505 * AOF Logger started
+4385:M 29 Jun 2025 15:44:39.506 - Starting DB retrieve from /nodes/node_4/dump.rdb
+4385:M 29 Jun 2025 15:44:39.506 - No DB backup was found, starting with blank ds
+4385:M 29 Jun 2025 15:44:39.506 * Server listening on 127.0.0.1:7004
+10124:M 29 Jun 2025 16:25:29.195 * AOF Logger started
+10124:M 29 Jun 2025 16:25:29.195 - Starting DB retrieve from /nodes/node_4/dump.rdb
+10124:M 29 Jun 2025 16:25:29.195 - No DB backup was found, starting with blank ds
+10124:M 29 Jun 2025 16:25:29.195 * Server listening on 127.0.0.1:7004
+12090:M 29 Jun 2025 16:41:01.393 * AOF Logger started
+12090:M 29 Jun 2025 16:41:01.393 - Starting DB retrieve from /nodes/node_4/dump.rdb
+12090:M 29 Jun 2025 16:41:01.394 - No DB backup was found, starting with blank ds
+12090:M 29 Jun 2025 16:41:01.394 * Server listening on 127.0.0.1:7004
+13905:M 29 Jun 2025 16:51:33.008 * AOF Logger started
+13905:M 29 Jun 2025 16:51:33.008 - Starting DB retrieve from /nodes/node_4/dump.rdb
+13905:M 29 Jun 2025 16:51:33.008 - No DB backup was found, starting with blank ds
+13905:M 29 Jun 2025 16:51:33.008 * Server listening on 127.0.0.1:7004

@@ -49,25 +49,25 @@ cargo build
 
 ##### Iniciar el primer nodo del cluster:
 ```sh
-cargo run --bin node nodes/node_1.conf
+cargo run --bin node nodes/node_1/node_1.conf
 ```
 
 ##### Unirse a un cluster existente:
 ```sh
-cargo run --bin node nodes/node_2.conf 127.0.0.1:7001
+cargo run --bin node nodes/node_2/node_2.conf 127.0.0.1:7001
 ```
-> Puedes crear tantos nodos como desees. Para cada nodo, debes crear previamente un archivo de configuración (ver carpeta `config/` para ejemplos).
+> Puedes crear tantos nodos como desees. Para cada nodo, debes crear previamente un archivo de configuración (ver carpeta `nodes/` para ejemplos). Para ejecutar el nodo, pasar ubicación del archivo de configuración del nodo y el puerto de un nodo preexistente en el cluster(siempre que no estemos ejecutando el primer nodo del clúster).
 
 #### Interfaz gráfica (entrega intermedia)
 
-Para lanzar la interfaz gráfica de la aplicación:
+Para lanzar la interfaz gráfica porvisoria de la aplicación (usada en entrega intermedia):
 
 ```sh
-cargo run --bin interfaz <puerto>
+cargo run --bin old_interfaz <puerto>
 ```
 Ejemplo:
 ```sh
-cargo run --bin interfaz 8080
+cargo run --bin old_interfaz 8080
 ```
 
 > Asegurarse de lanzar la interfaz gráfica una vez ya inicializado el nodo.
@@ -75,7 +75,7 @@ cargo run --bin interfaz 8080
 ##### Simulación de clientes
 Cada interfaz gráfica se conecta a un nodo y funciona como si fuera un cliente. Un mismo nodo puede recibir múltiples conexiones, lo que permite simular varios clientes simultáneamente.
 
-En la entrega intermedia, la interacción entre nodos no estaba implementada. Ahora, sin embargo, el sistema permite que múltiples nodos se comuniquen correctamente entre sí. Por lo tanto, al ejecutar el programa se demuestra el funcionamiento conjunto de todos los nodos del clúster.
+En la entrega intermedia, la interacción entre nodos no estaba implementada. Ahora, sin embargo, el sistema permite que múltiples nodos se comuniquen correctamente entre sí. Por lo tanto, al ejecutar los binarios de nodos se demuestra el funcionamiento conjunto de todos los nodos del clúster.
 
 ---
 
@@ -114,7 +114,7 @@ cargo test --test command_integration_tests nombre_del_test
 
 ## Notas
 
-- Los archivos de configuración de nodos se encuentran en la carpeta `config/`.
+- Los archivos de configuración de nodos se encuentran en la carpeta `nodes/`.
 - Los logs y archivos de persistencia se generan en la raíz del proyecto o en los directorios configurados.
 - Para pruebas de cluster, asegúrate de que los puertos y direcciones IP no estén en uso y sean accesibles entre los nodos.
 - La información de ejecución de nodos e interfaz corresponde a la entrega intermedia y sirve como referencia para entender cómo se conectan los nodos y interactúan entre sí.

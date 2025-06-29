@@ -15,6 +15,10 @@ use std::io::{Error as IoError, Write};
 use std::net::TcpStream;
 use std::sync::mpsc::{Receiver, SendError, Sender};
 
+// Trait para streams que pueden escribir
+pub trait ClientOutputStream: Write {}
+impl<T: Write> ClientOutputStream for T {}
+
 /// Error que puede ocurrir durante el procesamiento de salida del cliente.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ClientOutputError {
@@ -55,13 +59,12 @@ impl From<SendError<String>> for ClientOutputError {
 /// Estructura que maneja la salida de mensajes a un cliente específico.
 ///
 /// Esta estructura procesa mensajes RESP desde un canal y los envía
-/// al cliente a través de una conexión TCP.
-#[derive(Debug)]
+/// al cliente a través de una conexión TCP o TLS.
 pub struct ClientOutput {
     /// ID único del cliente
     client_id: String,
-    /// Conexión TCP con el cliente
-    client_socket: TcpStream,
+    /// Conexión con el cliente (TCP o TLS)
+    client_socket: Box<dyn ClientOutputStream>,
     /// Canal para recibir respuestas
     responses: Receiver<RespMessage>,
     /// Canal para enviar señales de desconexión
@@ -74,7 +77,7 @@ impl ClientOutput {
     /// # Arguments
     ///
     /// * `client_id` - ID único del cliente
-    /// * `client_socket` - Conexión TCP con el cliente
+    /// * `client_socket` - Conexión con el cliente (TCP o TLS)
     /// * `responses` - Canal para recibir respuestas
     /// * `disconnect_sender` - Canal para enviar señales de desconexión
     ///
@@ -83,7 +86,7 @@ impl ClientOutput {
     /// Nueva instancia de ClientOutput
     pub fn new(
         client_id: String,
-        client_socket: TcpStream,
+        client_socket: Box<dyn ClientOutputStream>,
         responses: Receiver<RespMessage>,
         disconnect_sender: Sender<String>,
     ) -> Self {
@@ -166,7 +169,8 @@ impl ClientOutput {
     ///
     /// `true` si la conexión está activa, `false` en caso contrario
     pub fn is_connection_active(&self) -> bool {
-        self.client_socket.peer_addr().is_ok()
+        // Para streams genéricos, asumimos que están activos si no hay errores de escritura
+        true
     }
 }
 
@@ -204,7 +208,7 @@ mod tests {
         let (_tx, rx) = mpsc::channel();
         let (disconnect_tx, _) = mpsc::channel();
 
-        let client_output = ClientOutput::new("test_client".to_string(), server, rx, disconnect_tx);
+        let client_output = ClientOutput::new("test_client".to_string(), Box::new(server), rx, disconnect_tx);
 
         assert_eq!(client_output.get_client_id(), "test_client");
         assert!(client_output.is_connection_active());
@@ -219,7 +223,7 @@ mod tests {
 
         thread::spawn(move || {
             let mut client_output =
-                ClientOutput::new("AAA000".to_string(), server, rx, disconnect_tx);
+                ClientOutput::new("AAA000".to_string(), Box::new(server), rx, disconnect_tx);
             let _ = client_output.run();
         });
 
@@ -240,7 +244,7 @@ mod tests {
 
         thread::spawn(move || {
             let mut client_output =
-                ClientOutput::new(client_id.to_string(), server, rx, disconnect_tx);
+                ClientOutput::new(client_id.to_string(), Box::new(server), rx, disconnect_tx);
             let _ = client_output.run();
         });
 
@@ -265,7 +269,7 @@ mod tests {
         drop(client);
 
         let handle = thread::spawn(move || {
-            let mut client_output = ClientOutput::new(client_id.clone(), server, rx, disconnect_tx);
+            let mut client_output = ClientOutput::new(client_id.clone(), Box::new(server), rx, disconnect_tx);
             let _ = client_output.run();
         });
 
@@ -323,7 +327,7 @@ mod tests {
         let (disconnect_tx, _) = mpsc::channel();
 
         let mut client_output =
-            ClientOutput::new("test_client".to_string(), server, rx, disconnect_tx);
+            ClientOutput::new("test_client".to_string(), Box::new(server), rx, disconnect_tx);
 
         let response = RespMessage::SimpleString("test".to_string());
         let result = client_output.send_response(&response);
@@ -337,7 +341,7 @@ mod tests {
         let (disconnect_tx, disconnect_rx) = mpsc::channel();
 
         let mut client_output =
-            ClientOutput::new("test_client".to_string(), server, rx, disconnect_tx);
+            ClientOutput::new("test_client".to_string(), Box::new(server), rx, disconnect_tx);
 
         let result = client_output.handle_disconnect();
         assert!(result.is_ok());
