@@ -21,13 +21,15 @@ impl Index{
     }
 
     pub fn run(&mut self){
-        // Empiezo seteando los documentos
+        /*// Empiezo seteando los documentos
         if let Some(documents) = self.get_docs(){
             self.docs = documents;
-        }
+        }*/
 
 
     }
+
+    
 
     fn add_doc(&mut self, doc: Document){
         self.docs.push(doc);        
@@ -47,7 +49,7 @@ impl Index{
         self.cluster.set(DOC_KEY, &docs_bytes); // Manejar este caso
     }
 
-    fn get_docs(&mut self) -> Option<Documents> {
+    /*fn get_docs(&mut self) -> Option<Documents> {
         match self.cluster.get(DOC_KEY).ok()? {
             RespMessage::BulkString(Some(content)) => {
                 let (documents, _) = Documents::from_bytes(&content)?;
@@ -55,5 +57,5 @@ impl Index{
             }
             _ => None,
         }
-    }
+    }*/
 }
