@@ -1,17 +1,25 @@
-use std::{io::Error, net::TcpStream};
+use std::{collections::HashMap, io::{BufReader, Error, Write}, net::TcpStream};
 
-use crate::{network::RespMessage};
 
+use crate::network::{resp_parser::{parse_resp_line, RespParserError}, RespMessage};
+
+#[derive(Debug)]
 pub enum ClusterError{
-
+    GetKeyIsEmpty,
+    GetInvalidData,
+    InvalidRedisResponse,
+    TcpConectionError,
+    NotSubscribedToChannel,
 }
 
 
 /// Struct encargado de la conexion con un cluster de redis
+#[derive(Debug)]
 pub struct ClusterManager{
     // Place Holder de 1 solo nodo proximamente se deberian  tener mas
     active_node: TcpStream,
     node_address: String,
+    subscribe_channels: HashMap<String,TcpStream>,
     user: String,
     password: String,
 }
@@ -26,32 +34,108 @@ impl ClusterManager{
         Ok(Self{
             active_node: node_stream,
             node_address: address,
+            subscribe_channels: HashMap::new(),
             user,
             password,
         })
     }
 
+    pub fn get(&mut self,key: &str) -> Result<Vec<u8>,ClusterError>{
+        let resp = create_get(key);
+        self.active_node.write_all(&resp);
 
-    pub fn get(&mut self,key: &str) -> Result<RespMessage,ClusterError>{
-        Ok(RespMessage::Null(None))
+
+        self.get_response()
     }
 
-    pub fn set(&mut self, key:&str, value: &[u8]) -> Result<RespMessage,ClusterError>{
-        Ok(RespMessage::Null(None))
+    pub fn set(&mut self, key:&str, value: &[u8]) -> Result<(),ClusterError>{
+        let resp = create_set(key,value);
+        self.active_node.write_all(&resp);
+
+        self.set_response()
     }
 
-    pub fn publish(&mut self, channel: String, value: &[u8]) -> Result<(),ClusterError>{
-        Ok(())
+    pub fn read_channel(&mut self,channel:&str) -> Result<Vec<u8>,ClusterError>{
+        Ok(Vec::new())
+    }
+
+    pub fn publish(&mut self, channel:&str, value: &[u8]) -> Result<(),ClusterError>{
+        if self.subscribe_channels.contains_key(channel){
+            Ok(())
+        }
+        else{
+            return Err(ClusterError::NotSubscribedToChannel)+
+        }
     }
   
-    
-  /* 
-   pub fn subscribe(&mut self, channel: String) -> Result<(),ClusterError>{
+    pub fn subscribe(&mut self, channel: &str) -> Result<(),ClusterError>{
+        let address = self.node_address.clone();
+        let stream = self.create_stream(&address)?;
+        self.subscribe_channels.insert(channel.to_string(),stream);
+
         Ok(())
     }
 
 
     pub fn unsubscribe(&mut self, channel: String) -> Result<(),ClusterError>{
         Ok(())
-    }*/
+    }
+
+    fn create_stream(&mut self, address:&str) -> Result<TcpStream,ClusterError>{
+        match  TcpStream::connect(address){
+            Ok(stream) => Ok(stream),
+            Err(_) => Err(ClusterError::TcpConectionError),
+        }
+    }
+
+    fn get_response(&mut self)  -> Result<Vec<u8>,ClusterError>{
+            let mut reader = BufReader::new(&self.active_node);
+            if let Ok(message) = parse_resp_line(&mut reader) {
+                match message{
+                    RespMessage::Null(_) => Err(ClusterError::GetKeyIsEmpty),
+                    RespMessage::BulkString(Some(data)) => Ok(data),
+                    _ => Err(ClusterError::GetInvalidData),
+                }
+            }
+            else{
+                Err(ClusterError::InvalidRedisResponse)
+            }
+    }
+
+    fn set_response(&mut self) -> Result<(),ClusterError> {
+        Ok(())
+    }
 }
+
+    
+    fn create_publish(channel:&str, argument: &[u8]) -> Vec<u8>{
+        
+    }
+       
+
+  fn create_set(key:&str,argument: &[u8]) -> Vec<u8>{
+        let mut resp: Vec<u8> = Vec::new();
+
+        resp.extend_from_slice(b"*3\r\n");
+        resp.extend_from_slice(b"$3\r\nSET\r\n");
+        resp.extend_from_slice(format!("${}\r\n", key.len()).as_bytes());
+        resp.extend_from_slice(key.as_bytes());
+        resp.extend_from_slice(b"\r\n");
+        resp.extend_from_slice(format!("${}\r\n", argument.len()).as_bytes());
+        resp.extend_from_slice(&argument);
+        resp.extend_from_slice(b"\r\n");
+
+        resp
+    }
+
+    fn create_get(key: &str) -> Vec<u8>{
+        let mut resp: Vec<u8> = Vec::new();
+
+        resp.extend_from_slice(b"*2\r\n");
+        resp.extend_from_slice(b"$3\r\nGET\r\n");
+        resp.extend_from_slice(format!("${}\r\n", key.len()).as_bytes());
+        resp.extend_from_slice(key.as_bytes());
+        resp.extend_from_slice(b"\r\n");
+
+        resp
+    }
