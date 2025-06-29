@@ -127,7 +127,8 @@ pub fn process_node_fail_msg(
     println!("[FAIL_MSG] Recibido mensaje de FAIL de {} para nodo: {}", sender_id, failing_id);
 
     if failing_id == node_data_lock.read().unwrap().get_id() {
-        return Err("[CLUSTER] Error - Node isn't failing".to_string());
+        println!("[CLUSTER] Error - Node isn't failing");
+        return Ok(()) // Ignoro si me llego fail a mi mismo
     }
 
     let mut known_nodes = known_nodes_lock.write().unwrap();

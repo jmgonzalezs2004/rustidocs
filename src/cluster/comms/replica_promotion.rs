@@ -106,11 +106,13 @@ pub fn process_promotion_msg(
         let known_nodes = known_nodes_lock.read().unwrap();
         if let Some(failed_master) = known_nodes.get(&failed_master_id) {
             if !failed_master.get_flags().is_set(FAIL) {
-                return Err("El master no está marcado como fallido".to_string());
+                println!("El master no está marcado como fallido");
+                return Ok(())
             }
             let failed_slots = failed_master.get_slots();
             if failed_slots.0 == 0 && failed_slots.1 == 0 {
-                return Err("El master ya fue limpiado".to_string());
+                println!("El master ya fue limpiado");
+                return Ok(())
             }
         }
     }
@@ -138,7 +140,8 @@ pub fn process_promotion_msg(
     // Procesar la promoción
     if let Some(candidate) = known_nodes.get_mut(&candidate_id) {
         if !candidate.is_slave() {
-            return Err("El candidato no es una réplica".to_string());
+            println!("El candidato no es una réplica");
+            return Ok(())
         }
         candidate.promote_to_master(slots_to_assume, config_epoch);
         if let Some(failed_master) = known_nodes.get_mut(&failed_master_id) {
