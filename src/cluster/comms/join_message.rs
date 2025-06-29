@@ -238,8 +238,7 @@ fn join_slave(
     nodes: &mut HashMap<NodeId, KnownNode>,
     output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
 ) {
-    let master_index = nodes.len() % masters.len();
-    let master_id = masters[master_index].get_id();
+    let master_id = get_master_with_least_slaves(nodes, node_data_lock).unwrap();
     println!(
         "[CLUSTER] Nodo {} asignado como SLAVE de {}",
         new_node.get_id(), master_id
@@ -277,4 +276,31 @@ fn join_slave(
 
         let _ = output_sender.send((new_node.get_id(), new_node_addr, Some(msg.serialize())));
     }
+}
+
+fn get_master_with_least_slaves(nodes: &HashMap<NodeId, KnownNode>, node_data_lock: &Arc<RwLock<NodeData>>) -> Option<NodeId> {
+    let mut master_counts: HashMap<NodeId, usize> = HashMap::new();
+    let node_data = node_data_lock.read().unwrap();
+    if NodeFlags::state_contains(node_data.get_state(), MASTER) {
+        master_counts.insert(node_data.get_id(), 0);
+    }
+    drop(node_data);
+    for (node_id, data) in nodes.iter() {
+        if data.is_master() {
+            master_counts.insert(node_id.clone(), 0);
+        }
+    }
+
+    for (_, node) in nodes.iter() {
+        if let Some(master_id) = node.get_master_id() {
+            if let Some(count) = master_counts.get_mut(&master_id.clone()) {
+                *count += 1;
+            }
+        }
+    }
+
+    master_counts
+        .into_iter()
+        .min_by_key(|&(_, count)| count)
+        .map(|(master_id, _)| master_id)
 }
