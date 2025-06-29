@@ -16,11 +16,14 @@ use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
 use crate::storage::DataStore;
 use crate::storage::snapshot_manager::create_dump;
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, RwLock};
 use std::sync::mpsc;
 use std::sync::mpsc::Sender;
 use std::thread;
+use crate::cluster::state::node_data::NodeData;
+use crate::cluster::types::{KnownNode, NodeId, SlotRange};
+use crate::command::utils::parse_flat_cluster_slots;
 
 /// Errores específicos de comandos
 #[derive(Debug)]
@@ -532,4 +535,46 @@ pub fn publish(
 pub fn send_first_ping(ip: &String, settings: NodeConfigs) -> Result<ResponseType, CommandError> {
     let _ = ClusterNode::connect_to_cluster(settings, Some(ip.to_string()), None);
     Ok(ResponseType::Str("Ok".to_string()))
+}
+
+
+/// Devuelve los slots y los nodos que los contienen.
+pub fn return_cluster_slots_data(node_data_lock: &Arc<RwLock<NodeData>>, known_nodes_lock: &Arc<RwLock<HashMap<NodeId, KnownNode>>>) -> Result<ResponseType, CommandError> {
+    let mut map: HashMap<SlotRange, Vec<Vec<String>>> = HashMap::new();
+    let node_data = node_data_lock.read().unwrap();
+    let slots = node_data.get_slots();
+    let myself = vec![node_data.get_addr().ip().to_string(), node_data.get_addr().port().to_string(), node_data.get_id().to_string(), "MASTER".to_string()];
+    map.insert(slots, vec![myself]);
+    
+    let known_nodes = known_nodes_lock.read().unwrap();
+    for (id, node) in known_nodes.iter() {
+        let slots = node.get_slots();
+        let role = if node.is_master() {
+            "MASTER".to_string()
+        } else {
+            "SLAVE".to_string()
+        };
+        if !map.contains_key(&slots) {
+            let addr = node.get_addr();
+            let data = vec![addr.ip().to_string(), addr.port().to_string(), id.to_string(), role];
+            map.insert(slots, vec![data]);
+        } else {
+            let mut data = map.get_mut(&slots).unwrap();
+            let addr = node.get_addr();
+            data.push(vec![addr.ip().to_string(), addr.port().to_string(), id.to_string(), role]);
+        }
+    }
+    // Lo aplana a la forma [0, 5460, 127.0.0.1, 30001, id, SLAVE, localhost, 30004, id, MASTER, 215.2.1.1, 30002, id, SLAVE, 5461, 16834, ...]
+    let mut res = vec![];
+    for (key, nodes) in map.iter() {
+        res.push(key.0.to_string());
+        res.push(key.1.to_string());
+        for node in nodes.iter() {
+            for value in node.iter() {
+                res.push(value.to_string());
+            }
+        }
+    }
+    //println!("{:?}", parse_flat_cluster_slots(&res));
+    Ok(ResponseType::List(res))
 }

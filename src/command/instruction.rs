@@ -322,6 +322,15 @@ impl Instruction {
                 }
                 Ok(Command::Meet(self.arguments[0].clone()))
             }
+            "CLUSTER" => {
+                if self.arguments.len() != 1 {
+                    return Err(wrong_arg_count("CLUSTER"));
+                }
+                if self.arguments[0].to_uppercase() == "SLOTS".to_string() {
+                    return Ok(Command::Slots);
+                }
+                Err(InstructionError::UnknownCommand(self.instruction_type.clone()))
+            }
             _ => Err(InstructionError::UnknownCommand(
                 self.instruction_type.clone(),
             )),

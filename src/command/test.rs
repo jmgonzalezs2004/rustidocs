@@ -195,7 +195,7 @@ mod command_tests {
         let mut empty_store = DataStore::new();
         let cmd = Command::Echo("".to_string());
 
-        let result = cmd.execute_read(&mut empty_store, None, None, None);
+        let result = cmd.execute_read(&mut empty_store, None, None, None, None, None);
         assert_eq!(result.unwrap(), ResponseType::Str("".to_string()));
     }
 
@@ -207,7 +207,7 @@ mod command_tests {
         let cmd = Command::Echo(argument.clone());
 
         // Ejecutar el comando
-        let result = cmd.execute_read(&mut empty_store, None, None, None);
+        let result = cmd.execute_read(&mut empty_store, None, None, None, None, None);
 
         // Verificar el resultado
         assert_eq!(result.unwrap(), ResponseType::Str(argument));
@@ -218,7 +218,7 @@ mod command_tests {
         let mut empty_store = DataStore::new();
         let cmd = Command::Echo("I need healing".to_string());
 
-        let result = cmd.execute_read(&mut empty_store, None, None, None);
+        let result = cmd.execute_read(&mut empty_store, None, None, None, None, None);
         assert_eq!(
             result.unwrap(),
             ResponseType::Str("I need healing".to_string())
@@ -230,7 +230,7 @@ mod command_tests {
         let mut empty_store = DataStore::new();
         let cmd = Command::Echo("Clash\nPush".to_string());
 
-        let result = cmd.execute_read(&mut empty_store, None, None, None);
+        let result = cmd.execute_read(&mut empty_store, None, None, None, None, None);
         assert_eq!(
             result.unwrap(),
             ResponseType::Str("Clash\nPush".to_string())
@@ -247,7 +247,7 @@ mod command_tests {
             .insert("DPS_2".to_string(), "Moira".to_string());
 
         let get_cmd = Command::Get("DPS_2".to_string());
-        let result = get_cmd.execute_read(&mut store, None, None, None);
+        let result = get_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(result.unwrap(), ResponseType::Str("Moira".to_string()));
         assert_eq!(store.string_db.get("DPS_2").unwrap(), "Moira");
     }
@@ -256,7 +256,7 @@ mod command_tests {
     fn get_works_over_non_existent_key() {
         let mut store = DataStore::new();
         let get_cmd = Command::Get("DPS".to_string());
-        let result = get_cmd.execute_read(&mut store, None, None, None);
+        let result = get_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), ResponseType::Null(None));
@@ -266,7 +266,7 @@ mod command_tests {
     fn get_doesnt_work_over_list() {
         let mut store = set_up_data_store_with_multiple_items_list();
         let get_cmd = Command::Get("DPS".to_string());
-        let result = get_cmd.execute_read(&mut store, None, None, None);
+        let result = get_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert!(result.is_err());
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
@@ -283,7 +283,7 @@ mod command_tests {
     fn get_doesnt_work_over_set() {
         let mut store = set_up_data_store_with_multiple_items_set();
         let get_cmd = Command::Get("Maps".to_string());
-        let result = get_cmd.execute_read(&mut store, None, None, None);
+        let result = get_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert!(result.is_err());
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
@@ -369,7 +369,7 @@ mod command_tests {
         let getrange_cmd = Command::Getrange("Llave1".to_string(), 1, 20);
         let string_expected = "iverpool".to_string();
 
-        let result = getrange_cmd.execute_read(&mut store, None, None, None);
+        let result = getrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(result.unwrap(), ResponseType::Str(string_expected));
     }
 
@@ -381,7 +381,7 @@ mod command_tests {
             .insert("Ashe".to_string(), "B.O.B".to_string());
 
         let getrange_cmd = Command::Getrange("Ashe".to_string(), 0, 2);
-        let result = getrange_cmd.execute_read(&mut store, None, None, None);
+        let result = getrange_cmd.execute_read(&mut store, None, None, None, None, None);
         let exp_value = "B.O".to_string();
         assert_eq!(result.unwrap(), ResponseType::Str(exp_value));
     }
@@ -394,7 +394,7 @@ mod command_tests {
             .insert("Ashe".to_string(), "B.O.B".to_string());
 
         let getrange_cmd = Command::Getrange("Ashe".to_string(), -3, -1);
-        let result = getrange_cmd.execute_read(&mut store, None, None, None);
+        let result = getrange_cmd.execute_read(&mut store, None, None, None, None, None);
         let exp_value = "O.B".to_string();
         assert_eq!(result.unwrap(), ResponseType::Str(exp_value));
     }
@@ -407,7 +407,7 @@ mod command_tests {
             .insert("Ashe".to_string(), "B.O.B".to_string());
 
         let getrange_cmd = Command::Getrange("Ashe".to_string(), 0, -2);
-        let result = getrange_cmd.execute_read(&mut store, None, None, None);
+        let result = getrange_cmd.execute_read(&mut store, None, None, None, None, None);
         let exp_value = "B.O.".to_string();
         assert_eq!(result.unwrap(), ResponseType::Str(exp_value));
     }
@@ -416,7 +416,7 @@ mod command_tests {
     fn getrange_works_for_non_existing_string() {
         let mut empty_store = DataStore::new();
         let getrange_cmd = Command::Getrange("NonExistent".to_string(), 0, 100);
-        let result = getrange_cmd.execute_read(&mut empty_store, None, None, None);
+        let result = getrange_cmd.execute_read(&mut empty_store, None, None, None, None, None);
         let exp_value = "".to_string();
         assert_eq!(result.unwrap(), ResponseType::Str(exp_value));
     }
@@ -429,7 +429,7 @@ mod command_tests {
             vec!["B.O.B".to_string(), "F.R.E.D".to_string()],
         );
         let getrange_cmd = Command::Getrange("Ashe".to_string(), 0, 2);
-        let result = getrange_cmd.execute_read(&mut store, None, None, None);
+        let result = getrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -442,7 +442,7 @@ mod command_tests {
         store.set_db.insert("DPS".to_string(), set);
 
         let getrange_cmd = Command::Getrange("DPS".to_string(), 0, 2);
-        let result = getrange_cmd.execute_read(&mut store, None, None, None);
+        let result = getrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -500,7 +500,7 @@ mod command_tests {
         store.string_db.insert("Empty".to_string(), "".to_string());
 
         let strlen_cmd = Command::Strlen("Empty".to_string());
-        let result = strlen_cmd.execute_read(&mut store, None, None, None);
+        let result = strlen_cmd.execute_read(&mut store, None, None, None, None, None);
         let exp_value = 0;
         assert_eq!(result.unwrap(), ResponseType::Int(exp_value));
     }
@@ -513,7 +513,7 @@ mod command_tests {
             .insert("Ashe".to_string(), "B.O.B".to_string());
 
         let strlen_cmd = Command::Strlen("Ashe".to_string());
-        let result = strlen_cmd.execute_read(&mut store, None, None, None);
+        let result = strlen_cmd.execute_read(&mut store, None, None, None, None, None);
         let exp_value = 5;
         assert_eq!(result.unwrap(), ResponseType::Int(exp_value));
     }
@@ -523,7 +523,7 @@ mod command_tests {
         let mut empty_store = DataStore::new();
 
         let strlen_cmd = Command::Strlen("No existe".to_string());
-        let result = strlen_cmd.execute_read(&mut empty_store, None, None, None);
+        let result = strlen_cmd.execute_read(&mut empty_store, None, None, None, None, None);
         let exp_value = 0;
         assert_eq!(result.unwrap(), ResponseType::Int(exp_value));
     }
@@ -536,7 +536,7 @@ mod command_tests {
             .insert("Ashe".to_string(), vec!["B.O.B".to_string()]);
 
         let strlen_cmd = Command::Strlen("Ashe".to_string());
-        let result = strlen_cmd.execute_read(&mut store, None, None, None);
+        let result = strlen_cmd.execute_read(&mut store, None, None, None, None, None);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -548,7 +548,7 @@ mod command_tests {
         store.set_db.insert("Maps".to_string(), set);
 
         let strlen_cmd = Command::Strlen("Maps".to_string());
-        let result = strlen_cmd.execute_read(&mut store, None, None, None);
+        let result = strlen_cmd.execute_read(&mut store, None, None, None, None, None);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -563,7 +563,7 @@ mod command_tests {
         let substr_cmd = Command::Substr("Llave1".to_string(), 0, 4);
         let string_expected = "Somos".to_string();
 
-        let result = substr_cmd.execute_read(&mut store, None, None, None);
+        let result = substr_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(result.unwrap(), ResponseType::Str(string_expected));
     }
 
@@ -576,7 +576,7 @@ mod command_tests {
         );
         let substr_cmd = Command::Substr("Llave1".to_string(), 0, 4);
 
-        let result = substr_cmd.execute_read(&mut store, None, None, None);
+        let result = substr_cmd.execute_read(&mut store, None, None, None, None, None);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -588,7 +588,7 @@ mod command_tests {
         store.set_db.insert("Maps".to_string(), set);
         let substr_cmd = Command::Substr("Maps".to_string(), 0, 4);
 
-        let result = substr_cmd.execute_read(&mut store, None, None, None);
+        let result = substr_cmd.execute_read(&mut store, None, None, None, None, None);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -602,7 +602,7 @@ mod command_tests {
         store.list_db.insert("Empty".to_string(), vec![]);
 
         let llen_cmd = Command::Llen("Empty".to_string());
-        let result = llen_cmd.execute_read(&mut store, None, None, None);
+        let result = llen_cmd.execute_read(&mut store, None, None, None, None, None);
         let exp_value = 0;
         assert_eq!(result.unwrap(), ResponseType::Int(exp_value));
     }
@@ -615,7 +615,7 @@ mod command_tests {
             .insert("Ashe".to_string(), vec!["B.O.B".to_string()]);
 
         let llen_cmd = Command::Llen("Ashe".to_string());
-        let result = llen_cmd.execute_read(&mut store, None, None, None);
+        let result = llen_cmd.execute_read(&mut store, None, None, None, None, None);
         let exp_value = 1;
         assert_eq!(result.unwrap(), ResponseType::Int(exp_value));
     }
@@ -629,7 +629,7 @@ mod command_tests {
         );
 
         let llen_cmd = Command::Llen("Ashe".to_string());
-        let result = llen_cmd.execute_read(&mut store, None, None, None);
+        let result = llen_cmd.execute_read(&mut store, None, None, None, None, None);
         let exp_value = 2;
         assert_eq!(result.unwrap(), ResponseType::Int(exp_value));
     }
@@ -639,7 +639,7 @@ mod command_tests {
         let mut empty_store = DataStore::new();
 
         let llen_cmd = Command::Llen("No existe".to_string());
-        let result = llen_cmd.execute_read(&mut empty_store, None, None, None);
+        let result = llen_cmd.execute_read(&mut empty_store, None, None, None, None, None);
         let exp_value = 0;
         assert_eq!(result.unwrap(), ResponseType::Int(exp_value));
     }
@@ -652,7 +652,7 @@ mod command_tests {
             .insert("Ashe".to_string(), "B.O.B".to_string());
 
         let llen_cmd = Command::Llen("Ashe".to_string());
-        let result = llen_cmd.execute_read(&mut store, None, None, None);
+        let result = llen_cmd.execute_read(&mut store, None, None, None, None, None);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -664,7 +664,7 @@ mod command_tests {
         store.set_db.insert("Maps".to_string(), set);
 
         let llen_cmd = Command::Llen("Maps".to_string());
-        let result = llen_cmd.execute_read(&mut store, None, None, None);
+        let result = llen_cmd.execute_read(&mut store, None, None, None, None, None);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -881,7 +881,7 @@ mod command_tests {
     fn lrange_empty_list() {
         let mut store = DataStore::new();
         let lrange_cmd = Command::Lrange("DPS".to_string(), 0, -1);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
 
         match result.unwrap() {
             ResponseType::List(list) => assert_eq!(list.len(), 0),
@@ -897,7 +897,7 @@ mod command_tests {
             .insert("DPS".to_string(), vec!["Ashe".to_string()]);
 
         let lrange_cmd = Command::Lrange("DPS".to_string(), 0, -1);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -921,7 +921,7 @@ mod command_tests {
         );
 
         let lrange_cmd = Command::Lrange("DPS".to_string(), 0, -1);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -938,7 +938,7 @@ mod command_tests {
     fn lrange_multiple_elements_list_only_reduced_slice() {
         let mut store = set_up_data_store_with_multiple_items_list();
         let lrange_cmd = Command::Lrange("DPS".to_string(), 1, 3);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -955,7 +955,7 @@ mod command_tests {
     fn lrange_reduced_slice_from_start() {
         let mut store = set_up_data_store_with_multiple_items_list();
         let lrange_cmd = Command::Lrange("DPS".to_string(), 0, 3);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -973,7 +973,7 @@ mod command_tests {
     fn lrange_reduced_slice_until_end() {
         let mut store = set_up_data_store_with_multiple_items_list();
         let lrange_cmd = Command::Lrange("DPS".to_string(), 3, -1);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -989,7 +989,7 @@ mod command_tests {
     fn lrange_out_of_bound_lower_limit() {
         let mut store = set_up_data_store_with_multiple_items_list();
         let lrange_cmd = Command::Lrange("DPS".to_string(), -1, -1);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -1004,7 +1004,7 @@ mod command_tests {
     fn lrange_out_of_bound_higher_upper_limit() {
         let mut store = set_up_data_store_with_multiple_items_list();
         let lrange_cmd = Command::Lrange("DPS".to_string(), 100, -1);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -1018,7 +1018,7 @@ mod command_tests {
     fn lrange_out_of_bound_upper_limit() {
         let mut store = set_up_data_store_with_multiple_items_list();
         let lrange_cmd = Command::Lrange("DPS".to_string(), 1, 100);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -1036,7 +1036,7 @@ mod command_tests {
     fn lrange_out_of_bound_both_limits_repectively() {
         let mut store = set_up_data_store_with_multiple_items_list();
         let lrange_cmd = Command::Lrange("DPS".to_string(), -10, 100);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -1055,7 +1055,7 @@ mod command_tests {
     fn lrange_both_are_higher_than_len() {
         let mut store = set_up_data_store_with_multiple_items_list();
         let lrange_cmd = Command::Lrange("DPS".to_string(), 100, 100);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -1069,7 +1069,7 @@ mod command_tests {
     fn lrange_lower_limit_is_higher_than_higher_limit() {
         let mut store = set_up_data_store_with_multiple_items_list();
         let lrange_cmd = Command::Lrange("DPS".to_string(), 4, 3);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -1083,7 +1083,7 @@ mod command_tests {
     fn lrange_both_limits_are_equal() {
         let mut store = set_up_data_store_with_multiple_items_list();
         let lrange_cmd = Command::Lrange("DPS".to_string(), 4, 4);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert_eq!(store.list_db.len(), 1);
         match result.unwrap() {
             ResponseType::List(list) => {
@@ -1101,7 +1101,7 @@ mod command_tests {
             .string_db
             .insert("DPS".to_string(), "Soldier:76".to_string());
         let lrange_cmd = Command::Lrange("DPS".to_string(), 0, -1);
-        let result = lrange_cmd.execute_read(&mut store, None, None, None);
+        let result = lrange_cmd.execute_read(&mut store, None, None, None, None, None);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -1425,7 +1425,7 @@ mod command_tests {
     fn scard_works_over_no_set() {
         let mut store = DataStore::new();
         let scard_cmd = Command::Scard("Maps".to_string());
-        let result = scard_cmd.execute_read(&mut store, None, None, None);
+        let result = scard_cmd.execute_read(&mut store, None, None, None, None, None);
 
         // Al no existir el set se retorna 0.
         assert_eq!(result.unwrap(), ResponseType::Int(0));
@@ -1440,7 +1440,7 @@ mod command_tests {
         );
 
         let scard_cmd = Command::Scard("Genji".to_string());
-        let result = scard_cmd.execute_read(&mut store, None, None, None);
+        let result = scard_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert_eq!(result.unwrap(), ResponseType::Int(1));
 
@@ -1462,7 +1462,7 @@ mod command_tests {
         );
 
         let scard_cmd = Command::Scard("Maps".to_string());
-        let result = scard_cmd.execute_read(&mut store, None, None, None);
+        let result = scard_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert_eq!(result.unwrap(), ResponseType::Int(3));
 
@@ -1482,7 +1482,7 @@ mod command_tests {
             .insert("Hammond".to_string(), "Ball".to_string());
 
         let scard_cmd = Command::Scard("Hammond".to_string());
-        let result = scard_cmd.execute_read(&mut store, None, None, None);
+        let result = scard_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         // "Hammond" debe permanecer en string_db.
@@ -1497,7 +1497,7 @@ mod command_tests {
             .insert("Hammond".to_string(), vec!["Ball".to_string()]);
 
         let scard_cmd = Command::Scard("Hammond".to_string());
-        let result = scard_cmd.execute_read(&mut store, None, None, None);
+        let result = scard_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
@@ -1508,7 +1508,7 @@ mod command_tests {
     fn sismember_works_for_non_existent_set() {
         let mut store = DataStore::new();
         let sismemeber_cmd = Command::Sismember("Game modes".to_string(), "Archives".to_string());
-        let result = sismemeber_cmd.execute_read(&mut store, None, None, None);
+        let result = sismemeber_cmd.execute_read(&mut store, None, None, None, None, None);
 
         // Al no existir la clave, se retorna 0.
         assert_eq!(result.unwrap(), ResponseType::Int(0));
@@ -1527,7 +1527,7 @@ mod command_tests {
         );
 
         let sismemeber_cmd = Command::Sismember("Maps".to_string(), "Gilbraltar".to_string());
-        let result = sismemeber_cmd.execute_read(&mut store, None, None, None);
+        let result = sismemeber_cmd.execute_read(&mut store, None, None, None, None, None);
 
         // Se espera 0 ya que "Gilbraltar" no está en el set.
         assert_eq!(result.unwrap(), ResponseType::Int(0));
@@ -1548,7 +1548,7 @@ mod command_tests {
             .insert("Maps".to_string(), HashSet::from(["El Dorado".to_string()]));
 
         let sismember_cmd = Command::Sismember("Maps".to_string(), "El Dorado".to_string());
-        let result = sismember_cmd.execute_read(&mut store, None, None, None);
+        let result = sismember_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert_eq!(result.unwrap(), ResponseType::Int(1));
 
@@ -1570,7 +1570,7 @@ mod command_tests {
         );
 
         let sismember_cmd = Command::Sismember("Maps".to_string(), "Petra".to_string());
-        let result = sismember_cmd.execute_read(&mut store, None, None, None);
+        let result = sismember_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert_eq!(result.unwrap(), ResponseType::Int(1));
 
@@ -1595,7 +1595,7 @@ mod command_tests {
         );
 
         let sismember_cmd = Command::Sismember("Maps".to_string(), "El Dorado".to_string());
-        let result = sismember_cmd.execute_read(&mut store, None, None, None);
+        let result = sismember_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert_eq!(result.unwrap(), ResponseType::Int(1));
 
@@ -1620,7 +1620,7 @@ mod command_tests {
         );
 
         let sismember_cmd = Command::Sismember("Maps".to_string(), "Busan".to_string());
-        let result = sismember_cmd.execute_read(&mut store, None, None, None);
+        let result = sismember_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert_eq!(result.unwrap(), ResponseType::Int(1));
 
@@ -1640,7 +1640,7 @@ mod command_tests {
             .insert("Mei".to_string(), "Iceberg".to_string());
 
         let sismember_cmd = Command::Sismember("Mei".to_string(), "Iceberg".to_string());
-        let result = sismember_cmd.execute_read(&mut store, None, None, None);
+        let result = sismember_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         // "Mei" debe permanecer en string_db.
@@ -1663,7 +1663,7 @@ mod command_tests {
         );
 
         let sismember_cmd = Command::Sismember("DPS".to_string(), "F.R.E.D".to_string());
-        let result = sismember_cmd.execute_read(&mut store, None, None, None);
+        let result = sismember_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         // La clave "DPS" debe seguir en list_db y sin cambios.
@@ -1682,7 +1682,7 @@ mod command_tests {
     fn smembers_works_properly_over_an_empty_set() {
         let mut store = DataStore::new();
         let smem_cmd = Command::Smembers("Winton".to_string());
-        let result = smem_cmd.execute_read(&mut store, None, None, None);
+        let result = smem_cmd.execute_read(&mut store, None, None, None, None, None);
 
         // Al no existir la clave "Winton" se devuelve un set vacío.
         assert_eq!(result.unwrap(), ResponseType::Set(HashSet::new()));
@@ -1696,7 +1696,7 @@ mod command_tests {
             .insert("Winton".to_string(), HashSet::from(["Honey".to_string()]));
 
         let smem_cmd = Command::Smembers("Winton".to_string());
-        let result = smem_cmd.execute_read(&mut store, None, None, None);
+        let result = smem_cmd.execute_read(&mut store, None, None, None, None, None);
 
         match result.unwrap() {
             ResponseType::Set(set) => {
@@ -1720,7 +1720,7 @@ mod command_tests {
         );
 
         let smem_cmd = Command::Smembers("Winton".to_string());
-        let result = smem_cmd.execute_read(&mut store, None, None, None);
+        let result = smem_cmd.execute_read(&mut store, None, None, None, None, None);
 
         match result.unwrap() {
             ResponseType::Set(set) => {
@@ -1743,7 +1743,7 @@ mod command_tests {
             .insert("Ashe".to_string(), "B.O.B".to_string());
 
         let smem_cmd = Command::Smembers("Ashe".to_string());
-        let result = smem_cmd.execute_read(&mut store, None, None, None);
+        let result = smem_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         // "Ashe" debe seguir en el contenedor de strings.
@@ -1760,7 +1760,7 @@ mod command_tests {
             .insert("Maps".to_string(), vec!["Oasis".to_string()]);
 
         let smem_cmd = Command::Smembers("Maps".to_string());
-        let result = smem_cmd.execute_read(&mut store, None, None, None);
+        let result = smem_cmd.execute_read(&mut store, None, None, None, None, None);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         // La clave "Maps" debe permanecer en list_db.
