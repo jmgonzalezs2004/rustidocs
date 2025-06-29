@@ -12,7 +12,8 @@ use std::{
     net::SocketAddr,
     sync::{Arc, RwLock, mpsc::Sender},
 };
-use std::sync::RwLockWriteGuard;
+use std::sync::{RwLockReadGuard, RwLockWriteGuard};
+use crate::cluster::types::SlotRange;
 
 static MAX_AMOUNT_MASTERS: usize = 3;
 
@@ -24,7 +25,7 @@ pub fn process_join_msg(
 ) -> Result<(), String> {
     let join_msg = JoinMessage::from_bytes(&message.get_payload())
         .map_err(|_| "Error when processing the join message".to_string())?;
-    //println!("JoinMessage recibido: {:?}", join_msg);
+    println!("[CLUSTER] JoinMessage recibido: {:?}", join_msg);
     handle_join_message(join_msg, output_sender, known_nodes, node_data);
     Ok(())
 }
@@ -65,10 +66,8 @@ impl JoinMessage {
     pub fn from_bytes(data: &[u8]) -> Result<Self, String> {
         let parts: Vec<&[u8]> = data.split(|b| *b == 0).collect();
         if parts.len() != 3 {
-            println!("ERROR JOIN PARSE");
             return Err("JoinMessage: expected 3 parts".to_string());
         }
-        println!("PARTS {:?}", parts);
         let node_id = String::from_utf8(parts[0].to_vec()).map_err(|e| e.to_string())?;
         let ip = String::from_utf8(parts[1].to_vec()).map_err(|e| e.to_string())?;
         let port = u16::from_be_bytes([parts[2][0], parts[2][1]]);
@@ -110,9 +109,16 @@ pub fn handle_join_message(
     new_node.get_flags_mut().set(HANDSHAKE);
     let masters: Vec<_> = nodes
         .values()
-        .filter(|n| n.get_flags().is_set(MASTER))
+        .filter(|n| n.is_master() && !n.is_fail())
         .cloned()
         .collect();
+
+    let mut failed_masters: Vec<_> = nodes
+        .values()
+        .filter(|n| n.is_master() && n.is_fail() && !n.is_replaced())
+        .cloned()
+        .collect();
+    
     println!(
         "[CLUSTER] Nodo {} se une. Total actuales: {} nodos, {} masters",
         new_node_id,
@@ -125,40 +131,99 @@ pub fn handle_join_message(
     let node_data = node_data_lock.read().unwrap();
     
     // Reviso de todos esos masters los que siguen conectados...
-    let total_masters: Vec<&KnownNode> = masters.iter().filter(|n: &&KnownNode| !n.get_flags().is_set(FAIL)).collect();
     // Me agrego si soy un master
-    let total_valid_masters = total_masters.len() + if NodeFlags::state_contains(node_data.get_state(), MASTER) { 1 } else { 0 };
+    let total_valid_masters = masters.len() + if NodeFlags::state_contains(node_data.get_state(), MASTER) { 1 } else { 0 };
     drop(node_data);
 
     // Decisión: master o slave
     if total_valid_masters < MAX_AMOUNT_MASTERS {
         // Si hay menos de 3 nodos en total, lo asignamos como master
-        println!("[CLUSTER] Node {} assigned as MASTER", new_node_id);
         new_node.get_flags_mut().set(MASTER);
+        
+        if failed_masters.len() > 0 {
+            // Si hay un master que no pudo ser reemplazado, reutilizo sus slots en el nuevo master (la data se pierde igual)
+            let failed_master = failed_masters.get_mut(0).unwrap();
+            println!("[CLUSTER] Reemplazando master {} por {}", failed_master.get_id(), new_node_id);
+            replace_master(node_data_lock, &new_node_id, &addr, failed_master, output_sender);
+            if let Some(failed) = nodes.get_mut(&failed_master.get_id()) {
+                failed.set_as_replaced();
+                failed.set_hash_slots((0,0));
+                failed.set_last_pong_time(None);
+                failed.add_cepoch();
+            }
+            return;
+        }
+        
+        println!("[CLUSTER] Node {} assigned as MASTER", new_node_id);
         // Redistribuir slots entre los masters
-        let rehash_msg = rehash(&mut nodes, &node_data_lock, join_msg.clone());
-        let _ = output_sender.send((new_node_id.clone(), addr, Some(rehash_msg.serialize())));
+        if NodeFlags::state_contains(node_data_lock.read().unwrap().get_state(), MASTER) {
+            let rehash_msg = rehash(&mut nodes, &node_data_lock, join_msg.clone());
+            let _ = output_sender.send((new_node_id.clone(), addr, Some(rehash_msg.serialize())));
+        } else {
+            // Si soy una réplica no rebano mis slots, redirijo la consulta a algún master
+            redirect_join_to_master(join_msg.clone(), &masters, &output_sender);
+            return;
+        }
     } else {
         // Si ya hay suficientes masters, asignar como slave
         new_node.get_flags_mut().set(SLAVE);
-        if masters.is_empty() {
-            println!(
-                "[CLUSTER] Error - Not enough MASTERS, assigning {} as SLAVE",
-                new_node_id
-            );
-            return;
-        }
-        let master_refs: Vec<_> = masters.iter().collect();
         join_slave(
             &node_data_lock,
             &mut new_node,
-            &master_refs,
             &mut *nodes,
             &output_sender,
         );
     }
     nodes.insert(new_node_id.clone(), new_node);
     println!("[CLUSTER] New node added {}", join_msg.node_id);
+}
+
+/// Usada en caso ya había un PFAIL que no tuvo reemplazos, para no perder los
+/// slots para siempre, se los asigno al nuevo master (la data igualmente se pierde
+/// definitivamente, como es en el caso de perder un master sin réplica alguna).
+fn replace_master(
+    node_data_lock: &Arc<RwLock<NodeData>>,
+    new_node_id: &NodeId,
+    new_node_addr: &SocketAddr,
+    failed_master: &KnownNode,
+    output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
+) {
+    let rehash_msg = RehashMessage::new(
+        new_node_id.clone(),
+        MASTER,
+        failed_master.get_slots().0,
+        failed_master.get_slots().1,
+        "".to_string(),
+    );
+    let bytes = rehash_msg.serialize();
+    let node_data = node_data_lock.read().unwrap();
+    let msg = NodeMessage::new(
+        node_data.get_id(),
+        node_data.get_ip(),
+        node_data.get_port(),
+        REHASH_TYPE,
+        bytes.len() as u16,
+        bytes,
+    );
+    let _ = output_sender.send((new_node_id.clone(), *new_node_addr, Some(msg.serialize())));
+}
+
+
+/// Está para el caso "Tengo que asignar como master, pero me llegó siendo réplica, el master
+/// debe ser el que divida sus slots".
+fn redirect_join_to_master(join_message: JoinMessage, masters: &Vec<KnownNode>, output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>) {
+    let payload = join_message.to_bytes();
+    let msg = NodeMessage::new(
+        join_message.get_id(), // Le paso como remitente el nodo que quiere unirse
+        join_message.get_ip(),
+        join_message.get_port(),
+        REHASH_TYPE,
+        payload.len() as u16,
+        payload,
+    );
+    let master_dst = masters.get(0).unwrap();
+    println!("[CLUSTER] Redirigiendo join a master {}", master_dst.get_id());
+    let _ = output_sender.send((master_dst.get_id().clone(), master_dst.get_addr(), Some(msg.serialize())));
 }
 
 /*
@@ -238,7 +303,6 @@ fn rehash(
 fn join_slave(
     node_data_lock: &Arc<RwLock<NodeData>>,
     new_node: &mut KnownNode,
-    masters: &[&KnownNode],
     nodes: &mut HashMap<NodeId, KnownNode>,
     output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
 ) {
@@ -250,7 +314,8 @@ fn join_slave(
 
     new_node.get_flags_mut().set(SLAVE);
     new_node.set_master(Some(master_id.clone()));
-
+    
+    let node_data = node_data_lock.read().unwrap();
     if let Some(master_node) = nodes.get_mut(&master_id) {
         let before = master_node.get_replicas().len();
         master_node.add_replica(new_node.get_id());
@@ -259,44 +324,68 @@ fn join_slave(
             "[CLUSTER] Master {} ahora tiene {} réplicas (antes tenía {})",
             master_id, after, before
         );
-
+        
+        // Acá saco los slots de los nodos conocidos
         let slots = master_node.get_slots();
-        let rehash_msg =
-            RehashMessage::new(new_node.get_id(), SLAVE, slots.0, slots.1, master_id.clone());
-        let rehash_bytes = rehash_msg.serialize();
-        let rehash_bytes_len = rehash_bytes.len() as u16;
-        let node_data = node_data_lock.read().unwrap();
-        let new_node_addr = SocketAddr::new(new_node.get_addr().ip(), new_node.get_addr().port());
-
-        let msg = NodeMessage::new(
-            node_data.get_id(),
-            node_data.get_ip(),
-            node_data.get_port(),
-            REHASH_TYPE,
-            rehash_bytes_len,
-            rehash_bytes,
-        );
-
-        let _ = output_sender.send((new_node.get_id(), new_node_addr, Some(msg.serialize())));
+        send_rehash_message(&node_data, new_node, slots, master_id, output_sender);
+    } else if node_data.get_id() == master_id {
+        println!("[CLUSTER] Me agrego a mi mismo el nodo {} como mí réplica", master_id);
+        // Acá yo le doy mis slots a la nueva réplica (yo no estoy entre la lista de los conocidos)
+        let slots = node_data.get_slots();
+        send_rehash_message(&node_data, new_node, slots, master_id, output_sender);
     }
 }
 
+
+/// Crea y envía el mensaje de rehash al nuevo nodo a recibir dentro del cluster.
+fn send_rehash_message(
+    node_data: &RwLockReadGuard<NodeData>,
+    new_node: &KnownNode,
+    slots: SlotRange,
+    master_id: NodeId,
+    output_sender: &Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
+) {
+    let rehash_msg =
+        RehashMessage::new(new_node.get_id(), SLAVE, slots.0, slots.1, master_id.clone());
+    let rehash_bytes = rehash_msg.serialize();
+    let rehash_bytes_len = rehash_bytes.len() as u16;
+
+    let new_node_addr = SocketAddr::new(new_node.get_addr().ip(), new_node.get_addr().port());
+
+    let msg = NodeMessage::new(
+        node_data.get_id(),
+        node_data.get_ip(),
+        node_data.get_port(),
+        REHASH_TYPE,
+        rehash_bytes_len,
+        rehash_bytes,
+    );
+
+    let _ = output_sender.send((new_node.get_id(), new_node_addr, Some(msg.serialize())));
+}
+
+/// Devuelve el nodo cuya cantidad de réplicas es la menor para mantener
+/// el cluster equilibrado.
 fn get_master_with_least_slaves(nodes: &HashMap<NodeId, KnownNode>, node_data_lock: &Arc<RwLock<NodeData>>) -> Option<NodeId> {
     let mut master_counts: HashMap<NodeId, usize> = HashMap::new();
     let node_data = node_data_lock.read().unwrap();
     if NodeFlags::state_contains(node_data.get_state(), MASTER) {
         master_counts.insert(node_data.get_id(), 0);
+    } else {
+        master_counts.insert(node_data.get_master_id().unwrap().clone(), 1);    
     }
+    
+    
     drop(node_data);
     for (node_id, data) in nodes.iter() {
-        if data.is_master() {
+        if data.is_master() && !data.is_fail() {
             master_counts.insert(node_id.clone(), 0);
         }
     }
 
     for (_, node) in nodes.iter() {
         if let Some(master_id) = node.get_master_id() {
-            if let Some(count) = master_counts.get_mut(&master_id.clone()) {
+            if let Some(count) = master_counts.get_mut(master_id) {
                 *count += 1;
             }
         }

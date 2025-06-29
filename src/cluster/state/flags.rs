@@ -81,19 +81,16 @@ impl NodeFlags {
     pub fn to_be_bytes(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
         let mut aux = NodeFlags::new();
-        if self.is_set(CONNECTED) {
-            aux.set(CONNECTED);
-        }
         if self.is_set(PFAIL) {
             aux.set(PFAIL);
-        }
-        if self.is_set(FAIL) {
+        } else if self.is_set(FAIL) {
             aux.set(FAIL);
+        } else {
+            aux.set(CONNECTED);
         }
         if self.is_set(MASTER) {
             aux.set(MASTER);
-        }
-        if self.is_set(SLAVE) {
+        } else if self.is_set(SLAVE) {
             aux.set(SLAVE);
         }
 

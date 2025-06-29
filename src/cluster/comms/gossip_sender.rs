@@ -57,8 +57,7 @@ impl GossipSender {
     ) {
         let mut tracker = self.tracker.write().unwrap();
         if let Some(node_id) = tracker.verify_timeout() {
-            //println!("🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨 TIMEOUT DETECTADO - NODO {} NO RESPONDE 🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨", node_id);
-            println!("[TIMEOUT] Detectado timeout para nodo: {}", node_id);
+            println!("🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨 TIMEOUT DETECTADO - NODO {} NO RESPONDE 🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨", node_id);
             println!("[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para {}", node_id);
             start_pfail_procedure(
                 node_id,
@@ -72,7 +71,6 @@ impl GossipSender {
         if let Some(gossip_data) = set_gossip_data(&node_data, &known_nodes, k) {
             self.ping_id += 1;
             let message = create_gossip_msg(self.ping_id, 0, &node_data, gossip_data.0);
-            //println!("# Gossip a {}, _{}", gossip_data.1, self.ping_id);
 
             let mut aux = known_nodes.write().unwrap();
             let dst_node = aux.get_mut(&gossip_data.1).unwrap();
@@ -170,8 +168,6 @@ pub fn create_gossip_msg(
 }
 
 fn select_dst_node(ids: &Vec<NodeId>) -> NodeId {
-    loop {
-        let random = rand::random::<usize>() % ids.len();
-        return ids[random].clone();
-    }
+    let random = rand::random::<usize>() % ids.len();
+    ids[random].clone()
 }

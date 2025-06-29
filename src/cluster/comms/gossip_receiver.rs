@@ -1,7 +1,7 @@
 use crate::cluster::cluster_node::GOSSIP_SECTION_ENTRIES;
 use crate::cluster::comms::gossip_message::{GossipEntry, GossipMessage, NO_PING_ID};
 use crate::cluster::comms::gossip_sender::{create_gossip_msg, set_gossip_data};
-use crate::cluster::state::flags::{CONNECTED, HANDSHAKE, NodeFlags, PFAIL};
+use crate::cluster::state::flags::{CONNECTED, HANDSHAKE, NodeFlags, PFAIL, FAIL};
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::{KnownNode, NodeId, NodeMessage};
@@ -76,17 +76,19 @@ pub fn process_gossip_entries(
         }
 
         if let Some(sender_node) = known_nodes.get_mut(&sender_id) {
+            if sender_node.get_id() == entry.get_id() { // El sender siempre manda su data actualizada.
+                sender_node.force_update(entry.clone());
+            }
+            
             if NodeFlags::state_contains(entry.get_state(), PFAIL) {
                 sender_node.recognize_as_pfail(entry.get_id());
             } else if sender_node.recognized_as_pfail(&entry.get_id())
-                && NodeFlags::state_contains(entry.get_state(), CONNECTED)
+                && (NodeFlags::state_contains(entry.get_state(), CONNECTED) || NodeFlags::state_contains(entry.get_state(), FAIL)) // Si falló, lo saco de la lista
             {
                 sender_node.recognize_as_alive(&entry.get_id());
             }
             
-            if sender_node.get_id() == entry.get_id() {
-                sender_node.force_update(entry.clone());
-            }
+            
         }
 
         if let Some(known_node) = known_nodes.get_mut(&entry.get_id()) {
@@ -175,6 +177,7 @@ mod tests {
             1234567890,
             None,
             -1,
+            false,
         );
 
         // Procesar el mensaje de gossip

@@ -88,9 +88,6 @@ impl GossipMessage {
 
 #[derive(Debug, Clone)]
 pub struct GossipEntry {
-    // TODO: Incluir el resto después
-    // TODO: falta epoch normal
-    // TODO: Revisar si al final necesito last_ping_sent: TimeStamp.
     node_id: NodeId,
     node_ip: String,
     node_port: u16,
@@ -100,6 +97,7 @@ pub struct GossipEntry {
     last_pong_received: TimeStamp,
     master_id: Option<NodeId>,
     last_update_time: TimeStamp,
+    replaced: bool,
 }
 
 impl GossipEntry {
@@ -113,6 +111,7 @@ impl GossipEntry {
         last_pong_received: TimeStamp,
         master_id: Option<NodeId>,
         last_update_time: TimeStamp,
+        replaced: bool,
     ) -> Self {
         GossipEntry {
             node_id,
@@ -124,6 +123,7 @@ impl GossipEntry {
             last_pong_received,
             master_id,
             last_update_time,
+            replaced,
         }
     }
 
@@ -186,6 +186,10 @@ impl GossipEntry {
     pub fn get_last_update_time(&self) -> TimeStamp {
         self.last_update_time
     }
+    
+    pub fn was_replaced(&self) -> bool {
+        self.replaced
+    }
 
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
@@ -211,10 +215,12 @@ impl GossipEntry {
 
         res.extend_from_slice(&self.last_pong_received.to_be_bytes());
         
-        
         res.extend_from_slice(&serialize_option_node_id(&self.master_id));
         
         res.extend_from_slice(&self.last_update_time.to_be_bytes());
+        
+        res.push(self.replaced as u8);
+        
         res
     }
 
@@ -252,6 +258,8 @@ impl GossipEntry {
         let master_id = deserialize_option_node_id(reader)?;
         
         let last_update_time = read_timestamp_from_buffer(reader)? as i64;
+        
+        let replaced = read_u8_from_buffer(reader)? != 0;
 
         Ok(GossipEntry {
             node_id,
@@ -263,6 +271,7 @@ impl GossipEntry {
             last_pong_received,
             master_id,
             last_update_time,
+            replaced,
         })
     }
 }
@@ -312,6 +321,7 @@ mod tests {
             1234567890,
             None,
             -1,
+            false,
         )
     }
 
@@ -328,6 +338,7 @@ mod tests {
             987654321,
             None,
             -1,
+            false,
         );
         let msg = GossipMessage::new(
             42,
@@ -381,6 +392,7 @@ mod tests {
             987654321,
             None,
             -1,
+            false,
         );
         let entries = vec![entry1.clone(), entry2.clone()];
         let serialized_vec = GossipEntry::serialize_vector(&entries);

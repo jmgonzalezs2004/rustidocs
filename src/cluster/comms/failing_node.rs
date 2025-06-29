@@ -37,7 +37,7 @@ pub fn start_pfail_procedure(
         println!("[PFAIL_PROCEDURE] Verificando mayoría para nodo: {}", pfail_id);
         let known_nodes = known_nodes_lock.read().unwrap();
         let mut masters = 0;
-        let mut recognizes_pfail = 1; // Me cuento a mi mismo -> TODO: NO ES DEL TODO CIERTO, SI PARA EL MOMENTO EN EL QUE LLEGO ME LLEGO UN ALIVE, ME CUENTO IGUAL; TAAA MAAAAALLL!!!
+        let mut recognizes_pfail = 1; // Me cuento a mi mismo
 
         for node in known_nodes.iter() {
             if node.1.is_master() {
@@ -144,7 +144,6 @@ pub fn process_node_fail_msg(
         fail_msg.get_sender_id(),
     );
     println!("[FAIL_MSG] Procesamiento de mensaje FAIL completado para nodo: {}", failing_id);
-    // TODO: Triggerear las demás acciones que le sigan al nodo declarado como FAIl
     Ok(())
 }
 
@@ -171,7 +170,11 @@ impl FailMessage {
         let sender_config_epoch = node_data.get_cepoch();
         drop(node_data);
 
-        let (gossip_entries, _) = set_gossip_data(&sender_data, known_nodes_lock, 3).unwrap();
+        let gossip_entries = if let Some((gossip_entries, _)) = set_gossip_data(&sender_data, known_nodes_lock, 3) {
+            gossip_entries
+        } else {
+            vec![]
+        };
         FailMessage {
             sender_id,
             sender_ip,

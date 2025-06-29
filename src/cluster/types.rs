@@ -118,7 +118,6 @@ impl NodeMessage {
 
 #[derive(Clone, Debug)]
 pub struct KnownNode {
-    // TODO: epoch normal
     node_id: NodeId,
     node_ip: String,
     node_port: u16,
@@ -131,6 +130,7 @@ pub struct KnownNode {
     master_id: Option<NodeId>,
     replicas_ids: Vec<NodeId>,
     pfail_ids: HashSet<NodeId>,
+    replaced: bool,
 }
 
 impl KnownNode {
@@ -148,6 +148,7 @@ impl KnownNode {
             master_id: None,
             replicas_ids: vec![],
             pfail_ids: HashSet::new(),
+            replaced: false,
         }
     }
 
@@ -169,6 +170,7 @@ impl KnownNode {
             master_id: entry.get_master_id(),
             replicas_ids: vec![], // TODO: entry.get_replicas(),
             pfail_ids: HashSet::new(),
+            replaced: entry.was_replaced(),
         }
     }
 
@@ -182,7 +184,7 @@ impl KnownNode {
     pub fn update(&mut self, latest: GossipEntry) {
         if self.config_epoch > latest.get_config_epoch()
             || self.last_pong_received > latest.get_last_pong_time()
-            || self.flags.is_set(FAIL)
+            || (self.flags.is_set(FAIL) && !latest.was_replaced())
         // Un nodo FAIL solo se puede recuperar a manualmente
         {
             return;
@@ -200,6 +202,7 @@ impl KnownNode {
         self.last_pong_received = latest.get_last_pong_time();
         self.master_id = latest.get_master_id();
         self.last_ds_updated = latest.get_last_update_time();
+        self.replaced = latest.was_replaced();
     }
 
     pub fn get_gossip_entry(&self) -> GossipEntry {
@@ -213,6 +216,7 @@ impl KnownNode {
             self.last_pong_received,
             self.master_id.clone(),
             self.last_ds_updated,
+            self.replaced,
         );
         res
     }
@@ -385,6 +389,18 @@ impl KnownNode {
     
     pub fn get_last_update_time(&self) -> TimeStamp {
         self.last_ds_updated
+    }
+    
+    pub fn set_as_replaced(&mut self) {
+        self.replaced = true;
+    }
+    
+    pub fn is_replaced(&self) -> bool {
+        self.replaced
+    }
+    
+    pub fn add_cepoch(&mut self) {
+        self.config_epoch += 1;
     }
 }
 

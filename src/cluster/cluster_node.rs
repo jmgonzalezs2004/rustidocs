@@ -31,7 +31,7 @@ use crate::pubsub::{
 use crate::storage::{data_store::DataStore, disk_loader::DiskLoader, snapshot_manager::SnapshotManager};
 
 pub static NODE_TIMEOUT: u64 = 10000; // Tiempo en ms hasta timeout para ping/pong.
-pub static PING_INTERVAL: u64 = 500; // Tiempo en ms hasta el próximo ping.
+pub static PING_INTERVAL: u64 = 750; // Tiempo en ms hasta el próximo ping.
 pub static GOSSIP_SECTION_ENTRIES: u64 = 3;
 pub static SLOTS_RANGE: SlotRange = (0, 16383);
 

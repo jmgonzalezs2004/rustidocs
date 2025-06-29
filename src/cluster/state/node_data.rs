@@ -17,19 +17,15 @@ use std::time::SystemTime;
 
 #[derive(Debug, Clone)]
 pub struct NodeData {
-    node_id: NodeId, // Id del nodo
+    node_id: NodeId,
     port: u16,
     addr: SocketAddr,
-    slot_range: SlotRange, // Rango de slots asignados al nodo (ej: 0-16383)
-    current_epoch: Epoch,  // Epoch global del cluster [CAMBIA]
-    config_epoch: Epoch,   // Epoch de la configuración del nodo [CAMBIA]
-    node_flags: NodeFlags, // Bitmap de get_flags del nodo (ej: replica, master, etc) [CAMBIA]
-    master_id: Option<NodeId>, // Id del nodo master, si es que existe [CAMBIA]
+    slot_range: SlotRange,
+    current_epoch: Epoch,
+    config_epoch: Epoch,
+    node_flags: NodeFlags,
+    master_id: Option<NodeId>,
     last_update_time: TimeStamp,
-                           //Aca los campos relacionados al ping pong
-                           //ping_send: Option<TimeStamp>,     // [CAMBIA]
-                           //pong_received: Option<TimeStamp>, // [CAMBIA]
-                           //fail_time: Option<TimeStamp>,     // [CAMBIA]
 }
 
 impl NodeData {
@@ -44,7 +40,7 @@ impl NodeData {
             node_id,
             port,
             addr,
-            slot_range: configs.get_hash_slots(), // Rango vacio
+            slot_range: configs.get_hash_slots(), // Rango vacío
             current_epoch: 0,
             config_epoch: 0,
             node_flags,
@@ -132,6 +128,7 @@ impl NodeData {
             system_time_to_i64(SystemTime::now()), // Como lo voy a usar en el gossip, la información de mi mismo está actulizada.
             self.master_id.clone(),
             self.last_update_time,
+            false, // Si estoy mandando mensajes es porque no fallé
         )
     }
 
