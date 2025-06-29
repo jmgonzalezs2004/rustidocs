@@ -37,7 +37,7 @@ fn test_string_commands() {
     // Ejecutar el comando de lectura
     {
         let store_guard = store.read().unwrap();
-        let result = get_cmd.execute_read(&store_guard, None, None, None);
+        let result = get_cmd.execute_read(&store_guard, None, None, None, None, None);
         assert!(result.is_ok());
         match result.unwrap() {
             ResponseType::Str(value) => assert_eq!(value, "hello"),
@@ -49,7 +49,7 @@ fn test_string_commands() {
     let get_cmd = Command::Get("nonexistent".to_string());
     {
         let store_guard = store.read().unwrap();
-        let result = get_cmd.execute_read(&store_guard, None, None, None);
+        let result = get_cmd.execute_read(&store_guard, None, None, None, None, None);
         assert!(result.is_ok());
         match result.unwrap() {
             ResponseType::Null(_) => {} // Esperado para clave inexistente
@@ -84,7 +84,7 @@ fn test_list_commands() {
     let lrange_cmd = Command::Lrange("list_key".to_string(), 0, -1);
     {
         let store_guard = store.read().unwrap();
-        let result = lrange_cmd.execute_read(&store_guard, None, None, None);
+        let result = lrange_cmd.execute_read(&store_guard, None, None, None, None, None);
         assert!(result.is_ok());
         match result.unwrap() {
             ResponseType::List(items) => {
@@ -101,7 +101,7 @@ fn test_list_commands() {
     let llen_cmd = Command::Llen("list_key".to_string());
     {
         let store_guard = store.read().unwrap();
-        let result = llen_cmd.execute_read(&store_guard, None, None, None);
+        let result = llen_cmd.execute_read(&store_guard, None, None, None, None, None);
         assert!(result.is_ok());
         match result.unwrap() {
             ResponseType::Int(len) => assert_eq!(len, 3),
@@ -136,7 +136,7 @@ fn test_set_commands() {
     let smembers_cmd = Command::Smembers("set_key".to_string());
     {
         let store_guard = store.read().unwrap();
-        let result = smembers_cmd.execute_read(&store_guard, None, None, None);
+        let result = smembers_cmd.execute_read(&store_guard, None, None, None, None, None);
         assert!(result.is_ok());
         match result.unwrap() {
             ResponseType::Set(members) => {
@@ -153,7 +153,7 @@ fn test_set_commands() {
     let sismember_cmd = Command::Sismember("set_key".to_string(), "member1".to_string());
     {
         let store_guard = store.read().unwrap();
-        let result = sismember_cmd.execute_read(&store_guard, None, None, None);
+        let result = sismember_cmd.execute_read(&store_guard, None, None, None, None, None);
         assert!(result.is_ok());
         match result.unwrap() {
             ResponseType::Int(exists) => assert_eq!(exists, 1),
@@ -164,7 +164,7 @@ fn test_set_commands() {
     let sismember_cmd = Command::Sismember("set_key".to_string(), "nonexistent".to_string());
     {
         let store_guard = store.read().unwrap();
-        let result = sismember_cmd.execute_read(&store_guard, None, None, None);
+        let result = sismember_cmd.execute_read(&store_guard, None, None, None, None, None);
         assert!(result.is_ok());
         match result.unwrap() {
             ResponseType::Int(exists) => assert_eq!(exists, 0),
@@ -278,7 +278,7 @@ fn test_string_operations() {
         let get_cmd3 = Command::Get("key3".to_string());
 
         match get_cmd1
-            .execute_read(&store_guard, None, None, None)
+            .execute_read(&store_guard, None, None, None, None, None)
             .unwrap()
         {
             ResponseType::Str(value) => assert_eq!(value, "value1"),
@@ -286,7 +286,7 @@ fn test_string_operations() {
         }
 
         match get_cmd2
-            .execute_read(&store_guard, None, None, None)
+            .execute_read(&store_guard, None, None, None, None, None)
             .unwrap()
         {
             ResponseType::Str(value) => assert_eq!(value, "value2"),
@@ -294,7 +294,7 @@ fn test_string_operations() {
         }
 
         match get_cmd3
-            .execute_read(&store_guard, None, None, None)
+            .execute_read(&store_guard, None, None, None, None, None)
             .unwrap()
         {
             ResponseType::Str(value) => assert_eq!(value, "value3"),
@@ -340,7 +340,7 @@ fn test_list_operations() {
         let lrange_cmd2 = Command::Lrange("list2".to_string(), 0, -1);
 
         match lrange_cmd1
-            .execute_read(&store_guard, None, None, None)
+            .execute_read(&store_guard, None, None, None, None, None)
             .unwrap()
         {
             ResponseType::List(items) => {
@@ -352,7 +352,7 @@ fn test_list_operations() {
         }
 
         match lrange_cmd2
-            .execute_read(&store_guard, None, None, None)
+            .execute_read(&store_guard, None, None, None, None, None)
             .unwrap()
         {
             ResponseType::List(items) => {
@@ -409,7 +409,7 @@ fn test_set_operations() {
         let smembers_cmd2 = Command::Smembers("set2".to_string());
 
         match smembers_cmd1
-            .execute_read(&store_guard, None, None, None)
+            .execute_read(&store_guard, None, None, None, None, None)
             .unwrap()
         {
             ResponseType::Set(members) => {
@@ -421,7 +421,7 @@ fn test_set_operations() {
         }
 
         match smembers_cmd2
-            .execute_read(&store_guard, None, None, None)
+            .execute_read(&store_guard, None, None, None, None, None)
             .unwrap()
         {
             ResponseType::Set(members) => {
@@ -445,7 +445,7 @@ fn test_invalid_arguments() {
     {
         let store_guard = store.read().unwrap();
         let lrange_cmd = Command::Lrange("nonexistent".to_string(), 0, 10);
-        let result = lrange_cmd.execute_read(&store_guard, None, None, None);
+        let result = lrange_cmd.execute_read(&store_guard, None, None, None, None, None);
         assert!(result.is_ok());
         match result.unwrap() {
             ResponseType::List(items) => assert_eq!(items.len(), 0),
@@ -473,7 +473,7 @@ fn test_wrong_type_errors() {
     {
         let store_guard = store.read().unwrap();
         let lrange_cmd = Command::Lrange("mixed_key".to_string(), 0, -1);
-        let result = lrange_cmd.execute_read(&store_guard, None, None, None);
+        let result = lrange_cmd.execute_read(&store_guard, None, None, None, None, None);
         assert!(result.is_err()); // Debería fallar por tipo incorrecto
     }
 
@@ -481,7 +481,7 @@ fn test_wrong_type_errors() {
     {
         let store_guard = store.read().unwrap();
         let smembers_cmd = Command::Smembers("mixed_key".to_string());
-        let result = smembers_cmd.execute_read(&store_guard, None, None, None);
+        let result = smembers_cmd.execute_read(&store_guard, None, None, None, None, None);
         assert!(result.is_err()); // Debería fallar por tipo incorrecto
     }
 }

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, RwLock, RwLockReadGuard};
+use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
 use std::thread;
 use std::time::Duration;
 
@@ -39,7 +39,7 @@ impl std::error::Error for NodeOutputError {}
 /// a diferencia de ClientOutput que cada instancia contenia la salida de un solo cliente.
 /// node output contiene el socket de todos los nodos del cluster.
 pub struct NodeOutput {
-    node_sockets: Arc<RwLock<HashMap<NodeId, TcpStream>>>,
+    node_sockets: Arc<Mutex<HashMap<NodeId, TcpStream>>>,
     tracker: Arc<RwLock<TimeTracker>>,
 }
 
@@ -49,32 +49,12 @@ impl NodeOutput {
         tracker: Arc<RwLock<TimeTracker>>,
     ) -> Self {
         let mut res = NodeOutput {
-            node_sockets: Arc::new(RwLock::new(HashMap::new())),
+            node_sockets: Arc::new(Mutex::new(HashMap::new())),
             tracker,
         };
         res.run(node_receiver);
         res
     }
-
-    /*fn send_payload_to_node(
-        map: &RwLockReadGuard<HashMap<NodeId, TcpStream>>,
-        node_id: &NodeId,
-        payload: &[u8],
-    ) -> Result<(), String> {
-        if let Some(mut stream) = map.get(node_id) {
-            if let Err(e) = stream.write_all(payload) {
-                println!(
-                    "[CLUSTER] Node hasn't an active connection with {:?}({}), {:?}",
-                    stream.peer_addr(),
-                    node_id,
-                    e
-                );
-            }
-        } else {
-            println!("[CLUSTER] No connection has been set with {} yet", node_id);
-        }
-        Ok(())
-    }*/
 
     pub fn run(&mut self, node_receiver: Receiver<(NodeId, SocketAddr, Option<Vec<u8>>)>) {
         let aux = self.node_sockets.clone();
@@ -84,7 +64,7 @@ impl NodeOutput {
                     Ok(data) => {
                         NodeOutput::add_node_socket(aux.clone(), data.0.clone(), data.1); // Si ya existe el id no lo agrega
                         if let Some(payload) = data.2 {
-                            let mut connected_nodes = aux.write().unwrap();
+                            let mut connected_nodes = aux.lock().unwrap();
                             if let Some(stream) = connected_nodes.get_mut(&data.0) {
                                 if let Err(e) = write_complete(stream, &payload) {
                                     println!("[NO-CLUSTER] Error al mandar datos a {}, ADDR {:?}, {:?}", data.0, data.1, e);
@@ -107,7 +87,7 @@ impl NodeOutput {
         let node_sockets = self.node_sockets.clone();
         thread::spawn(move || {
             while let Ok(data) = receiver.recv() {
-                let mut sockets = node_sockets.write().unwrap();
+                let mut sockets = node_sockets.lock().unwrap();
                 for stream in sockets.values_mut() {
                     if let Err(e) = write_complete(stream, &data) {
                         eprintln!("Error sending broadcast: {:?}", e);
@@ -120,11 +100,11 @@ impl NodeOutput {
 
     /// Agrega un socket para un nodo específico.
     fn add_node_socket(
-        map: Arc<RwLock<HashMap<NodeId, TcpStream>>>,
+        map: Arc<Mutex<HashMap<NodeId, TcpStream>>>,
         node_id: NodeId,
         node_addr: SocketAddr,
     ) {
-        let mut known_streams = map.write().unwrap();
+        let mut known_streams = map.lock().unwrap();
         if known_streams.contains_key(&node_id) {
             return;
         }
@@ -165,10 +145,9 @@ impl NodeOutput {
 
     pub fn send_to_node(&mut self, node_id: &NodeId, msg: NodeMessage, ping_id: Option<u64>) {
         // TODO redirigir al hilo sender!!! porque esto es lo mismo que el otro
-        let mut map = self.node_sockets.write().unwrap();
+        let mut map = self.node_sockets.lock().unwrap();
 
         if let Some(mut stream) = map.get_mut(node_id) {
-            println!("{} STREAM {:?}", node_id, stream);
             match write_complete(&mut stream, &msg.serialize()) {
                 Ok(_) => {
                     if let Some(id) = ping_id {
@@ -213,7 +192,7 @@ impl NodeOutput {
         node_id: &NodeId,
         data: &[u8],
     ) -> Result<(), NodeOutputError> {
-        let sockets = self.node_sockets.read().map_err(|e| {
+        let sockets = self.node_sockets.lock().map_err(|e| {
             NodeOutputError::LockError(format!(
                 "Error obteniendo read lock para nodo {}: {}",
                 node_id, e

@@ -49,12 +49,12 @@ cargo build
 
 ##### Iniciar el primer nodo del cluster:
 ```sh
-cargo run --bin node config/node_1.conf
+cargo run --bin node nodes/node_1.conf
 ```
 
 ##### Unirse a un cluster existente:
 ```sh
-cargo run --bin node config/node_2.conf 127.0.0.1:7001
+cargo run --bin node nodes/node_2.conf 127.0.0.1:7001
 ```
 > Puedes crear tantos nodos como desees. Para cada nodo, debes crear previamente un archivo de configuración (ver carpeta `config/` para ejemplos).
 

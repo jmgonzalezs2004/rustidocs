@@ -22,6 +22,7 @@ pub const FAIL_TYPE: u8 = 3;
 pub const PUBSUB_TYPE: u8 = 4;
 pub const PROMOTION_TYPE: u8 = 5; // Tipo de mensaje para promoción de réplicas
 pub const REQUEST_PSYNC_TYPE: u8 = 6; // Tipo de mensaje para solicitud de PSYNC
+pub const NEW_MASTER_TYPE: u8 = 7;
 
 pub struct NodeMessage {
     src_id: NodeId,
@@ -126,6 +127,7 @@ pub struct KnownNode {
     flags: NodeFlags,
     last_ping_sent: TimeStamp,
     last_pong_received: TimeStamp,
+    last_ds_updated: TimeStamp,
     master_id: Option<NodeId>,
     replicas_ids: Vec<NodeId>,
     pfail_ids: HashSet<NodeId>,
@@ -142,6 +144,7 @@ impl KnownNode {
             flags: NodeFlags::new(),
             last_ping_sent: -1,
             last_pong_received: -1,
+            last_ds_updated: -1,
             master_id: None,
             replicas_ids: vec![],
             pfail_ids: HashSet::new(),
@@ -162,7 +165,8 @@ impl KnownNode {
             flags,
             last_ping_sent: -1,
             last_pong_received: entry.get_last_pong_time(),
-            master_id: None,      // TODO: entry.get_master(),
+            last_ds_updated: entry.get_last_update_time(),
+            master_id: entry.get_master_id(),
             replicas_ids: vec![], // TODO: entry.get_replicas(),
             pfail_ids: HashSet::new(),
         }
@@ -183,10 +187,7 @@ impl KnownNode {
         {
             return;
         }
-        self.slots = latest.get_slots();
-        self.flags.set(latest.get_state());
-        self.config_epoch = latest.get_config_epoch();
-        self.last_pong_received = latest.get_last_pong_time();
+        self.force_update(latest);
     }
 
     pub fn force_update(&mut self, latest: GossipEntry) {
@@ -197,6 +198,8 @@ impl KnownNode {
         self.flags.set(latest.get_state());
         self.config_epoch = latest.get_config_epoch();
         self.last_pong_received = latest.get_last_pong_time();
+        self.master_id = latest.get_master_id();
+        self.last_ds_updated = latest.get_last_update_time();
     }
 
     pub fn get_gossip_entry(&self) -> GossipEntry {
@@ -208,6 +211,8 @@ impl KnownNode {
             self.config_epoch,
             self.flags.clone(),
             self.last_pong_received,
+            self.master_id.clone(),
+            self.last_ds_updated,
         );
         res
     }
@@ -269,17 +274,15 @@ impl KnownNode {
     }
 
     /// Promueve una réplica a master
-    pub fn promote_to_master(&mut self, slots: Vec<u16>, config_epoch: Epoch) {
+    pub fn promote_to_master(&mut self, slots: SlotRange, config_epoch: Epoch) {
         // Cambiar flags de SLAVE a MASTER
         self.flags.unset(SLAVE);
         self.flags.set(MASTER);
 
         // Asignar slots
-        if !slots.is_empty() {
-            let min_slot = *slots.iter().min().unwrap();
-            let max_slot = *slots.iter().max().unwrap();
-            self.slots = (min_slot, max_slot);
-        }
+        let min_slot = slots.0;
+        let max_slot = slots.1;
+        self.slots = (min_slot, max_slot);
 
         // Actualizar epoch de configuración
         self.config_epoch = config_epoch;
@@ -314,6 +317,10 @@ impl KnownNode {
 
     pub fn is_fail(&self) -> bool {
         NodeFlags::state_contains(self.get_state(), FAIL)
+    }
+    
+    pub fn disconnect(&mut self) {
+        self.flags.unset(CONNECTED);
     }
 
     pub fn set_handshake(&mut self) {
@@ -356,8 +363,8 @@ impl KnownNode {
         self.pfail_ids.insert(node_id);
     }
 
-    pub fn recognize_as_alive(&mut self, node_id: NodeId) {
-        self.pfail_ids.remove(&node_id);
+    pub fn recognize_as_alive(&mut self, node_id: &NodeId) {
+        self.pfail_ids.remove(node_id);
     }
 
     pub fn recognized_as_pfail(&self, node_id: &NodeId) -> bool {
@@ -374,6 +381,10 @@ impl KnownNode {
 
     pub fn addr_is_set(&mut self) {
         self.flags.unset(NOADDR)
+    }
+    
+    pub fn get_last_update_time(&self) -> TimeStamp {
+        self.last_ds_updated
     }
 }
 

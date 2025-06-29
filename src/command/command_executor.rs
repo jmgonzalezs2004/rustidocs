@@ -259,6 +259,8 @@ impl CommandExecutor {
                     pubsub_sender,
                     response_sender,
                 )),
+                Some(&self.data_lock),
+                Some(&self.nodes_list),
             )
             .map_err(|e| {
                 CommandExecutorError::ReadCommandError(Self::format_op_error(
@@ -497,6 +499,8 @@ impl Command {
         settings: Option<NodeConfigs>,
         logger: Option<Arc<AofLogger>>,
         pub_sub_context: Option<PubSubContext>,
+        node_data: Option<&Arc<RwLock<NodeData>>>,
+        known_nodes: Option<&Arc<RwLock<HashMap<NodeId, KnownNode>>>>,
     ) -> Result<ResponseType, CommandError> {
         match self {
             // STRING COMMANDS
@@ -562,6 +566,11 @@ impl Command {
                 let settings =
                     settings.ok_or_else(|| CommandError::Custom("Settings missing".to_string()))?;
                 send_first_ping(ip, settings)
+            },
+            Command::Slots => {
+                let data = node_data.ok_or_else(|| CommandError::Custom("Node data missing".to_string()))?;
+                let cluster_nodes = known_nodes.ok_or_else(|| CommandError::Custom("PubSub context missing".to_string()))?;
+                return_cluster_slots_data(data, cluster_nodes)
             }
             _ => Err(CommandError::Custom(
                 "Error non only-read command".to_string(),
@@ -699,10 +708,10 @@ mod tests {
             hash-slots 0-16383
             "#;
 
-        std::fs::write("test.conf", config_content).expect("Failed to write test config");
+        std::fs::write("test.conf", config_content).expect("Failed to write test nodes");
         let result = NodeConfigs::new("test.conf");
         std::fs::remove_file("test.conf").ok(); // Limpiar archivo temporal
-        result.expect("Failed to create test config")
+        result.expect("Failed to create test nodes")
     }
 
     /// Crea un CommandExecutor de prueba.

@@ -19,6 +19,7 @@ use std::{
     thread,
     time::Duration,
 };
+use crate::cluster::utils::print_slots;
 
 pub struct GossipSender {
     node_output: Arc<RwLock<NodeOutput>>,
@@ -99,14 +100,7 @@ pub fn set_gossip_data(
     let ids: Vec<_> = known_nodes_aux.keys().cloned().collect();
     let node_data_aux = node_data.read().unwrap();
 
-    println!(
-        "-------------------------------------------\n\
-        ID {:?} SLOTS {:?} FLAGS {:?} PFAILS ----",
-        node_data_aux.get_id(),
-        node_data_aux.get_slots(),
-        node_data_aux.get_flags().print(),
-    );
-    print_slots(&known_nodes_aux);
+    print_slots(&known_nodes_aux, &node_data_aux);
 
     // La selección del dst no tiene que estar sesgada, para poder enviarle al que creo fallado, por si revive
     let available_ids: Vec<_> = known_nodes_aux
@@ -123,17 +117,6 @@ pub fn set_gossip_data(
     Some((gossip_data, dst))
 }
 
-fn print_slots(known_node: &RwLockReadGuard<HashMap<NodeId, KnownNode>>) {
-    for node in known_node.values() {
-        println!(
-            "ID {:?} SLOTS {:?} FLAGS {:?} PFAILS {:?}",
-            node.get_id(),
-            node.get_slots(),
-            node.flags_detail(),
-            node.get_pfails(),
-        );
-    }
-}
 
 fn select_nodes_to_gossip(
     known_nodes: &RwLockReadGuard<HashMap<NodeId, KnownNode>>,

@@ -36,7 +36,7 @@ impl TestRedisServer {
         // Crear un archivo de configuración temporal
         let config_path = temp_dir.path().join("test.conf");
         let config_content = "bind 127.0.0.1\nport 6379\nrole M\nmaxclients 1000\nsave 900 15\ndbfilename dump.rdb\ndir ./\nlogfile test.log\nloglevel notice\nnode-id test123\nhash-slots 0-16383";
-        std::fs::write(&config_path, config_content).expect("Failed to write config file");
+        std::fs::write(&config_path, config_content).expect("Failed to write nodes file");
 
         let config = NodeConfigs::new(config_path.to_string_lossy().as_ref())
             .expect("Failed to create NodeConfigs");

@@ -4,6 +4,7 @@ pub mod instruction;
 mod test;
 pub mod try_from;
 pub mod types;
+mod utils;
 
 pub use command_executor::CommandExecutor;
 pub use instruction::Instruction;

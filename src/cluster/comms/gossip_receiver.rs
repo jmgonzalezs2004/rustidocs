@@ -75,13 +75,17 @@ pub fn process_gossip_entries(
             continue;
         }
 
-        if let Some(current_node) = known_nodes.get_mut(&sender_id) {
+        if let Some(sender_node) = known_nodes.get_mut(&sender_id) {
             if NodeFlags::state_contains(entry.get_state(), PFAIL) {
-                current_node.recognize_as_pfail(entry.get_id());
-            } else if current_node.recognized_as_pfail(&entry.get_id())
+                sender_node.recognize_as_pfail(entry.get_id());
+            } else if sender_node.recognized_as_pfail(&entry.get_id())
                 && NodeFlags::state_contains(entry.get_state(), CONNECTED)
             {
-                current_node.recognize_as_alive(entry.get_id());
+                sender_node.recognize_as_alive(&entry.get_id());
+            }
+            
+            if sender_node.get_id() == entry.get_id() {
+                sender_node.force_update(entry.clone());
             }
         }
 
@@ -127,7 +131,7 @@ mod tests {
     #[test]
     fn test_pfail_cleanup_bug_fix() {
         // Crear configuración para el nodo A desde un archivo temporal
-        let config = NodeConfigs::new("config/node_1.conf").unwrap();
+        let config = NodeConfigs::new("tests/utils/g_r_test.conf").unwrap();
         
         // Crear nodo A
         let node_data = Arc::new(RwLock::new(NodeData::new(config)));
@@ -169,6 +173,8 @@ mod tests {
             1,
             flags,
             1234567890,
+            None,
+            -1,
         );
 
         // Procesar el mensaje de gossip

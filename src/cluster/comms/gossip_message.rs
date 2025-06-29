@@ -98,6 +98,8 @@ pub struct GossipEntry {
     slots: SlotRange,
     flags: NodeFlags,
     last_pong_received: TimeStamp,
+    master_id: Option<NodeId>,
+    last_update_time: TimeStamp,
 }
 
 impl GossipEntry {
@@ -109,6 +111,8 @@ impl GossipEntry {
         config_epoch: Epoch,
         flags: NodeFlags,
         last_pong_received: TimeStamp,
+        master_id: Option<NodeId>,
+        last_update_time: TimeStamp,
     ) -> Self {
         GossipEntry {
             node_id,
@@ -118,6 +122,8 @@ impl GossipEntry {
             config_epoch,
             flags,
             last_pong_received,
+            master_id,
+            last_update_time,
         }
     }
 
@@ -168,9 +174,17 @@ impl GossipEntry {
     pub fn get_state(&self) -> u8 {
         self.flags.get_state()
     }
-
+    
+    pub fn get_master_id(&self) -> Option<NodeId> {
+        self.master_id.clone()
+    }
+    
     pub fn get_last_pong_time(&self) -> TimeStamp {
         self.last_pong_received
+    }
+    
+    pub fn get_last_update_time(&self) -> TimeStamp {
+        self.last_update_time
     }
 
     pub fn serialize(&self) -> Vec<u8> {
@@ -196,6 +210,11 @@ impl GossipEntry {
         res.extend_from_slice(&self.flags.to_be_bytes());
 
         res.extend_from_slice(&self.last_pong_received.to_be_bytes());
+        
+        
+        res.extend_from_slice(&serialize_option_node_id(&self.master_id));
+        
+        res.extend_from_slice(&self.last_update_time.to_be_bytes());
         res
     }
 
@@ -229,6 +248,10 @@ impl GossipEntry {
         flags.set(flag);
 
         let last_pong_received = read_timestamp_from_buffer(reader)? as i64;
+        
+        let master_id = deserialize_option_node_id(reader)?;
+        
+        let last_update_time = read_timestamp_from_buffer(reader)? as i64;
 
         Ok(GossipEntry {
             node_id,
@@ -238,7 +261,38 @@ impl GossipEntry {
             config_epoch,
             flags,
             last_pong_received,
+            master_id,
+            last_update_time,
         })
+    }
+}
+
+fn serialize_option_node_id(opt: &Option<NodeId>) -> Vec<u8> {
+    let mut res = Vec::new();
+    match opt {
+        Some(node_id) => {
+            res.push(1);
+            let bytes = node_id.as_bytes();
+            let len = bytes.len() as u16;
+            res.extend_from_slice(&len.to_be_bytes());
+            res.extend_from_slice(bytes);
+        }
+        None => {
+            res.push(0);
+        }
+    }
+    res
+}
+
+fn deserialize_option_node_id<R: Read>(reader: &mut R) -> Result<Option<NodeId>, String> {
+    let mut flag = [0u8; 1];
+    reader.read_exact(&mut flag).map_err(|e| e.to_string())?;
+    if flag[0] == 1 {
+        let len = read_u16_from_buffer(reader)? as usize;
+        let node_id = read_string_from_buffer(reader, len)?;
+        Ok(Some(node_id))
+    } else {
+        Ok(None)
     }
 }
 
@@ -256,6 +310,8 @@ mod tests {
             1,
             NodeFlags::new(),
             1234567890,
+            None,
+            -1,
         )
     }
 
@@ -270,6 +326,8 @@ mod tests {
             2,
             NodeFlags::new(),
             987654321,
+            None,
+            -1,
         );
         let msg = GossipMessage::new(
             42,
@@ -321,6 +379,8 @@ mod tests {
             2,
             NodeFlags::new(),
             987654321,
+            None,
+            -1,
         );
         let entries = vec![entry1.clone(), entry2.clone()];
         let serialized_vec = GossipEntry::serialize_vector(&entries);
