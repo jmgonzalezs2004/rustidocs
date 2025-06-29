@@ -1,4 +1,4 @@
-use crate::cluster::state::flags::{NodeFlags, CONNECTED, HANDSHAKE};
+use crate::cluster::state::flags::{NodeFlags, CONNECTED, FAIL, HANDSHAKE};
 use crate::cluster::{
     sharding::rehash_message::RehashMessage,
     state::{
@@ -123,11 +123,15 @@ pub fn handle_join_message(
     let addr_str = format!("{}:{}", join_msg.get_ip(), join_msg.get_port());
     let addr = addr_str.parse().unwrap();
     let node_data = node_data_lock.read().unwrap();
-    let total_masters = masters.len() + if NodeFlags::state_contains(node_data.get_state(), MASTER) { 1 } else { 0 };
+    
+    // Reviso de todos esos masters los que siguen conectados...
+    let total_masters: Vec<&KnownNode> = masters.iter().filter(|n: &&KnownNode| !n.get_flags().is_set(FAIL)).collect();
+    // Me agrego si soy un master
+    let total_valid_masters = total_masters.len() + if NodeFlags::state_contains(node_data.get_state(), MASTER) { 1 } else { 0 };
     drop(node_data);
 
     // Decisión: master o slave
-    if total_masters < MAX_AMOUNT_MASTERS {
+    if total_valid_masters < MAX_AMOUNT_MASTERS {
         // Si hay menos de 3 nodos en total, lo asignamos como master
         println!("[CLUSTER] Node {} assigned as MASTER", new_node_id);
         new_node.get_flags_mut().set(MASTER);
@@ -262,7 +266,6 @@ fn join_slave(
         let rehash_bytes = rehash_msg.serialize();
         let rehash_bytes_len = rehash_bytes.len() as u16;
         let node_data = node_data_lock.read().unwrap();
-        
         let new_node_addr = SocketAddr::new(new_node.get_addr().ip(), new_node.get_addr().port());
 
         let msg = NodeMessage::new(
