@@ -1,47 +1,55 @@
-use crate::app::operation::{generic::{Applicable, Transformable,ParsableBytes}, text::TextOperation};
+use crate::app::operation::{
+    generic::{Applicable, ParsableBytes, Transformable},
+    text::TextOperation,
+};
 
-
-
-#[derive(Default,Debug,Clone)]
-pub struct SpreadSheet{
-     data: Vec<Vec<String>>
+#[derive(Default, Debug, Clone)]
+pub struct SpreadSheet {
+    pub data: Vec<Vec<String>>,
 }
 
-impl SpreadSheet{
-    pub fn insert_char_cell(&mut self,row:usize, column: usize,pos: usize,char:char) {
+impl SpreadSheet {
+    pub fn insert_char_cell(&mut self, row: usize, column: usize, pos: usize, char: char) {
         self.data[row][column].insert(pos, char);
     }
 
-    pub fn delete_char_cell(&mut self,row:usize, column: usize,pos: usize){
+    pub fn delete_char_cell(&mut self, row: usize, column: usize, pos: usize) {
         self.data[row][column].remove(pos);
     }
 }
 
-#[derive(Default,Debug,Clone)]
-pub struct SpreadOperation{
-    row: usize, 
-    column: usize,
-    pub operation: TextOperation 
+#[derive(Default, Debug, Clone)]
+pub struct SpreadOperation {
+    pub row: usize,
+    pub column: usize,
+    pub operation: TextOperation,
 }
 
-impl Applicable<SpreadSheet> for SpreadOperation{
+impl Applicable<SpreadSheet> for SpreadOperation {
     fn apply(&self, data: &mut SpreadSheet) {
-        match self.operation{
-            TextOperation::Insert { position, character } => {
+        match self.operation {
+            TextOperation::Insert {
+                position,
+                character,
+            } => {
                 data.insert_char_cell(self.row, self.column, position, character);
             }
             TextOperation::Delete { position } => {
-                data.delete_char_cell(self.row, self.column,  position);
+                data.delete_char_cell(self.row, self.column, position);
             }
-            _ => { }
+            _ => {}
         }
     }
 }
 
 impl Transformable for SpreadOperation {
     fn transform(&self, other: &Self) -> Self {
-    let operation = self.operation.transform(&other.operation);
-        Self { row: self.row, column: self.column, operation: operation }
+        let operation = self.operation.transform(&other.operation);
+        Self {
+            row: self.row,
+            column: self.column,
+            operation: operation,
+        }
     }
 }
 
@@ -92,17 +100,19 @@ impl ParsableBytes for SpreadSheet {
 
     fn from_bytes(bytes: &[u8]) -> Option<(SpreadSheet, usize)> {
         let mut offset = 0;
-        let row_count = u64::from_le_bytes(bytes[offset..offset+8].try_into().unwrap()) as usize;
+        let row_count = u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap()) as usize;
         offset += 8;
         let mut data = Vec::with_capacity(row_count);
         for _ in 0..row_count {
-            let col_count = u64::from_le_bytes(bytes[offset..offset+8].try_into().unwrap()) as usize;
+            let col_count =
+                u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap()) as usize;
             offset += 8;
             let mut row = Vec::with_capacity(col_count);
             for _ in 0..col_count {
-                let cell_len = u64::from_le_bytes(bytes[offset..offset+8].try_into().unwrap()) as usize;
+                let cell_len =
+                    u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap()) as usize;
                 offset += 8;
-                let cell = String::from_utf8(bytes[offset..offset+cell_len].to_vec()).unwrap();
+                let cell = String::from_utf8(bytes[offset..offset + cell_len].to_vec()).unwrap();
                 offset += cell_len;
                 row.push(cell);
             }
@@ -111,5 +121,3 @@ impl ParsableBytes for SpreadSheet {
         Some((Self { data }, offset))
     }
 }
-
-
