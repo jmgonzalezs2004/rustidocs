@@ -59,12 +59,11 @@ impl ClusterManager{
     }
 
     pub fn publish(&mut self, channel:&str, value: &[u8]) -> Result<(),ClusterError>{
-        if self.subscribe_channels.contains_key(channel){
-            Ok(())
-        }
-        else{
-            return Err(ClusterError::NotSubscribedToChannel)
-        }
+        let resp = create_publish(channel, value);
+        self.active_node.write_all(&resp);
+
+        Ok(())
+
     }
   
     pub fn subscribe(&mut self, channel: &str) -> Result<TcpStream,ClusterError>{
@@ -119,9 +118,20 @@ impl ClusterManager{
     }
     
     fn create_publish(channel:&str, argument: &[u8]) -> Vec<u8>{
-        Vec::new()
+
+        let mut resp = Vec::new();
+
+        resp.extend_from_slice(b"*3\r\n");
+        resp.extend_from_slice(b"$7\r\nPUBLISH\r\n");
+        resp.extend_from_slice(format!("${}\r\n", channel.len()).as_bytes());
+        resp.extend_from_slice(channel.as_bytes());
+        resp.extend_from_slice(b"\r\n");
+        resp.extend_from_slice(format!("${}\r\n", argument.len()).as_bytes());
+        resp.extend_from_slice(&argument);
+        resp.extend_from_slice(b"\r\n");    
+
+        resp
     }
-       
 
   fn create_set(key:&str,argument: &[u8]) -> Vec<u8>{
         let mut resp: Vec<u8> = Vec::new();

@@ -66,24 +66,35 @@ impl Index{
                     break;
                 }
             };
-
+            println!("LEO EL CONTENIDO Y ARRANCO");
             if let RespMessage::SimpleString(bytes) = contenido {
                 if let Some((instruction, _)) = IndexInstructions::from_bytes(bytes.as_bytes()) {
                     match instruction {
                         IndexInstructions::CreateDoc(name, tipo) => {
+                                        println!("DETECTE UN CREATE DOC");
+
                             self.add_doc(Document::new(name, tipo));
                         }
                         IndexInstructions::RemoveDoc(name) => {
+                                        println!("DETECTE UN REMOVE DOC");
+
                             self.remove_doc(name);
                         }
                         IndexInstructions::Refresh => {
+                                        println!("DTECTE UN REFRESH");
+
                             let instruction = IndexInstructions::Docs(self.docs.clone());
                             let bytes = instruction.to_bytes();
+                                        println!("TRATO DE ENVIAR LSO DATOS");
+
                             if let Err(_) = self.cluster.publish(INDEX_CHANNEL, &bytes){
                                 break;
                             }
+                                                                    println!("Envie lso datos");
+
                         }
-                        _ => {}
+                        _ => {            println!("NO DETECTE NINGNA INSTRUCCION VALIDA");
+}
                     }
                 }
             }
