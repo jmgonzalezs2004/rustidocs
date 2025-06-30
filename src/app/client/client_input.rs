@@ -48,10 +48,9 @@ where
                 Ok(contenido) => {
                     if let Some(message) = contenido_to_message::<D, O>(contenido) {
                         match message {
-                            Message::Instruction(op_type, operation) => {
+                            Message::Instruction(InstructionType::Response, operation) => {
                                 println!(
-                                    "SE LEE LA INSTRUCCION Y SE MANDA AL SOCKET (tipo: {:?})",
-                                    op_type
+                                    "SE LEE LA INSTRUCCION Y SE MANDA AL SOCKET (tipo:)",
                                 );
 
                                 // Procesar tanto REQUEST como RESPONSE
