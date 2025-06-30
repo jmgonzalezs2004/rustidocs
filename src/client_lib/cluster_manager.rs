@@ -276,11 +276,11 @@ impl ClusterManager {
         }
         None
     }
-
     fn switch_active_node(&mut self, node: &NodeData) -> Result<(), ClusterError> {
         let ip = &node[0];
         let port = &node[1];
         let address = format!("{}:{}", ip, port);
+        println!("[ClusterManager::switch_active_node] Switching to node at address: {}", address);
         match TcpStream::connect(&address) {
             Ok(stream) => {
                 self.active_node = stream;
@@ -288,7 +288,10 @@ impl ClusterManager {
                 self.fill_cluster()?; // Refresca la info del cluster si querés
                 Ok(())
             }
-            Err(_) => Err(ClusterError::TcpConectionError),
+            Err(e) => {
+                println!("[ClusterManager::switch_active_node] Error connecting to {}: {:?}", address, e);
+                Err(ClusterError::TcpConectionError)
+            },
         }
     }
 
