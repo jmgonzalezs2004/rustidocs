@@ -20,6 +20,9 @@ use std::fmt;
 use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender};
+use super::connection_supervisor::*;
+use crate::security::user_base::UserBase;
+use std::sync::mpsc::channel;
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 use std::io::{Read, Write};
@@ -130,12 +133,14 @@ pub struct Handler {
     /// Canal para enviar instrucciones al ejecutor de comandos
     instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
     /// Canal para enviar señales de desconexión
-    disconnect_sender: Sender<String>,
     /// Canal para recibir señales de desconexión
     disconnect_receiver: Receiver<String>,
     /// Configuración del nodo
     settings: NodeConfigs,
     /// Logger para eventos del servidor
+    supervisor_thread: JoinHandle<()>,
+    disconnect_sender: Sender<SupervisorInstruction>,
+    user_base: Arc<UserBase>,
     logger: Arc<AofLogger>,
 }
 
@@ -155,14 +160,23 @@ impl Handler {
         instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
         settings: NodeConfigs,
         logger: Arc<AofLogger>,
+        user_base: UserBase
     ) -> Self {
         let (disconnect_sender, disconnect_receiver) = mpsc::channel();
+        let mut supervisor = Supervisor::new(disconnect_receiver);
+        let supervisor_thread = thread::spawn( move ||{
+            supervisor.init();
+        });
+
+
         Self {
             instruction_sender,
             connections: Vec::new(),
+            supervisor_thread,
             settings,
             logger,
             next_id: "AAA000".to_string(),
+            user_base: Arc::new(user_base),
             disconnect_receiver,
             disconnect_sender,
         }
@@ -255,7 +269,7 @@ impl Handler {
     ) -> Result<(), ConnectionHandlerError> {
         // Detectar si la conexión es TLS o TCP normal
         let client_stream = self.detect_and_establish_connection(client_stream)?;
-        
+
         let (output_sender, output_receiver) = mpsc::channel();
 
         // Intentar clonar el stream para input y output
@@ -271,6 +285,7 @@ impl Handler {
         let instruction_sender_clone = self.instruction_sender.clone();
         let client_id = self.next_id.clone();
         let client_logger = self.logger.clone();
+        let clone_user_base = self.user_base.clone();
 
         let input = thread::spawn(move || {
             let mut client = ClientInput::new(
@@ -279,6 +294,7 @@ impl Handler {
                 Box::new(client_stream_clone),
                 output_sender,
                 client_logger,
+                clone_user_base,
             );
             let _ = client.run();
         });
@@ -302,6 +318,7 @@ impl Handler {
 
         let client_id = self.next_id.clone();
         self.connections.push((client_id, input, output));
+        self.disconnect_sender.send(SupervisorInstruction::Add(self.next_id.clone(), (input, output))).unwrap();
         Ok(())
     }
 
@@ -318,37 +335,37 @@ impl Handler {
                 // Si el primer byte es 0x16, es un handshake TLS
                 if peek_buffer[0] == 0x16 {
                     self.logger.log_notice("Detectada conexión TLS, estableciendo handshake...".to_string());
-                    
+
                     // Restaurar timeout normal
                     tcp_stream.set_read_timeout(None)
                         .map_err(|e| ConnectionHandlerError::TlsError(format!("Error restaurando timeout: {}", e)))?;
-                    
+
                     // Establecer conexión TLS
                     let server_config = TlsServerConfig::new();
                     let tls_stream = TlsServerStream::new(tcp_stream, server_config)
                         .map_err(|e| ConnectionHandlerError::TlsError(format!("Error en handshake TLS: {}", e)))?;
-                    
+
                     self.logger.log_notice("Handshake TLS exitoso".to_string());
                     Ok(ClientStream::Tls(tls_stream))
                 } else {
                     // Es una conexión TCP normal
                     self.logger.log_notice("Detectada conexión TCP normal".to_string());
-                    
+
                     // Restaurar timeout normal
                     tcp_stream.set_read_timeout(None)
                         .map_err(|e| ConnectionHandlerError::TlsError(format!("Error restaurando timeout: {}", e)))?;
-                    
+
                     Ok(ClientStream::Tcp(tcp_stream))
                 }
             },
             _ => {
                 // Si no se puede leer, asumir que es TCP normal
                 self.logger.log_notice("Asumiendo conexión TCP normal".to_string());
-                
+
                 // Restaurar timeout normal
                 tcp_stream.set_read_timeout(None)
                     .map_err(|e| ConnectionHandlerError::TlsError(format!("Error restaurando timeout: {}", e)))?;
-                
+
                 Ok(ClientStream::Tcp(tcp_stream))
             }
         }
@@ -377,7 +394,7 @@ impl Handler {
 
         let client_id = self.next_id.clone();
         self.update_id();
-        
+
         // Para TLS, solo tenemos un thread (input) ya que no se puede clonar
         self.connections.push((client_id, input, thread::spawn(|| {})));
         Ok(())
@@ -493,6 +510,12 @@ impl Handler {
 mod tests {
     use super::*;
     use std::sync::mpsc;
+    use crate::command::Instruction;
+    use crate::config::node_settings::NodeSettings;
+    use crate::logs::aof_logger::AofLogger;
+    use crate::network::RespMessage;
+    use crate::network::connection_handler::Handler;
+    use crate::security::user_base::UserBase;
 
     /// Crea un handler de prueba con configuración básica.
     fn create_test_handler() -> Handler {
@@ -503,6 +526,7 @@ mod tests {
         Handler::new(instruction_tx, settings, logger)
     }
 
+
     #[test]
     fn test_handler_new() {
         let handler = create_test_handler();
@@ -510,9 +534,51 @@ mod tests {
         assert_eq!(handler.get_connection_count(), 0);
     }
 
+    fn test_handler_acepta_conexion_y_procesa_comando() {
+        // Paso 1: creamos canal para recibir el Instruction desde ClientInput
+        let (instruction_tx, instruction_rx) =
+            mpsc::channel::<(String, Instruction, mpsc::Sender<RespMessage>)>();
+
+        // Paso 2: obtenemos una dirección disponible dinámica
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        drop(listener); // liberamos para que el handler la use
+        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let logger = AofLogger::new(settings.clone());
+
+        // Paso 3: iniciamos el handler en un hilo
+        let mut handler = Handler::new(instruction_tx, settings.clone(), logger,UserBase::new());
+        thread::spawn(move || {
+            handler.init();
+        });
+
+        // Paso 4: conectamos como cliente
+        thread::sleep(Duration::from_millis(300)); // tiempo para que se inicie el handler
+
+        // Paso 5: conectarse como cliente y mandar comando RESP
+        let mut stream =
+            TcpStream::connect(settings.get_addr()).expect("No se pudo conectar al servidor");
+        let comando = b"*2\r\n$3\r\nGET\r\n$3\r\nfoo\r\n";
+        stream.write_all(comando).unwrap();
+        stream.flush().unwrap();
+
+        // Paso 6: verificamos que el Instruction llegue
+        let (_, received_instruction, _response_sender) = instruction_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("No se recibió Instruction");
+
+        assert_eq!(received_instruction.instruction_type, "GET");
+        assert_eq!(received_instruction.arguments[0], "foo");
+    }
+
     #[test]
     fn test_handler_update_id() {
         let mut handler = create_test_handler();
+    /*fn test_update_id() { TODO: ACL
+        let dummy_sender = mpsc::channel().0;
+        let settings = NodeSettings::new(&"./redis.conf".to_string()).unwrap();
+        let logger = AofLogger::new(settings.clone());
+        let handler = Handler::new(dummy_sender, settings, logger,UserBase::new());
+        let mut handler = handler;*/
 
         // Probar incremento normal
         handler.update_id();

@@ -330,7 +330,13 @@ impl Instruction {
                     return Ok(Command::Slots);
                 }
                 Err(InstructionError::UnknownCommand(self.instruction_type.clone()))
-            }
+            },
+            "AUTH" =>{
+                if self.arguments.len() != 2{
+                    return Err("Wrong number of arguments for MEET".to_string());
+                }
+                Ok(Command::Auth(self.arguments[0].clone(), self.arguments[1].clone()))
+            },
             _ => Err(InstructionError::UnknownCommand(
                 self.instruction_type.clone(),
             )),

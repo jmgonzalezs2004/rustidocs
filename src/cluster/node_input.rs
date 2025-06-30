@@ -1,0 +1,150 @@
+use eframe::egui::accesskit::Node;
+
+use crate::cluster::types::GossipMessage;
+use crate::cluster::types::NodeMessage;
+use crate::config::node_settings::NodeSettings;
+use crate::network::RespMessage;
+use crate::network::resp_parser::parse_resp_line;
+use std::io::{BufReader, Read};
+use std::net::{SocketAddr, TcpListener};
+use std::sync::Arc;
+
+const GOSSIPTYPE: u8 = 0; // Tipo de mensaje para gossip
+
+pub fn start_listening(settings: Arc<NodeSettings>) {
+    let addr = settings.get_addr();
+    let port = addr.port();
+    let ip = addr.ip();
+
+    let node_ip_str = format!("{}:{}", ip, port + 10000);
+    let node_addr: SocketAddr = node_ip_str.parse().unwrap();
+
+    let listener = TcpListener::bind(node_addr).unwrap();
+    println!("Listening node communication on: {}", node_addr);
+
+    loop {
+        for stream in listener.incoming() {
+            match stream {
+                Ok(stream) => {
+                    let mut buffer = BufReader::new(&stream);
+
+                    // Leer 1 byte (8 bits)
+                    let mut raw_bytes = [0u8; 1];
+                    buffer.read_exact(&mut raw_bytes).unwrap();
+                    let request_type = raw_bytes[0];
+
+                    // Leer 2 bytes (16 bits)
+                    let mut large_data = [0u8; 2];
+                    buffer.read_exact(&mut large_data).unwrap();
+                    let raw_bytes_large_data = u16::from_be_bytes(large_data);
+
+                    // Leer el resto de los datos, cuyo tamaño es raw_bytes_large_data
+                    let mut data = vec![0u8; raw_bytes_large_data as usize];
+                    buffer.read_exact(&mut data).unwrap();
+
+                    if request_type == GOSSIPTYPE {
+                        // Aquí deserializas el GossipMessage desde los datos recibidos
+                        match GossipMessage::from_bytes(&data) {
+                            Ok(gossip_msg) => {
+                                println!("GossipMessage recibido: {:?}", gossip_msg);
+                                // Aquí puedes llamar a una función para manejar el GossipMessage
+                            }
+                            Err(e) => {
+                                println!("Error al deserializar GossipMessage: {}", e);
+                            }
+                        }
+                    } else {
+                        // NodeMessage normal
+                        let aux = NodeMessage::new(request_type, data, raw_bytes_large_data);
+                        handle_node_message(aux);
+                    }
+                }
+                Err(_) => {
+                    println!("Something happened while receiving data from node!");
+                }
+            }
+        }
+    }
+}
+
+//funcion para ver que hacer con la data del NodeMessage
+pub fn handle_node_message(message: NodeMessage) {
+    // Aquí se puede implementar la lógica para manejar el mensaje del nodo
+    // Por ejemplo, procesar el tipo de solicitud y los datos asociados
+
+    match message.requestType {
+        GOSSIPTYPE => println!("Received ping with data: {:?}", message.data),
+        _ => println!("Unknown request type"),
+    }
+}
+
+pub fn save_data_from_vector(vec: Vec<u8>) -> Vec<u8> {
+    let mut vec_serialized: Vec<u8> = Vec::new();
+
+    // Paso la longitud total del vector en bits (u16, 2 bytes)
+    let len_bits = (vec.len() * 8) as u8;
+    let len_bits_bytes = len_bits.to_be_bytes();
+    vec_serialized.extend_from_slice(&len_bits_bytes);
+
+    // Itero en el vector, para cada elemento:
+    for &element in &vec {
+        // Guardo la longitud en bits del elemento (siempre 8 para u8)
+        let elem_len_bits = 8u8;
+        vec_serialized.push(elem_len_bits);
+
+        // Guardo el elemento serializado (ya es un byte)
+        vec_serialized.push(element);
+    }
+
+    // Retorno el vector serializado en bytes
+    vec_serialized
+}
+
+//recivo el vec en bytes y lo reconstruyo
+// Aquí se puede implementar la lógica para reconstruir el vector a partir de los bytes
+pub fn reconstruct_vector(vec_serialized: Vec<u8>) -> Vec<u8> {
+    let mut vec_reconstructed: Vec<u8> = Vec::new();
+
+    if vec_serialized.len() < 2 {
+        return vec_reconstructed;
+    }
+
+    // Tomo la longitud total en bits del primer byte
+    let total_bits = vec_serialized[0] as usize;
+    let len = total_bits / 8;
+
+    // Empiezo a leer desde el índice 1
+    let mut index = 1;
+    for _ in 0..len {
+        if index + 1 >= vec_serialized.len() {
+            break;
+        }
+        let _elem_len_bits = vec_serialized[index]; // normalmente 8
+        let elem = vec_serialized[index + 1];
+        vec_reconstructed.push(elem);
+        index += 2;
+    }
+
+    vec_reconstructed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_save_data_from_vector() {
+        let data = vec![1, 2, 3, 4, 5];
+        let serialized = save_data_from_vector(data.clone());
+        println!("Serialized data: {:?}", serialized);
+    }
+
+    #[test]
+    fn test_reconstruct_vector() {
+        let data = vec![1, 2, 3, 4, 59, 7];
+        let serialized = save_data_from_vector(data.clone());
+        let reconstructed = reconstruct_vector(serialized.clone());
+        println!("Reconstructed data: {:?}", reconstructed);
+        println!("Original data: {:?}", serialized);
+    }
+}

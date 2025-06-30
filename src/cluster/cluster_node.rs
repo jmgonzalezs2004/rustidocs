@@ -128,7 +128,7 @@ impl ClusterNode {
                 Arc::new(RwLock::new(NodeOutput::new_with_tls(output_receiver, tracker.clone(), server_name)))
             }
         };
-        
+
         // Iniciar el pubsub manager con el NodeOutput compartido
         let cluster_pubsub_sender = self.start_pubsub_manager(pubsub_receiver, node_output.clone());
 
@@ -232,11 +232,14 @@ impl ClusterNode {
         &self,
         instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
     ) {
+
+        let user_base = load_users_from_acl("user.acl").unwrap_or(UserBase::new());
         // Handler
-        let connection_handler = Handler::new(
+        let mut connection_handler = Handler::new(
             instruction_sender.clone(),
             self.configs.clone(),
             self.logger.clone(),
+            user_base,
         );
         thread::spawn(move || {
             let _ = connection_handler.init();
@@ -331,14 +334,14 @@ impl ClusterNode {
         let tracker_clone = tracker.clone();
         let data_store_clone = data_store.clone();
         let output_sender_clone = output_sender.clone();
-        
+
         // Determinar tipo de encriptación para node_input
         let node_input_encryption = if self.tls_server_name.is_some() {
             NodeInputEncryptionType::Tls
         } else {
             NodeInputEncryptionType::None
         };
-        
+
         let _ = thread::Builder::new()
             .name("node_listener".to_string())
             .spawn(move || {

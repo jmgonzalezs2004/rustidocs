@@ -416,11 +416,14 @@ pub enum Command {
     /// # Arguments
     /// * `address` - Dirección del nodo a contactar
     Meet(String),
-    
+
     /// Devuelve la información total del cluster
     /// que posee el nodo al cual el cliente
     /// está conectado.
     Slots,
+
+    // LOG COMMAND
+    Auth(String,crate::security::types::Password),
 }
 
 impl Command {

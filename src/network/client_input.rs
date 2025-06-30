@@ -1,9 +1,15 @@
 use crate::command::Instruction;
+use crate::network::connection_supervisor::SupervisorInstruction;
 use crate::network::resp_parser::parse_resp_line;
+use crate::security::user_base::{self, UserBase};
+use crate::security::types::ValidationError;
 
 use super::resp_message::RespMessage;
 use crate::logs::aof_logger::AofLogger;
 use std::io::{BufReader, Read, Write};
+use crate::security::permissions::{self, Permissions};
+use std::io::BufReader;
+use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
@@ -17,6 +23,9 @@ pub struct ClientInput {
     instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
     output_sender: Sender<RespMessage>,
     logger: Arc<AofLogger>,
+    user_base: Arc<UserBase>,
+    is_logged: bool,
+    permission: Permissions,
 }
 
 impl ClientInput {
@@ -26,6 +35,8 @@ impl ClientInput {
         connection: Box<dyn ClientConnection>,
         output_sender: Sender<RespMessage>,
         logger: Arc<AofLogger>,
+        user_base: Arc<UserBase>,
+
     ) -> Self {
         Self {
             client_id,
@@ -33,11 +44,15 @@ impl ClientInput {
             connection,
             output_sender,
             logger,
+            user_base,
+            is_logged: false,
+            permission: Permissions::new(),
         }
     }
 
     pub fn run(&mut self) {
-        let mut reader = BufReader::new(self.connection.as_mut());
+        let mut reader = BufReader::new(&self.connection);
+        self.output_sender.send(RespMessage::SimpleString("Debes iniciar sesion con AUTH user password".to_string()));
 
         loop {
             // Llama a resp_parser para parsear el mensaje -> devuelve RespMessage
@@ -79,15 +94,51 @@ impl ClientInput {
                 break; // Terminar ejecución
             }
 
-            // Enviar la instruccion y el canal de respeusta al command executor
-            if let Err(e) = self.instruction_sender.send((
-                self.client_id.clone(),
-                instruction,
-                self.output_sender.clone(),
-            )) {
-                eprintln!("Error al enviar la instrucción al ejecutor: {}", e);
-                break;
+            if self.is_logged{
+                if self.permission.is_permited(&instruction.instruction_type){
+                    // Enviar la instruccion y el canal de respeusta al command executor
+                    if let Err(e) = self.instruction_sender.send((
+                        self.client_id.clone(),
+                        instruction,
+                        self.output_sender.clone(),
+                    )) {
+                        eprintln!("Error al enviar la instrucción al ejecutor: {}", e);
+                        break;
+                    }
+                }
+                else {
+                    eprintln!("La instruccion no esta permitida para el usuario");
+                    self.output_sender.send(RespMessage::SimpleString("La instruccion no esta permitida para el usuario".to_string())).unwrap();
+                }
             }
+            else{
+                if instruction.instruction_type == "AUTH"{
+                    match self.user_base.validate_user(&instruction.arguments[0], &instruction.arguments[1]){
+                        Ok(permissions) => {
+                            self.permission = permissions;
+                            self.is_logged = true;
+                            println!("Usuario logeado correctamente");
+                            self.output_sender.send(RespMessage::SimpleString("Usuario logeado correctamente".to_string())).unwrap();
+
+
+                        }
+                        Err(ValidationError::IncorrectPassword) => {
+                            println!("Contraseña incorrecta");
+                            self.output_sender.send(RespMessage::Error("La contraseña ingresada es incorrecta".to_string())).unwrap();
+                        }
+                        Err(ValidationError::UserNotFound) => {
+                            println!("El usuario ingresado no existe");
+                            self.output_sender.send(RespMessage::Error("El usuario ingresado no existe".to_string())).unwrap();
+                        }
+                    }
+                }
+                else{
+                    println!("Usuario no logeado trata de enviar instruccion");
+                    self.output_sender.send(RespMessage::Error("Debes iniciar sesion con AUTH user password".to_string())).unwrap();
+                }
+
+            }
+
         }
     }
 }
@@ -133,6 +184,8 @@ mod tests {
                 Box::new(server_socket),
                 output_tx,
                 logger,
+                Arc::new(UserBase::new()),
+
             );
             client_input.run();
         });
@@ -175,6 +228,8 @@ mod tests {
                 Box::new(server_socket),
                 output_tx,
                 logger,
+                Arc::new(UserBase::new()),
+
             );
             client_input.run();
         });

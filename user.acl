@@ -1,0 +1,5 @@
+user admin >admin123 +get +set +del +ping +info +flushall
+
+user lector >lectura +get +exists +ping
+
+user nada >123 
