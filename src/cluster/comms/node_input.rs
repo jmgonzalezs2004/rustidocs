@@ -17,7 +17,6 @@ use crate::security::tls_lite::{TlsServerStream, TlsServerConfig};
 use crate::storage::data_store::DataStore;
 use std::{collections::HashMap, io, io::{BufRead, BufReader, Write}, net::{SocketAddr, TcpListener, TcpStream}, sync::{Arc, RwLock, mpsc::Sender}, thread};
 use std::io::{Read};
-use std::time::Instant;
 use std::time::Duration;
 
 pub static NODAL_COMMS_PORT: u16 = 10000;

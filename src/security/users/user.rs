@@ -1,5 +1,5 @@
-use super::permissions::Permissions;
-use super::types::{Password};
+use crate::security::users::permissions::Permissions;
+use crate::security::types::{Password};
 
 pub struct User{
     pub username: String,

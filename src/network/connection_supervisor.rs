@@ -1,4 +1,4 @@
-use std::sync::mpsc::Receiver;
+/*use std::sync::mpsc::Receiver;
 use std::thread::JoinHandle;
 use std::collections::HashMap;
 
@@ -9,6 +9,7 @@ type InputThread = JoinHandle<()>;
 type OutputThread = JoinHandle<()>;
 
 
+#[derive(Debug)]
 pub enum SupervisorInstruction {
     Add(String, ConectionThread),
     Terminate(String),
@@ -41,8 +42,8 @@ impl Supervisor {
                 SupervisorInstruction::Terminate(id) =>{
                     if let Some(conections) = self.conexiones_activas.remove(&id){
                         let (input_thread,output_thread) = conections;
-                        input_thread.join();
-                        output_thread.join();
+                        let _ = input_thread.join();
+                        let _ = output_thread.join();
                     }
                 }
                 SupervisorInstruction::TerminateItself() => {
@@ -51,4 +52,4 @@ impl Supervisor {
             }
         }
     }
-}
+}*/

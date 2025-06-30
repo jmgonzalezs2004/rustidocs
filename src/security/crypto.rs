@@ -248,7 +248,7 @@ impl EncryptedStream {
     /// Clona el stream encriptado
     pub fn try_clone(&self) -> Result<Self, IoError> {
         let stream = self.stream.try_clone()?;
-        let cipher = self.cipher.lock()
+        let _cipher = self.cipher.lock()
             .map_err(|_| IoError::new(std::io::ErrorKind::InvalidData, "Error de lock"))?;
         
         Ok(Self {

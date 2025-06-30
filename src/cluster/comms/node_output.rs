@@ -3,8 +3,8 @@ use crate::cluster::types::{NodeId, PUBSUB_TYPE};
 use crate::cluster::types::NodeMessage;
 use crate::security::tls_lite::{TlsClientStream, TlsClientConfig};
 use std::collections::HashMap;
-use std::io::{BufReader, Read, Write};
-use std::net::{SocketAddr, TcpStream, TcpListener};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::Duration;
@@ -80,7 +80,7 @@ impl NodeOutput {
     pub fn new_with_tls(
         node_receiver: Receiver<(NodeId, SocketAddr, Option<Vec<u8>>)>,
         tracker: Arc<RwLock<TimeTracker>>,
-        server_name: String,
+        _: String,
     ) -> Self {
         let mut res = NodeOutput {
             node_sockets: Arc::new(Mutex::new(HashMap::new())),

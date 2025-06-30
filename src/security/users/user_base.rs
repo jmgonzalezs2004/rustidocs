@@ -1,12 +1,7 @@
-
-
-use crate::security::user;
-
 use super::permissions::Permissions;
 use super::user::User;
-use super::types::{Password,ValidationError};
+use super::super::types::{Password,ValidationError};
 use std::collections::HashMap;
-
 
 pub struct UserBase{
     users: HashMap<String,User>,

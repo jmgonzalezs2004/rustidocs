@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use crate::cluster::types::SlotRange;
 
 /// Parsea el resultado de CLUSTER SLOTS a un HashMap `{ Slots: [ [Node_1_data], ... ] }`
+#[allow(unused)]
 pub fn parse_flat_cluster_slots(flat: &[String]) -> HashMap<SlotRange, Vec<Vec<String>>> {
     let mut map = HashMap::new();
     let mut i = 0;

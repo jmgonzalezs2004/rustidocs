@@ -1,5 +1,7 @@
-user admin >admin123 +get +set +del +ping +info +flushall
+user super >1234 *
 
-user lector >lectura +get +exists +ping
+user admin >admin +GET +SET +DEL +PING +INFO +FLUSHALL +MEET
+
+user lector >lectura +GET +EXISTS +PING
 
 user nada >123 

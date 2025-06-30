@@ -8,6 +8,8 @@ mod command_tests {
     use crate::command::*;
     use crate::storage::DataStore;
     use std::collections::HashSet;
+    use std::sync::RwLock;
+    use crate::cluster::state::node_data::NodeData;
 
     // CONSTANTES
     //static ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";

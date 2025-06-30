@@ -109,7 +109,6 @@ impl AofLogger {
 
     /// Logs para mostrar acciones detalladamente.
     pub fn log_debug(&self, msg: String) {
-        println!("qusie loguear: {:?}", msg);
         self.sender
             .send(LogType::Debug(msg, self.role.clone()))
             .unwrap();
@@ -219,18 +218,18 @@ mod tests {
         // Crear un archivo de configuración temporal para testing
         let temp_file = NamedTempFile::new().unwrap();
         let config_content = r#"
-bind 127.0.0.1
-port 6379
-role M
-maxclients 1000
-save 900 15
-dbfilename dump.rdb
-dir ./
-logfile test.log
-loglevel notice
-node-id test123
-hash-slots 0-16383
-"#;
+            bind 127.0.0.1
+            port 6379
+            role M
+            maxclients 1000
+            save 900 15
+            dbfilename dump.rdb
+            dir ./
+            logfile test.log
+            loglevel notice
+            node-id test123
+            hash-slots 0-16383
+            "#;
         std::fs::write(temp_file.path(), config_content).unwrap();
 
         // Crear la configuración desde el archivo temporal

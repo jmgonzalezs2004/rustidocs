@@ -4,11 +4,9 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
-use std::str::FromStr;
 use std::sync::{Arc, RwLock};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread;
-use std::time::Duration;
 use crate::cluster::comms::{
     gossip_sender::GossipSender,
     join_message::JoinMessage,
@@ -27,6 +25,8 @@ use crate::pubsub::{
     cluster_communication::ClusterCommunicationManager,
     distributed_manager::{DistributedPubSubManager, PubSubMessage},
 };
+use crate::security::users::acl::load_users_from_acl;
+use crate::security::users::user_base::UserBase;
 use crate::storage::{data_store::DataStore, disk_loader::DiskLoader, snapshot_manager::SnapshotManager};
 
 pub static NODE_TIMEOUT: u64 = 10000; // Tiempo en ms hasta timeout para ping/pong.
@@ -112,7 +112,7 @@ impl ClusterNode {
         };
 
         // Determinar tipo de encriptación para node_input
-        let node_input_encryption = if self.tls_server_name.is_some() {
+        let _ = if self.tls_server_name.is_some() {
             NodeInputEncryptionType::Tls
         } else {
             NodeInputEncryptionType::None
@@ -235,7 +235,7 @@ impl ClusterNode {
 
         let user_base = load_users_from_acl("user.acl").unwrap_or(UserBase::new());
         // Handler
-        let mut connection_handler = Handler::new(
+        let connection_handler = Handler::new(
             instruction_sender.clone(),
             self.configs.clone(),
             self.logger.clone(),
@@ -301,7 +301,7 @@ impl ClusterNode {
                 if let Err(e) = encrypted_stream.write_all(&aux.serialize()) {
                     println!("[CLUSTER] Error enviando JoinMessage: {}", e);
                 } else {
-                    if let Err(e) = encrypted_stream.flush() {
+                    if let Err(_) = encrypted_stream.flush() {
                         println!("[CLSUTER] Error flushing JOIN stream");
                     }
                     send_close_message(&mut encrypted_stream);
@@ -383,7 +383,7 @@ impl ClusterNode {
     }
 }
 
-pub fn send_close_message(stream: &mut Box<dyn std::io::Write>) {
+pub fn send_close_message(stream: &mut Box<dyn Write>) {
     let msg = NodeMessage::create_close_connection_msg();
     stream.write_all(&msg.serialize()).unwrap();
 }

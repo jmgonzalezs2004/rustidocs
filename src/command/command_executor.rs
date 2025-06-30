@@ -38,6 +38,7 @@ use std::{
         mpsc::{Receiver, Sender},
     },
 };
+use crate::cluster::state::flags::{NodeFlags, SLAVE};
 
 /// Errores específicos que pueden ocurrir durante la ejecución de comandos.
 #[derive(Debug)]
@@ -288,6 +289,16 @@ impl CommandExecutor {
         instruction: &Instruction,
         command: &Command,
     ) -> Result<RespMessage, CommandExecutorError> {
+
+        
+        // Puede ser que esta línea tire problemas! si se eliminan, las réplicas también puede escribir
+        // (pero no se va a compartir a menos que promocione en algún momento)
+        let node_data = self.data_lock.read().unwrap();
+        if NodeFlags::state_contains(node_data.get_state(), SLAVE) {
+            return Err(CommandExecutorError::WriteCommandError("Slave can't issue write commands".to_string()))
+        }
+        drop(node_data);
+        
         let mut guard = self.ds_guard.write().map_err(|e| {
             CommandExecutorError::DataStoreWriteError(Self::format_reading_error(
                 &instruction.instruction_type,

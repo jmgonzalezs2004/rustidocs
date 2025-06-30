@@ -2,11 +2,10 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 
 use crate::security::{
-    permissions::Permissions,
-    types::{Password},
-    user::User,
-    user_base::UserBase, // suponiendo que está en userbase.rs
+    users::user_base::UserBase, // suponiendo que está en userbase.rs
 };
+use crate::security::users::permissions::Permissions;
+use crate::security::users::user::User;
 
 pub fn load_users_from_acl(path: &str) -> std::io::Result<UserBase> {
     let file = File::open(path)?;
@@ -42,9 +41,13 @@ pub fn load_users_from_acl(path: &str) -> std::io::Result<UserBase> {
         };
 
         let mut permissions = Permissions::new();
-        for token in parts {
-            if let Some(instr) = token.strip_prefix('+') {
-                permissions.add_instruction(instr.to_string());
+        if parts.clone().last().unwrap_or(&"") == "*" {
+            permissions.set_super();
+        } else {
+            for token in parts {
+                if let Some(instr) = token.strip_prefix('+') {
+                    permissions.add_instruction(instr.to_string());
+                }
             }
         }
 

@@ -470,6 +470,9 @@ impl Command {
             // Cluster commands
             Command::Meet(_)
             | Command::Slots => "CLUSTER",
+
+            // Log commands
+            Command::Auth(_,_) => "LOG",
         }
     }
 

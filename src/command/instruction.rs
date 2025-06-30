@@ -333,7 +333,7 @@ impl Instruction {
             },
             "AUTH" =>{
                 if self.arguments.len() != 2{
-                    return Err("Wrong number of arguments for MEET".to_string());
+                    return Err(wrong_arg_count("AUTH"));
                 }
                 Ok(Command::Auth(self.arguments[0].clone(), self.arguments[1].clone()))
             },

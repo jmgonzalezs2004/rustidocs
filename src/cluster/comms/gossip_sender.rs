@@ -57,8 +57,8 @@ impl GossipSender {
     ) {
         let mut tracker = self.tracker.write().unwrap();
         if let Some(node_id) = tracker.verify_timeout() {
-            println!("🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨 TIMEOUT DETECTADO - NODO {} NO RESPONDE 🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨", node_id);
-            println!("[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para {}", node_id);
+            //println!("🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨 TIMEOUT DETECTADO - NODO {} NO RESPONDE 🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨", node_id);
+            println!("\x1b[33m[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para {}\x1b[0m", node_id);
             start_pfail_procedure(
                 node_id,
                 node_data.clone(),

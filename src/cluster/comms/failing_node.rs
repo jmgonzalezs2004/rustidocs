@@ -123,8 +123,8 @@ pub fn process_node_fail_msg(
     let failing_id = fail_msg.get_failing_id();
     let sender_id = fail_msg.get_sender_id();
 
-    println!("📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢 RECIBIDO MENSAJE DE FAIL - NODO {} FALLÓ 📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢", failing_id);
-    println!("[FAIL_MSG] Recibido mensaje de FAIL de {} para nodo: {}", sender_id, failing_id);
+    //println!("📢 RECIBIDO MENSAJE DE FAIL - NODO {} FALLÓ 📢", failing_id);
+    println!("\x1b[31m[FAIL_MSG] Recibido mensaje de FAIL de {} para nodo: {}\x1b[0m", sender_id, failing_id);
 
     if failing_id == node_data_lock.read().unwrap().get_id() {
         println!("[CLUSTER] Error - Node isn't failing");
@@ -144,7 +144,7 @@ pub fn process_node_fail_msg(
         fail_msg.get_gossip_entries(),
         fail_msg.get_sender_id(),
     );
-    println!("[FAIL_MSG] Procesamiento de mensaje FAIL completado para nodo: {}", failing_id);
+    println!("\x1b[31m[FAIL_MSG] Procesamiento de mensaje FAIL completado para nodo: {}\x1b[0m", failing_id);
     Ok(())
 }
 
