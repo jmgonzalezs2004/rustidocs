@@ -37,6 +37,12 @@ pub enum TextOperation {
     NoOperation, // Util cuando una operacion no tiene efecto
 }
 
+impl Default for TextOperation {
+    fn default() -> Self {
+        TextOperation::NoOperation
+    }
+}
+
 impl Applicable<String> for TextOperation {
     fn apply(&self, data: &mut String) {
         match self {

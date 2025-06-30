@@ -3,3 +3,4 @@ pub mod client_init;
 pub mod client_input;
 pub mod client_output;
 pub mod tests;
+pub mod client_index;
