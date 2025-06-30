@@ -14,6 +14,9 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 use std::{env, path::PathBuf, thread};
 // Al inicio del archivo
+use rustidocs::app::client::client_index::ClientIndex;
+use rustidocs::app::index::document::{DocType, Document};
+use rustidocs::app::index::documents::Documents;
 use rustidocs::app::operation::csv::{SpreadOperation, SpreadSheet};
 
 use rfd::FileDialog;
@@ -77,8 +80,13 @@ struct RedisApp {
     // Para CSV - cambiar a SpreadSheet y SpreadOperation
     csv_data: Option<Client<SpreadSheet, SpreadOperation>>,
     csv_remote: Option<Receiver<Instruction<SpreadOperation>>>,
-    //arhivos_disponibles
-    available_files: Vec<String>, // Nuevo campo para almacenar archivos disponibles
+    //para rchivos
+    available_documents: Option<Documents>,
+    client_index: Option<ClientIndex>,
+    document_receiver: Option<Receiver<Documents>>,
+    show_document_creation_dialog: bool,
+    new_document_name: String,
+    new_document_type: DocType,
 }
 
 impl RedisApp {
@@ -107,17 +115,18 @@ impl RedisApp {
             show_remote_join_dialog: false,
             remote_filename: String::new(),
             remote_ip: String::from("127.0.0.1"),
-            remote_port: String::from("6379"),
+            remote_port: String::from("7001"),
             show_creatio_button: false,
             text_data: None,
             text_remote: None,
             csv_data: None,
             csv_remote: None,
-            available_files: vec![
-                "documento.txt".to_string(),
-                "planilla.csv".to_string(),
-                "notas.txt".to_string(),
-            ],
+            available_documents: None,
+            client_index: None,
+            document_receiver: None,
+            show_document_creation_dialog: false,
+            new_document_name: String::new(),
+            new_document_type: DocType::Text,
         }
     }
 
@@ -743,33 +752,200 @@ impl RedisApp {
 
     fn render_main_app(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Redis Cluster Client");
-            ui.horizontal(|ui| {
-                if ui.button("Editor de Texto").clicked() {
-                    self.current_view = CurrentView::TextJoin;
-                }
-                if ui.button("Editor de Planilla").clicked() {
-                    self.current_view = CurrentView::CSVJoin;
-                }
+            ui.vertical_centered(|ui| {
+                ui.heading("Redis Cluster Client");
+            });
 
-                // Botón desplegable para mostrar archivos disponibles
-                ui.menu_button("📂 Archivos disponibles", |ui| {
-                    if self.available_files.is_empty() {
-                        ui.label("No hay archivos disponibles");
+            ui.add_space(10.0);
+            ui.heading("📚 Documentos");
+
+            // Área scrollable para mostrar los documentos
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                if let Some(documents) = &self.available_documents {
+                    if documents.is_empty() {
+                        ui.label("No hay documentos disponibles.");
                     } else {
-                        for file_name in &self.available_files {
-                            if ui.button(file_name).clicked() {
-                                self.file_notifications
-                                    .lock()
-                                    .unwrap()
-                                    .push(format!("Seleccionado archivo: {}", file_name));
-                                ui.close_menu();
-                            }
+                        // Collect document info to avoid borrowing self mutably and immutably
+                        let docs_info: Vec<(String, DocType)> = documents
+                            .iter()
+                            .map(|doc| (doc.get_name(), doc.get_type()))
+                            .collect();
+                        for (doc_name, doc_type) in docs_info {
+                            let doc_type_icon = match doc_type {
+                                DocType::Text => "📝",
+                                DocType::SpreadSheet => "📊",
+                            };
+
+                            ui.horizontal(|ui| {
+                                ui.label(format!("{} {}", doc_type_icon, doc_name));
+
+                                // Botón para unirse directamente a este documento
+                                if ui.button("Unirse").clicked() {
+                                    self.remote_filename = doc_name.clone();
+
+                                    // Intentar conectar directamente sin mostrar diálogos adicionales
+                                    if let Ok(socket) = self.connect_to_redis() {
+                                        match doc_type {
+                                            DocType::Text => {
+                                                println!(
+                                                    "Uniendo a texto: {}",
+                                                    self.remote_filename
+                                                );
+                                                self.create_text_client_data(socket);
+                                                self.current_view = CurrentView::TextEditor;
+                                            }
+                                            DocType::SpreadSheet => {
+                                                println!("Uniendo a CSV: {}", self.remote_filename);
+                                                self.create_csv_client_data(socket);
+                                                self.current_view = CurrentView::SpreadsheetEditor;
+                                            }
+                                        }
+                                    } else {
+                                        eprintln!("Error al conectar a Redis");
+                                        self.file_notifications.lock().unwrap().push(
+                                            "❌ Error al conectarse al servidor Redis".to_string(),
+                                        );
+                                    }
+                                }
+                            });
                         }
                     }
-                });
+                } else {
+                    ui.label("Cargando documentos...");
+                }
+            });
+
+            ui.add_space(20.0);
+
+            ui.horizontal(|ui| {
+                if ui.button("🔄 Actualizar").clicked() {
+                    // Llamar al método refresh del client_index
+                    if let Some(client_index) = &mut self.client_index {
+                        client_index.refresh();
+                    }
+                }
+
+                if ui.button("📝 Crear Documento").clicked() {
+                    self.show_document_creation_dialog = true;
+                }
+
+                if ui.button("🔗 Unirse a Documento").clicked() {
+                    self.show_remote_join_dialog = true;
+                }
             });
         });
+
+        // Diálogo para crear un nuevo documento
+        if self.show_document_creation_dialog {
+            egui::Window::new("Crear Nuevo Documento")
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Nombre del documento:");
+                        ui.text_edit_singleline(&mut self.new_document_name);
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label("Tipo:");
+                        ui.radio_value(&mut self.new_document_type, DocType::Text, "Texto");
+                        ui.radio_value(
+                            &mut self.new_document_type,
+                            DocType::SpreadSheet,
+                            "Planilla",
+                        );
+                    });
+
+                    ui.separator();
+
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancelar").clicked() {
+                            self.show_document_creation_dialog = false;
+                        }
+
+                        if ui.button("Crear").clicked() {
+                            if !self.new_document_name.is_empty() {
+                                // Primero registrar el documento en el índice
+                                if let Some(client_index) = &mut self.client_index {
+                                    client_index.add_doc(
+                                        self.new_document_name.clone(),
+                                        self.new_document_type.clone(),
+                                    );
+
+                                    self.new_document_name.clear();
+                                    self.show_document_creation_dialog = false;
+                                }
+                            }
+                        }
+                    });
+                });
+        }
+
+        // Diálogo para unirse a un documento existente
+        if self.show_remote_join_dialog {
+            egui::Window::new("Unirse a Documento")
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Nombre del documento:");
+                        ui.text_edit_singleline(&mut self.remote_filename);
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label("Tipo:");
+                        ui.radio_value(&mut self.new_document_type, DocType::Text, "Texto");
+                        ui.radio_value(
+                            &mut self.new_document_type,
+                            DocType::SpreadSheet,
+                            "Planilla",
+                        );
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label("Dirección IP:");
+                        ui.text_edit_singleline(&mut self.remote_ip);
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label("Puerto:");
+                        ui.text_edit_singleline(&mut self.remote_port);
+                    });
+
+                    ui.separator();
+
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancelar").clicked() {
+                            self.show_remote_join_dialog = false;
+                        }
+
+                        if ui.button("Conectar").clicked() {
+                            if !self.remote_filename.is_empty() {
+                                if let Ok(socket) = self.connect_to_redis() {
+                                    match self.new_document_type {
+                                        DocType::Text => {
+                                            println!("Uniendo a texto: {}", self.remote_filename);
+                                            self.create_text_client_data(socket);
+                                            self.current_view = CurrentView::TextEditor;
+                                        }
+                                        DocType::SpreadSheet => {
+                                            println!("Uniendo a CSV: {}", self.remote_filename);
+                                            self.create_csv_client_data(socket);
+                                            self.current_view = CurrentView::SpreadsheetEditor;
+                                        }
+                                    }
+                                    self.show_remote_join_dialog = false;
+                                } else {
+                                    eprintln!("Error al conectar a Redis");
+                                    self.file_notifications.lock().unwrap().push(
+                                        "❌ Error al conectarse al servidor Redis".to_string(),
+                                    );
+                                }
+                            }
+                        }
+                    });
+                });
+        }
     }
 
     fn render_text_editor(&mut self, ctx: &egui::Context) {
@@ -947,6 +1123,43 @@ impl RedisApp {
 
 impl eframe::App for RedisApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Inicializar client_index cuando el usuario inicia sesión
+        if self.current_view == CurrentView::MainApp && self.client_index.is_none() {
+            println!("Inicializando client_index para obtener documentos disponibles");
+            let (index, receiver) = ClientIndex::new(
+                &format!("{}:{}", self.remote_ip, self.remote_port),
+                &self.username,
+                &self.password,
+            );
+
+            self.client_index = Some(index);
+            self.document_receiver = Some(receiver);
+
+            // Solicitar lista inicial de documentos
+            if let Some(client_index) = &mut self.client_index {
+                client_index.refresh();
+            }
+        }
+
+        // Procesar documentos recibidos del servidor
+        if let Some(receiver) = &self.document_receiver {
+            match receiver.try_recv() {
+                Ok(documents) => {
+                    println!("Recibidos {} documentos del servidor", documents.len());
+                    self.available_documents = Some(documents);
+                    // Forzar actualización de la interfaz
+                    ctx.request_repaint();
+                }
+                Err(mpsc::TryRecvError::Empty) => {
+                    // No hay documentos disponibles, esto es normal
+                }
+                Err(e) => {
+                    eprintln!("Error al recibir documentos: {:?}", e);
+                }
+            }
+        }
+
+        // Resto del código existente
         if self.open_text_file_requestd {
             self.open_text_file_requestd = false;
         }
