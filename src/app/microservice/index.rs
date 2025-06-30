@@ -56,17 +56,6 @@ impl Index {
 
         // si esto da error hay que codear cambiar de channel proximament
         let result = self.run_read_channel(pub_sub_stream);
-        // PLACEHOLDER
-        /*let mut resp: Vec<u8> = Vec::new();
-
-        resp.extend_from_slice(b"23\r\n");
-        resp.extend_from_slice(b"$9\r\nSUBSCRIBE\r\n");
-        resp.extend_from_slice(format!("${}\r\n", "INDEX".len()).as_bytes());
-        resp.extend_from_slice("INDEX".as_bytes());
-        resp.extend_from_slice(b"\r\n");
-
-        self.cluster.active_node.write_all(&resp);
-        let result = self.run_read_channel(self.cluster.active_node.try_clone().unwrap()); */
     }
 
     fn run_read_channel(&mut self, mut channel_stream: TcpStream) -> Result<(), IndexError> {

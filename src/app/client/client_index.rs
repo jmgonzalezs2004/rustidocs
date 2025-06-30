@@ -31,12 +31,13 @@ impl ClientIndex{
     pub fn add_doc(&mut self,doc_name: String, doc_type: DocType){
         let instruction = IndexInstructions::CreateDoc(doc_name, doc_type);
         self.cluster.publish(INDEX_CHANNEL, &instruction.to_bytes()).unwrap();
-
+        self.refresh();
     }
 
     pub fn remove_doc(&mut self,doc_name: String){
         let instruction = IndexInstructions::RemoveDoc(doc_name);
         self.cluster.publish(INDEX_CHANNEL, &instruction.to_bytes()).unwrap();
+        self.refresh();
     }
 
     pub fn refresh(&mut self){

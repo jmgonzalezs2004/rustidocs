@@ -62,6 +62,9 @@ impl ClusterManager{
         let resp = create_publish(channel, value);
         self.active_node.write_all(&resp);
 
+        self.discard_response();
+
+
         Ok(())
 
     }
@@ -73,10 +76,16 @@ impl ClusterManager{
         let resp_message = create_subscribe(channel);
         stream.write_all(&resp_message).unwrap();
 
+        self.discard_response();
+
         Ok(stream)
     
     }
 
+    fn discard_response(&mut self){
+        let mut reader = BufReader::new(&self.active_node);
+        parse_resp_line(&mut reader);
+    }
  
     fn create_stream(&mut self, address:&str) -> Result<TcpStream,ClusterError>{
         match  TcpStream::connect(address){
@@ -100,6 +109,7 @@ impl ClusterManager{
     }
 
     fn set_response(&mut self) -> Result<(),ClusterError> {
+        self.discard_response();
         Ok(())
     }
 }
