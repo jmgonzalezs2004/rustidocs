@@ -1,7 +1,6 @@
 use eframe::egui::{self, Visuals};
 use rustidocs::app::client::client_data::Client;
 use rustidocs::app::client::client_init::ClientThread;
-use rustidocs::app::microservice::service::Service;
 use rustidocs::app::operation::generic::Instruction;
 use rustidocs::app::operation::text::TextOperation;
 use rustidocs::parser::response_parser::{format_resp_message, parse_client_res};
@@ -481,16 +480,7 @@ impl RedisApp {
                                 self.show_remote_join_dialog = false;
                             }
                             if ui.button("Conectar").clicked() {
-                                if let Ok(socket) = self.connect_to_redis() {
-                                    println!("Creando client_data");
-                                    self.create_text_client_data(socket);
-                                    println!("Ya fue creado el client");
-                                    self.show_remote_join_dialog = false;
-                                    self.current_view = CurrentView::TextEditor
-                                } else {
-                                    eprintln!("Error al conectar a Redis");
-                                    self.show_remote_join_dialog = false;
-                                }
+                               
                             }
                         });
                     });

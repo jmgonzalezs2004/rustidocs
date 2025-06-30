@@ -56,6 +56,8 @@ impl Index {
 
         // si esto da error hay que codear cambiar de channel proximament
         let result = self.run_read_channel(pub_sub_stream);
+
+        
     }
 
     fn run_read_channel(&mut self, mut channel_stream: TcpStream) -> Result<(), IndexError> {

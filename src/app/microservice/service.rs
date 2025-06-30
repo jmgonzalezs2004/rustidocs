@@ -8,7 +8,7 @@ use crate::{app::{
         header::{InstructionType, Message},
         redis_parser::{contenido_to_message, read_resp_bulk_string, read_resp_simple_string, sub_to_channel},
     }, operation::generic::{Applicable, ParsableBytes, Transformable}
-}, network::{resp_parser::parse_resp_line, RespMessage}};
+}, client_lib::cluster_manager::ClusterManager, network::{resp_parser::parse_resp_line, RespMessage}};
 use crate::network::resp_parser::RespParserError;
 
 const VERSION_TO_SAVE:u64 = 1;
@@ -23,6 +23,7 @@ where
     pub doc_name: String,
     pub doc_hash: String,
     pub doc_channel: String,
+    cluster_data: ClusterManager,
     pub redis_stream: TcpStream,
     pub control_service: ControlService<D, O>,
     state_sender: Sender<ControlInstruction>,
@@ -43,6 +44,31 @@ where
         state_sender: Sender<ControlInstruction>
     ) -> Result<Self,std::io::Error>{
 
+        let mut cluster_data = ClusterManager::new(redis_address,"".to_string(),"".to_string()).unwrap();
+
+        let mut data = D::default();
+
+        if let Ok(data_get) = cluster_data.get(&doc_hash){
+            (data,_) = D::from_bytes(&data_get).unwrap_or((data,0));
+        }
+
+        let sub_channel = cluster_data.subscribe(&doc_channel).unwrap();
+
+        Ok(Service {
+            doc_name,
+            doc_hash,
+            doc_channel,
+            redis_stream: sub_channel,
+            cluster_data,
+            control_service: ControlService::new(data),
+            delta_version: 0,
+            state_sender,
+        })
+
+
+
+        /* 
+        
         // Conexion inicial al address
         let mut redis_stream = TcpStream::connect(redis_address)?;
 
@@ -63,15 +89,7 @@ where
         redis_stream.write_all(&mensaje)?;
 
         // Suponemos que ya estamos subscritos y creamos la instancia
-        Ok(Service {
-            doc_name,
-            doc_hash,
-            doc_channel,
-            redis_stream,
-            control_service: ControlService::new(data),
-            delta_version: 0,
-            state_sender,
-        })
+        */
     }
 
     pub fn run(&mut self) {
@@ -122,7 +140,7 @@ where
                                         if self.delta_version >= VERSION_TO_SAVE{
                                             println!("Trato de guardar");
                                             self.delta_version = 0;
-                                            self.save_data();
+                                            //self.save_data();
                                             println!("Ya guarde");
 
                                         }
