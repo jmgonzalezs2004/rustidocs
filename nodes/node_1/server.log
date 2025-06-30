@@ -120,3 +120,23 @@
 35332:M 30 Jun 2025 03:43:13.100 * DB saved on disk
 35332:M 30 Jun 2025 03:58:13.100 * DB saved on disk
 35332:M 30 Jun 2025 04:13:13.101 * DB saved on disk
+19875:M 30 Jun 2025 14:43:04.194 * AOF Logger started
+19875:M 30 Jun 2025 14:43:04.195 - Starting DB retrieve from ./nodes/node_1/dump.rdb
+19875:M 30 Jun 2025 14:43:04.195 - DB retrieve from ./nodes/node_1/dump.rdb finished with 1 items
+19875:M 30 Jun 2025 14:43:04.197 * Server listening on 127.0.0.1:7001
+19875:M 30 Jun 2025 14:43:55.258 - Accepted 127.0.0.1:43024 connected, ID AAA000
+19875:M 30 Jun 2025 14:43:55.259 * Detectada conexión TCP normal
+19875:M 30 Jun 2025 14:43:55.259 * Client AAA000 disconnected
+19875:M 30 Jun 2025 14:43:55.263 - Accepted 127.0.0.1:43026 connected, ID AAA001
+19875:M 30 Jun 2025 14:43:55.263 * Detectada conexión TCP normal
+19875:M 30 Jun 2025 14:43:55.265 * Client AAA001 disconnected
+20946:M 30 Jun 2025 14:46:01.652 * AOF Logger started
+20946:M 30 Jun 2025 14:46:01.652 - Starting DB retrieve from ./nodes/node_1/dump.rdb
+20946:M 30 Jun 2025 14:46:01.653 - DB retrieve from ./nodes/node_1/dump.rdb finished with 1 items
+20946:M 30 Jun 2025 14:46:01.653 * Server listening on 127.0.0.1:7001
+20946:M 30 Jun 2025 14:46:26.724 - Accepted 127.0.0.1:47310 connected, ID AAA000
+20946:M 30 Jun 2025 14:46:26.725 * Detectada conexión TCP normal
+20946:M 30 Jun 2025 14:46:26.727 * Client AAA000 disconnected
+20946:M 30 Jun 2025 14:46:26.729 - Accepted 127.0.0.1:47314 connected, ID AAA001
+20946:M 30 Jun 2025 14:46:26.729 * Detectada conexión TCP normal
+20946:M 30 Jun 2025 14:46:26.730 * Client AAA001 disconnected

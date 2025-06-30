@@ -5,6 +5,7 @@ use crate::app::operation::generic::ParsableBytes;
 use crate::app::operation::generic::Transformable;
 use std::sync::mpsc::Sender;
 
+#[derive(Clone)]
 pub struct Client<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,

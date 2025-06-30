@@ -1,4 +1,5 @@
 use eframe::egui::{self, Visuals};
+use rustidocs::app::client::client_index::ClientIndex;
 use rustidocs::app::client::client_data::Client;
 use rustidocs::app::client::client_init::ClientThread;
 use rustidocs::app::operation::generic::Instruction;
@@ -13,7 +14,6 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 use std::{env, path::PathBuf, thread};
 // Al inicio del archivo
-use rustidocs::app::client::client_index::ClientIndex;
 use rustidocs::app::index::document::{DocType, Document};
 use rustidocs::app::index::documents::Documents;
 use rustidocs::app::operation::csv::{SpreadOperation, SpreadSheet};

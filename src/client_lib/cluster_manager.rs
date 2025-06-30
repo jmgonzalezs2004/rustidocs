@@ -93,8 +93,6 @@ impl ClusterManager{
         let resp_message = create_subscribe(channel);
         stream.write_all(&resp_message).unwrap();
 
-        //self.discard_response();
-
         Ok(stream)
     
     }
