@@ -30,7 +30,7 @@ cargo build
 
 ## ¿Cómo ejecutar?
 
-### Forma de ejecución - Final
+### Forma de ejecución
 
 **Nota:** La forma de ejecución final de la aplicación aún no está definida. Esta sección se completará cuando se implemente la interfaz de usuario final.
 
@@ -39,24 +39,64 @@ cargo build
 # cargo run --bin <nombre_del_binario_final>
 ```
 
----
+#### Nodos de base de datos (Redis Cluster)
 
-### Forma de ejecución - Entrega intermedia
-
-**Nota:** La información a continuación corresponde a la forma de ejecución del programa para la entrega intermedia y se mantiene como referencia para mostrar cómo funcionan los nodos del cluster y su interacción.
-
-#### Nodos de base de datos (Redis Cluster) - Entrega intermedia
-
-##### Iniciar el primer nodo del cluster:
+##### Iniciar nodo:
 ```sh
-cargo run --bin node nodes/node_1/node_1.conf
+cargo run --bin node <conf_file>
 ```
 
 ##### Unirse a un cluster existente:
 ```sh
-cargo run --bin node nodes/node_2/node_2.conf 127.0.0.1:7001
+cargo run --bin node <conf_file> <ip>:<port>
 ```
+
 > Puedes crear tantos nodos como desees. Para cada nodo, debes crear previamente un archivo de configuración (ver carpeta `nodes/` para ejemplos). Para ejecutar el nodo, pasar ubicación del archivo de configuración del nodo y el puerto de un nodo preexistente en el cluster(siempre que no estemos ejecutando el primer nodo del clúster).
+
+
+###### Levantar topología de 9 nodos
+
+El cluster está diseñado para equilibrarse por cada nuevo nodo agregado al mismo, 
+de esa manera se puede conseguir automáticamente la topología propuesta por la
+cátedra.
+
+<div style="text-align: center;"><img src="./redis_cluster.png" alt="Redis Cluster" width="750"></div>
+
+```sh
+cargo run --bin node ./nodes/node_1/node_1.conf
+```
+
+```sh
+cargo run --bin node ./nodes/node_2/node_2.conf 127.0.0.1:7001
+```
+
+```sh
+cargo run --bin node ./nodes/node_3/node_3.conf 127.0.0.1:7002
+```
+
+```sh
+cargo run --bin node ./nodes/node_4/node_4.conf 127.0.0.1:7003
+```
+
+```sh
+cargo run --bin node ./nodes/node_5/node_5.conf 127.0.0.1:7004
+```
+
+```sh
+cargo run --bin node ./nodes/node_6/node_6.conf 127.0.0.1:7005
+```
+
+```sh
+cargo run --bin node ./nodes/node_7/node_7.conf 127.0.0.1:7006
+```
+
+```sh
+cargo run --bin node ./nodes/node_8/node_8.conf 127.0.0.1:7007
+```
+
+```sh
+cargo run --bin node ./nodes/node_9/node_9.conf 127.0.0.1:7008
+```
 
 #### Interfaz gráfica (entrega intermedia)
 
