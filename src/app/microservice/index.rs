@@ -21,10 +21,12 @@ impl Index{
     }
 
     pub fn run(&mut self){
-        /*// Empiezo seteando los documentos
+        // Empiezo seteando los documentos
         if let Some(documents) = self.get_docs(){
             self.docs = documents;
-        }*/
+        }
+
+        let pub_sub_stream = self.cluster.subscribe(INDEX_CHANNEL).unwrap();
 
 
     }
@@ -49,13 +51,13 @@ impl Index{
         self.cluster.set(DOC_KEY, &docs_bytes); // Manejar este caso
     }
 
-    /*fn get_docs(&mut self) -> Option<Documents> {
-        match self.cluster.get(DOC_KEY).ok()? {
-            RespMessage::BulkString(Some(content)) => {
-                let (documents, _) = Documents::from_bytes(&content)?;
-                Some(documents)
-            }
-            _ => None,
+    fn get_docs(&mut self) -> Option<Documents> {
+        if let Ok(bytes) = self.cluster.get(DOC_KEY) {
+            let doc = Documents::from_bytes(&bytes)?;
+            Some(doc.0)
         }
-    }*/
+        else{
+            None
+        }
+    }
 }

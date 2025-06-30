@@ -44,7 +44,6 @@ impl ClusterManager{
         let resp = create_get(key);
         self.active_node.write_all(&resp);
 
-
         self.get_response()
     }
 
@@ -64,23 +63,23 @@ impl ClusterManager{
             Ok(())
         }
         else{
-            return Err(ClusterError::NotSubscribedToChannel)+
+            return Err(ClusterError::NotSubscribedToChannel)
         }
     }
   
-    pub fn subscribe(&mut self, channel: &str) -> Result<(),ClusterError>{
+    pub fn subscribe(&mut self, channel: &str) -> Result<TcpStream,ClusterError>{
         let address = self.node_address.clone();
-        let stream = self.create_stream(&address)?;
-        self.subscribe_channels.insert(channel.to_string(),stream);
+        let mut stream = self.create_stream(&address)?;
 
-        Ok(())
+        let resp_message = create_subscribe(channel);
+        stream.write_all(&resp_message);
+
+        Ok(stream)
+    
     }
 
 
-    pub fn unsubscribe(&mut self, channel: String) -> Result<(),ClusterError>{
-        Ok(())
-    }
-
+ 
     fn create_stream(&mut self, address:&str) -> Result<TcpStream,ClusterError>{
         match  TcpStream::connect(address){
             Ok(stream) => Ok(stream),
@@ -107,9 +106,21 @@ impl ClusterManager{
     }
 }
 
+    fn create_subscribe(channel:&str) -> Vec<u8>{
+        let mut resp: Vec<u8> = Vec::new();
+
+        resp.extend_from_slice(b"23\r\n");
+        resp.extend_from_slice(b"$9\r\nSUBSCRIBE\r\n");
+        resp.extend_from_slice(format!("${}\r\n", channel.len()).as_bytes());
+        resp.extend_from_slice(channel.as_bytes());
+        resp.extend_from_slice(b"\r\n");
+    
+        resp
+
+    }
     
     fn create_publish(channel:&str, argument: &[u8]) -> Vec<u8>{
-        
+        Vec::new()
     }
        
 
