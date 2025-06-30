@@ -477,9 +477,7 @@ impl RedisApp {
                             if ui.button("Cancelar").clicked() {
                                 self.show_remote_join_dialog = false;
                             }
-                            if ui.button("Conectar").clicked() {
-                               
-                            }
+                            if ui.button("Conectar").clicked() {}
                         });
                     });
             }
@@ -795,6 +793,18 @@ impl RedisApp {
                                         );
                                     }
                                 }
+
+                                // Botón para borrar el documento - Colocado junto al botón "Unirse"
+                                if ui.button("🗑️ Borrar").clicked() {
+                                    if let Some(client_index) = &mut self.client_index {
+                                        println!("Eliminando documento: {}", doc_name);
+                                        client_index.remove_doc(doc_name.clone());
+                                        self.file_notifications
+                                            .lock()
+                                            .unwrap()
+                                            .push(format!("🗑️ Documento '{}' eliminado", doc_name));
+                                    }
+                                }
                             });
                         }
                     }
@@ -984,7 +994,6 @@ impl RedisApp {
                     self.current_view = CurrentView::MainApp;
                 }
             });
-
 
             let mut cell_changed = false;
 
