@@ -115,7 +115,7 @@ impl ClusterManager{
     }
  
     fn create_stream(&mut self, address:&str) -> Result<TcpStream,ClusterError>{
-        match  TcpStream::connect(address){
+        match  TcpStream::connect(address){ 
             Ok(stream) => Ok(stream),
             Err(_) => Err(ClusterError::TcpConectionError),
         }
@@ -257,6 +257,8 @@ impl ClusterManager{
         resp.extend_from_slice(&argument);
         resp.extend_from_slice(b"\r\n");
 
+        println!("{:?}",String::from_utf8_lossy(&resp));
+    
         resp
     }
 

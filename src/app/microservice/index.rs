@@ -52,6 +52,12 @@ impl Index {
             self.docs = documents;
         }
 
+        println!("Los docs iniciados {:?}",self.docs);
+
+        for document in &self.docs{
+            self.init_service(&document);
+        }
+
         let pub_sub_stream = self.cluster.subscribe(INDEX_CHANNEL).unwrap();
 
         // si esto da error hay que codear cambiar de channel proximament
@@ -82,11 +88,14 @@ impl Index {
                             println!("DETECTE UN CREATE DOC");
 
                             self.add_doc(Document::new(name, tipo));
+                            self.set_docs();
                         }
                         IndexInstructions::RemoveDoc(name) => {
                             println!("DETECTE UN REMOVE DOC");
 
                             self.remove_doc(name);
+                            self.set_docs();
+
                         }
                         IndexInstructions::Refresh => {
                             println!("DTECTE UN REFRESH");
@@ -110,7 +119,7 @@ impl Index {
         Err(IndexError::ChannelClosed)
     }
 
-    fn init_service(&mut self, doc: &Document) -> JoinHandle<()> {
+    fn init_service(&self, doc: &Document) -> JoinHandle<()> {
         let (sx, rx) = channel();
         match doc.get_type() {
             DocType::Text => {
@@ -158,11 +167,21 @@ impl Index {
     }
 
     fn get_docs(&mut self) -> Option<Documents> {
+                    println!("Entro a buscar el doc");
+
         if let Ok(bytes) = self.cluster.get(DOC_KEY) {
+            println!("Encontre los bytes y trato de parsearlos");
             let doc = Documents::from_bytes(&bytes)?;
             Some(doc.0)
         } else {
             None
         }
+    }
+
+}
+
+impl Drop for Index{
+    fn drop(&mut self) {
+        self.set_docs();
     }
 }

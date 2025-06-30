@@ -11,7 +11,7 @@ use crate::{app::{
 }, client_lib::cluster_manager::ClusterManager, network::{resp_parser::parse_resp_line, RespMessage}};
 use crate::network::resp_parser::RespParserError;
 
-const VERSION_TO_SAVE:u64 = 1;
+const VERSION_TO_SAVE:u64 = 5;
 
 #[derive(Debug)]
 pub struct Service<D, O>
@@ -140,7 +140,7 @@ where
                                         if self.delta_version >= VERSION_TO_SAVE{
                                             println!("Trato de guardar");
                                             self.delta_version = 0;
-                                            //self.save_data();
+                                            self.save_data();
                                             println!("Ya guarde");
 
                                         }
@@ -176,22 +176,8 @@ where
  
 
     fn save_data(&mut self) {
-        println!("SERVER PERSISTO DATA");
-        let data = self.control_service.data.to_bytes();
-        let mut resp: Vec<u8> = Vec::new();
-
-        // Formato RESP para: SET <doc_name> <data>
-        resp.extend_from_slice(b"*3\r\n");
-        resp.extend_from_slice(b"$3\r\nSET\r\n");
-        resp.extend_from_slice(format!("${}\r\n", self.doc_name.len()).as_bytes());
-        resp.extend_from_slice(self.doc_name.as_bytes());
-        resp.extend_from_slice(b"\r\n");
-        resp.extend_from_slice(format!("${}\r\n", data.len()).as_bytes());
-        resp.extend_from_slice(&data);
-        resp.extend_from_slice(b"\r\n");
-
-        println!("Se quiere enviar {:?}", resp);
-       self.redis_stream.write_all(&resp).unwrap();
+        let bytes = self.control_service.data.to_bytes();
+       self.cluster_data.set(&self.doc_name, &bytes);
           
     }
 }
@@ -206,41 +192,3 @@ where
         self.save_data();
     }
 }
-
-   fn get_data<D>(socket: &mut TcpStream,doc_name: String)->Option<D>
-   where D: ParsableBytes{
-        socket.write_all(&get_data_resp(doc_name)); // Se llama al get
-        let mut reader = BufReader::new(socket.try_clone().unwrap());
-            println!("Servidor: Voy a leer");
-            match parse_resp_line(&mut reader) {
-                Err(e) => {
-                    eprintln!("Error leyendo del socket: {}", e);
-                    return None;
-                }
-                Ok(contenido) => {
-                    match contenido{
-                        RespMessage::BulkString(Some(bytes)) => {
-                            let data = D::from_bytes(&bytes)?;
-                            return Some(data.0);
-                        },
-                        RespMessage::Null(_) => None,
-                        _ => None,
-                    }
-                        
-                    }
-                }
-    }
-
-fn get_data_resp(doc_name: String) -> Vec<u8> {
-        println!("PARSEO EL GET");
-        let mut resp: Vec<u8> = Vec::new();
-
-        // Formato RESP para: SET <doc_name> <data>
-        resp.extend_from_slice(b"*2\r\n");
-        resp.extend_from_slice(b"$3\r\nGET\r\n");
-        resp.extend_from_slice(format!("${}\r\n", doc_name.len()).as_bytes());
-        resp.extend_from_slice(doc_name.as_bytes());
-        resp.extend_from_slice(b"\r\n");
-
-        resp
-    }
