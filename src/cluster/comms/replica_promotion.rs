@@ -36,7 +36,6 @@ pub fn start_promotion(
             .collect();
 
         if replicas.is_empty() {
-            println!("{:?}", known_nodes);
             println!("[PROMOTION] No hay réplicas disponibles para el master fallido {}", failed_master_id);
             return;
         }

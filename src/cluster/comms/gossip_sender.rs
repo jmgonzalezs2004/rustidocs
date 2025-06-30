@@ -89,7 +89,7 @@ pub fn set_gossip_data(
     known_nodes: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     k: u64,
 ) -> Option<(Vec<GossipEntry>, NodeId)> {
-    // Nodo no manda gossip a B si B está en la lista de los gossipeados.
+    // Nodo no manda gossip a B si B está en la lista de los gossippeados.
     let known_nodes_aux = known_nodes.read().unwrap();
 
     if known_nodes_aux.len() == 0 {

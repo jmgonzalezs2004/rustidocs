@@ -14,6 +14,7 @@ use std::{
 };
 use std::sync::{RwLockReadGuard, RwLockWriteGuard};
 use crate::cluster::types::SlotRange;
+use crate::cluster::utils::{read_string_from_buffer, read_u16_from_buffer};
 
 static MAX_AMOUNT_MASTERS: usize = 3;
 
@@ -55,22 +56,31 @@ impl JoinMessage {
     pub fn to_bytes(&self) -> Vec<u8> {
         // Serialización básica
         let mut result = Vec::new();
-        result.extend_from_slice(self.node_id.as_bytes());
-        result.push(0); // Separador
-        result.extend_from_slice(self.ip.as_bytes());
-        result.push(0);
+        
+        let node_id_bytes = self.node_id.as_bytes();
+        let node_id_len = node_id_bytes.len() as u16;
+        result.extend_from_slice(&node_id_len.to_be_bytes());
+        result.extend_from_slice(node_id_bytes);
+        
+        let ip_bytes = self.ip.as_bytes();
+        let ip_len = ip_bytes.len() as u16;
+        result.extend_from_slice(&ip_len.to_be_bytes());
+        result.extend_from_slice(ip_bytes);
+        
         result.extend_from_slice(&self.port.to_be_bytes());
         result
     }
 
     pub fn from_bytes(data: &[u8]) -> Result<Self, String> {
-        let parts: Vec<&[u8]> = data.split(|b| *b == 0).collect();
-        if parts.len() != 3 {
-            return Err("JoinMessage: expected 3 parts".to_string());
-        }
-        let node_id = String::from_utf8(parts[0].to_vec()).map_err(|e| e.to_string())?;
-        let ip = String::from_utf8(parts[1].to_vec()).map_err(|e| e.to_string())?;
-        let port = u16::from_be_bytes([parts[2][0], parts[2][1]]);
+        let mut cursor = std::io::Cursor::new(data);
+        
+        let id_len = read_u16_from_buffer(&mut cursor)?;
+        let node_id = read_string_from_buffer(&mut cursor, id_len as usize)?;
+        
+        let ip_len = read_u16_from_buffer(&mut cursor)?;
+        let ip = read_string_from_buffer(&mut cursor, ip_len as usize)?;
+        
+        let port = read_u16_from_buffer(&mut cursor)?;
 
         Ok(Self { node_id, ip, port })
     }
@@ -207,7 +217,6 @@ fn replace_master(
     );
     let _ = output_sender.send((new_node_id.clone(), *new_node_addr, Some(msg.serialize())));
 }
-
 
 /// Está para el caso "Tengo que asignar como master, pero me llegó siendo réplica, el master
 /// debe ser el que divida sus slots".

@@ -26,9 +26,9 @@ pub fn process_gossip_msg(
     //println!("# TRACKER {:?}", tracker);
     let pong_id = gossip_msg.get_pong_id();
     if pong_id != 0 {
-        println!("[PONG] Recibido pong con ID: {} de nodo: {}", pong_id, message.get_src_id());
-        tracker.remove_entry(pong_id);
-        println!("[PONG] Entrada removida del TimeTracker para pong_id: {}", pong_id);
+        //println!("[PONG] Recibido pong con ID: {} de nodo: {}", pong_id, message.get_src_id());
+        tracker.remove_entry(pong_id); 
+        //println!("[PONG] Entrada removida del TimeTracker para pong_id: {}", pong_id);
     }
     drop(tracker);
 
@@ -39,7 +39,7 @@ pub fn process_gossip_msg(
         message.get_src_id(),
     );
     if gossip_msg.get_ping_id() != NO_PING_ID {
-        println!("[PING] Enviando pong con ID: {} a nodo: {}", gossip_msg.get_ping_id(), message.get_src_id());
+        //println!("[PING] Enviando pong con ID: {} a nodo: {}", gossip_msg.get_ping_id(), message.get_src_id());
         send_pong(
             message.get_src_id(),
             message.get_addr(),

@@ -85,7 +85,7 @@ impl NodeFlags {
             aux.set(PFAIL);
         } else if self.is_set(FAIL) {
             aux.set(FAIL);
-        } else {
+        } else if self.is_set(CONNECTED) {
             aux.set(CONNECTED);
         }
         if self.is_set(MASTER) {

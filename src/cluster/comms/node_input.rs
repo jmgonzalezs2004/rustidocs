@@ -11,26 +11,20 @@ use crate::cluster::comms::replica_promotion::process_promotion_msg;
 use crate::cluster::sharding::rehash_message::process_rehash_msg;
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::time_tracker::TimeTracker;
-use crate::cluster::types::{
-    FAIL_TYPE, GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, NodeMessage, PROMOTION_TYPE, PUBSUB_TYPE,
-    REHASH_TYPE, REQUEST_PSYNC_TYPE,
-};
+use crate::cluster::types::{FAIL_TYPE, GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, NodeMessage, PROMOTION_TYPE, PUBSUB_TYPE, REHASH_TYPE, REQUEST_PSYNC_TYPE, CONNECTION_CLOSE_TYPE};
 use crate::pubsub::distributed_manager::PubSubMessage;
 use crate::security::tls_lite::{TlsServerStream, TlsServerConfig};
 use crate::storage::data_store::DataStore;
-use std::{
-    collections::HashMap,
-    io::{BufRead, BufReader, Write},
-    net::{SocketAddr, TcpListener, TcpStream},
-    sync::{Arc, RwLock, mpsc::Sender},
-    thread,
-};
+use std::{collections::HashMap, io, io::{BufRead, BufReader, Write}, net::{SocketAddr, TcpListener, TcpStream}, sync::{Arc, RwLock, mpsc::Sender}, thread};
+use std::io::{Read};
+use std::time::Instant;
+use std::time::Duration;
 
 pub static NODAL_COMMS_PORT: u16 = 10000;
 static PEEK_INTERVAL: u64 = 100;
 
 // Trait para streams que pueden ser usados en comunicación nodo-nodo
-trait NodeInputStream: std::io::Read + std::io::Write + Send {}
+trait NodeInputStream: Read + Write + Send {}
 
 impl NodeInputStream for TcpStream {}
 impl NodeInputStream for TlsServerStream {}
@@ -132,6 +126,10 @@ fn handle_connection(
     encryption_type: NodeInputEncryptionType,
 ) {
     // Aplicar encriptación según el tipo configurado
+    let aux = stream.peer_addr();
+    if let Err(e) = stream.set_read_timeout(Some(Duration::from_secs(15))) {
+        println!("Error when setting read timeout: {}", e);
+    }
     let encrypted_stream: Box<dyn NodeInputStream> = match encryption_type {
         NodeInputEncryptionType::None => {
             println!("[NI-CLUSTER] Conexión sin encriptación");
@@ -167,13 +165,14 @@ fn handle_connection(
                 // Mensaje procesado exitosamente, continuar
             }
             Err(e) => {
-                println!("[NI-CLUSTER] error al leer stream: {}. Cerrando conexión.", e);
+                println!("[NI-CLUSTER] error al leer stream: {:?}. Cerrando conexión con {:?}.", e, aux);
                 break; // Cerramos la conexión ante cualquier error de lectura
             }
         }
     }
     println!("[NI-CLUSTER] Closing node connection");
 }
+
 
 fn read_stream(
     buffer: &mut BufReader<Box<dyn NodeInputStream>>,
@@ -184,27 +183,85 @@ fn read_stream(
     pubsub_sender: &Sender<PubSubMessage>,
     data_store: &Arc<RwLock<DataStore>>,
 ) -> Result<(), String> {
-    let message = NodeMessage::from_bytes(buffer)?;
-    println!("[NI-CLUSTER] Recibí mensaje tipo: {}", message.get_request_type());
+    let mut line = Vec::new();
 
-    match message.get_request_type() {
-        GOSSIP_TYPE => {
-            process_gossip_msg(message, node_data, output_sender, known_nodes, tracker_lock)
-        }
-        JOIN_TYPE => process_join_msg(message, node_data, output_sender, known_nodes),
-        REHASH_TYPE => process_rehash_msg(message, node_data, known_nodes, output_sender),
-        FAIL_TYPE => process_node_fail_msg(message, node_data, known_nodes),
-        PROMOTION_TYPE => process_promotion_msg(message, node_data, known_nodes),
-        PUBSUB_TYPE => process_pubsub_msg(
-            message,
-            node_data,
-            known_nodes,
-            output_sender,
-            pubsub_sender,
-        ),
-        REQUEST_PSYNC_TYPE => process_psync_message(message, node_data, data_store, output_sender),
-        _ => Err("Wrong message type received".to_string()),
+    match read_until_sequence(buffer, b"<END>", &mut line) {
+        Ok(n) if n > 0 => {
+            let message = NodeMessage::from_bytes(&mut io::Cursor::new(line))?;
+            // No puedo hacer peek, cierro la conexión para que el stream no lea sin haber nada.
+            if message.get_request_type() == CONNECTION_CLOSE_TYPE {
+                println!("[NI-CLUSTER] Recibido mensaje de cierre de conexión");
+                return Err("[FALSE] Connection closed by peer".to_string());
+            }
+            println!("[NI-CLUSTER] Recibí mensaje tipo: {}", map_type_to_variable_name(message.get_request_type()));
+
+            match message.get_request_type() {
+                GOSSIP_TYPE => {
+                    process_gossip_msg(message, node_data, output_sender, known_nodes, tracker_lock)
+                }
+                JOIN_TYPE => process_join_msg(message, node_data, output_sender, known_nodes),
+                REHASH_TYPE => process_rehash_msg(message, node_data, known_nodes, output_sender),
+                FAIL_TYPE => process_node_fail_msg(message, node_data, known_nodes),
+                PROMOTION_TYPE => process_promotion_msg(message, node_data, known_nodes),
+                PUBSUB_TYPE => process_pubsub_msg(
+                    message,
+                    node_data,
+                    known_nodes,
+                    output_sender,
+                    pubsub_sender,
+                ),
+                REQUEST_PSYNC_TYPE => process_psync_message(message, node_data, data_store, output_sender),
+                _ => Err("[NI-CLUSTER] Wrong message type received".to_string()),
+            }
+        },
+        Ok(_) => Err("[NI-CLUSTER] Connection closed".to_string()),
+        // Catch WouldBlock errors separately if needed
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+            thread::sleep(Duration::from_millis(PEEK_INTERVAL));
+            Ok(())
+        },
+        Err(e) => Err(format!("Error reading from stream: {}", e)),
     }
+}
+
+/// Auxiliar para printear el tipo de mensaje recibido.
+fn map_type_to_variable_name(msg_type: u8) -> &'static str {
+    match msg_type {
+        GOSSIP_TYPE => "GOSSIP_TYPE",
+        JOIN_TYPE => "JOIN_TYPE",
+        REHASH_TYPE => "REHASH_TYPE",
+        FAIL_TYPE => "FAIL_TYPE",
+        PROMOTION_TYPE => "PROMOTION_TYPE",
+        PUBSUB_TYPE => "PUBSUB_TYPE",
+        REQUEST_PSYNC_TYPE => "REQUEST_PSYNC_TYPE",
+        _ => "UNKNOWN_TYPE",
+    }
+}
+
+/// Para leer hasta el delimitador multibyte.
+fn read_until_sequence(
+    reader: &mut BufReader<Box<dyn NodeInputStream>>,
+    delimiter: &[u8],
+    buffer: &mut Vec<u8>,
+) -> io::Result<usize> {
+    let mut temp = [0u8; 1024];
+    let mut total_read = 0;
+
+    loop {
+        let bytes_read = reader.read(&mut temp)?;
+        if bytes_read == 0 {
+            break;
+        }
+
+        buffer.extend_from_slice(&temp[..bytes_read]);
+        total_read += bytes_read;
+
+        if let Some(pos) = buffer.windows(delimiter.len()).position(|w| w == delimiter) {
+            buffer.truncate(pos + delimiter.len());
+            break;
+        }
+    }
+    Ok(total_read)
 }
 
 #[allow(dead_code)]

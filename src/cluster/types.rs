@@ -23,6 +23,8 @@ pub const PUBSUB_TYPE: u8 = 4;
 pub const PROMOTION_TYPE: u8 = 5; // Tipo de mensaje para promoción de réplicas
 pub const REQUEST_PSYNC_TYPE: u8 = 6; // Tipo de mensaje para solicitud de PSYNC
 pub const NEW_MASTER_TYPE: u8 = 7;
+pub const CONNECTION_CLOSE_TYPE: u8 = 0xFF;
+pub const MESSAGE_DELIMITER: &[u8; 5] = b"<END>";
 
 pub struct NodeMessage {
     src_id: NodeId,
@@ -70,6 +72,17 @@ impl NodeMessage {
         self.payload.clone()
     }
 
+    pub fn create_close_connection_msg() -> Self {
+        NodeMessage::new(
+            String::new(),
+            String::new(),
+            0,
+            CONNECTION_CLOSE_TYPE,
+            0,
+            Vec::new(),
+        )
+    }
+
     pub fn serialize(&self) -> Vec<u8> {
         let mut res = Vec::new();
 
@@ -87,6 +100,7 @@ impl NodeMessage {
         res.push(self.request_type);
         res.extend_from_slice(&self.payload_len.to_be_bytes());
         res.extend_from_slice(&self.payload);
+        res.extend_from_slice(MESSAGE_DELIMITER);
         res
     }
 
@@ -410,7 +424,7 @@ pub fn get_node_ip_for_slot(
 ) -> Option<SocketAddr> {
     let known_nodes_aux = known_nodes.read().unwrap();
     for (_node_id, neighbor) in known_nodes_aux.iter() {
-        println!("Neighbour {:?}, slot {:?}", neighbor, slot);
+        println!("[NODES] Conocido {:?}, slots {:?}", neighbor, slot);
         if neighbor.contains(&slot) {
             // Assuming KnownNode has `ip` and `port` fields similar to NodeSettings
             let addr_str = format!("{}:{}", neighbor.node_ip, neighbor.node_port);

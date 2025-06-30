@@ -9,7 +9,6 @@ use std::sync::{Arc, RwLock};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
-
 use crate::cluster::comms::{
     gossip_sender::GossipSender,
     join_message::JoinMessage,
@@ -295,11 +294,16 @@ impl ClusterNode {
                     length,
                     data,
                 );
-                
+
                 if let Err(e) = encrypted_stream.write_all(&aux.serialize()) {
                     println!("[CLUSTER] Error enviando JoinMessage: {}", e);
                 } else {
-                    println!("[CLUSTER] JoinMessage sent to {} via TLS", addr_clone);
+                    if let Err(e) = encrypted_stream.flush() {
+                        println!("[CLSUTER] Error flushing JOIN stream");
+                    }
+                    send_close_message(&mut encrypted_stream);
+                    drop(encrypted_stream);
+                    println!("[CLUSTER] JoinMessage sent and connection closing with {} via TLS", addr_clone);
                 }
             } else {
                 println!("[CLUSTER] couldn't connect with {}", addr_clone);
@@ -374,4 +378,9 @@ impl ClusterNode {
             PING_INTERVAL,
         );
     }
+}
+
+pub fn send_close_message(stream: &mut Box<dyn std::io::Write>) {
+    let msg = NodeMessage::create_close_connection_msg();
+    stream.write_all(&msg.serialize()).unwrap();
 }
