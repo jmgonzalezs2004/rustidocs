@@ -556,7 +556,7 @@ pub fn return_cluster_slots_data(node_data_lock: &Arc<RwLock<NodeData>>, known_n
         };
         if !map.contains_key(&slots) {
             let addr = node.get_addr();
-            let data = vec![addr.ip().to_string(), addr.port().to_string(), id.to_string(), role];
+            let data = vec![addr.ip().to_string(), (addr.port()-10000).to_string(), id.to_string(), role];
             map.insert(slots, vec![data]);
         } else {
             let mut data = map.get_mut(&slots).unwrap();

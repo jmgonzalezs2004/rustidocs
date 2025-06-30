@@ -38,33 +38,98 @@ impl ClusterManager{
 
     /// Se le pasa la ip a 1 nodo del cluster,
     /// Devuelve error si no se pudo conectar.
-    pub fn new(address: String,user: String, password: String) -> Result<Self,Error>{
+    pub fn new(address: String, user: String, password: String) -> Result<Self, Error> {
+        println!("[ClusterManager::new] Connecting to node at address: {}", address);
         let node_stream = TcpStream::connect(&address)?;
 
-        let mut cluster = Self{
+        let mut cluster = Self {
             active_node: node_stream,
-            node_address: address,
+            node_address: address.clone(),
             user,
             cluster_data: HashMap::new(),
             password,
         };
 
-        cluster.fill_cluster();
+        println!("[ClusterManager::new] Filling cluster data...");
+        cluster.fill_cluster().unwrap_or_else(|e| {
+            println!("[ClusterManager::new] Error filling cluster: {:?}", e);
+        });
 
-
-        for element in &cluster.cluster_data{
-            println!("{:?}",element)
+        for element in &cluster.cluster_data {
+            println!("[ClusterManager::new] Cluster data element: {:?}", element)
         }
 
         Ok(cluster)
     }
 
-    pub fn get(&mut self,key: &str) -> Result<Vec<u8>,ClusterError>{
+    pub fn get(&mut self, key: &str) -> Result<Vec<u8>, ClusterError> {
+        println!("[ClusterManager::get] Called with key: {}", key);
+        match self.ensure_correct_node(key) {
+            Ok(_) => println!("[ClusterManager::get] ensure_correct_node OK"),
+            Err(e) => {
+                println!("[ClusterManager::get] ensure_correct_node ERROR: {:?}", e);
+                return Err(e);
+            }
+        }
         let resp = create_get(key);
+        println!("[ClusterManager::get] Sending GET command: {:?}", String::from_utf8_lossy(&resp));
+        self.active_node.write_all(&resp).unwrap_or_else(|e| {
+            println!("[ClusterManager::get] Error writing to active_node: {:?}", e);
+        });
+        let result = self.get_response();
+        match &result {
+            Ok(val) => println!("[ClusterManager::get] Got value: {:?}", String::from_utf8_lossy(val)),
+            Err(e) => println!("[ClusterManager::get] get_response ERROR: {:?}", e),
+        }
+        result
+    }
 
-        self.active_node.write_all(&resp);
+    fn ensure_correct_node(&mut self, key: &str) -> Result<(), ClusterError> {
+        println!("[ClusterManager::ensure_correct_node] Calculating hash slot for key: {}", key);
+        let slot = hash_slot(key).unwrap();
+        println!("[ClusterManager::ensure_correct_node] Hash slot for key '{}': {}", key, slot);
+        if let Some(master_node) = self.find_master_for_slot(slot) {
+            let master_node_cloned = master_node.clone();
+            let ip = &master_node_cloned[0];
+            let port = &master_node_cloned[1];
+            let address = format!("{}:{}", ip, port);
+            println!("[ClusterManager::ensure_correct_node] Master node for slot {}: {} (current: {})", slot, address, self.node_address);
+            if self.node_address != address {
+                println!("[ClusterManager::ensure_correct_node] Switching active node to: {}", address);
+                self.switch_active_node(&master_node_cloned)?;
+            } else {
+                println!("[ClusterManager::ensure_correct_node] Already on correct node.");
+            }
+            Ok(())
+        } else {
+            println!("[ClusterManager::ensure_correct_node] Cannot find master for slot {}", slot);
+            Err(ClusterError::CannotGetClusterData)
+        }
+    }
 
-        self.get_response()
+    fn get_response(&mut self) -> Result<Vec<u8>, ClusterError> {
+        println!("[ClusterManager::get_response] Waiting for response...");
+        let mut reader = BufReader::new(&self.active_node);
+        if let Ok(message) = parse_resp_line(&mut reader) {
+            println!("[ClusterManager::get_response] Received message: {:?}", message);
+            match message {
+                RespMessage::Null(_) => {
+                    println!("[ClusterManager::get_response] Null response (key is empty)");
+                    Err(ClusterError::GetKeyIsEmpty)
+                }
+                RespMessage::BulkString(Some(data)) => {
+                    println!("[ClusterManager::get_response] BulkString data: {:?}", String::from_utf8_lossy(&data));
+                    Ok(data)
+                }
+                _ => {
+                    println!("[ClusterManager::get_response] Invalid data type in response");
+                    Err(ClusterError::GetInvalidData)
+                }
+            }
+        } else {
+            println!("[ClusterManager::get_response] Invalid Redis response");
+            Err(ClusterError::InvalidRedisResponse)
+        }
     }
 
     pub fn set(&mut self, key:&str, value: &[u8]) -> Result<(),ClusterError>{
@@ -121,19 +186,7 @@ impl ClusterManager{
         }
     }
 
-    fn get_response(&mut self)  -> Result<Vec<u8>,ClusterError>{
-            let mut reader = BufReader::new(&self.active_node);
-            if let Ok(message) = parse_resp_line(&mut reader) {
-                match message{
-                    RespMessage::Null(_) => Err(ClusterError::GetKeyIsEmpty),
-                    RespMessage::BulkString(Some(data)) => Ok(data),
-                    _ => Err(ClusterError::GetInvalidData),
-                }
-            }
-            else{
-                Err(ClusterError::InvalidRedisResponse)
-            }
-    }
+
 
     fn set_response(&mut self) -> Result<(),ClusterError> {
         self.discard_response();
@@ -141,16 +194,15 @@ impl ClusterManager{
     }
 
     fn find_master_for_slot(&self, slot: u16) -> Option<&NodeData> {
-    for ((start, end), nodes) in &self.cluster_data {
-        if slot >= *start && slot <= *end {
-            for node in nodes {
-                if node.len() > 3 && node[3] == "master" {
-                    return Some(node);
+        for ((start, end), nodes) in &self.cluster_data {
+            if slot >= *start && slot <= *end {
+                // The first node in the list is always the master node
+                if let Some(master_node) = nodes.get(0) {
+                    return Some(master_node);
                 }
             }
         }
-    }
-    None
+        None
     }
 
     fn switch_active_node(&mut self, node: &NodeData) -> Result<(), ClusterError> {
@@ -168,22 +220,6 @@ impl ClusterManager{
         }
     }
 
-    fn ensure_correct_node(&mut self, key: &str) -> Result<(), ClusterError> {
-    let slot = hash_slot(key).unwrap();
-    if let Some(master_node) = self.find_master_for_slot(slot) {
-        // Clone the node data to avoid holding an immutable borrow of self
-        let master_node_cloned = master_node.clone();
-        let ip = &master_node_cloned[0];
-        let port = &master_node_cloned[1];
-        let address = format!("{}:{}", ip, port);
-        if self.node_address != address {
-            self.switch_active_node(&master_node_cloned)?;
-        }
-        Ok(())
-    } else {
-        Err(ClusterError::CannotGetClusterData)
-    }
-}
 
     fn cluster_slots_response(&mut self) -> Result<HashMap<SlotRange, Vec<Vec<String>>>,ClusterError>{
         let mut reader = BufReader::new(&self.active_node);
