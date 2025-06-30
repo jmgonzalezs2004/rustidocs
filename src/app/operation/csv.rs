@@ -1,5 +1,8 @@
 use crate::app::operation::{generic::{Applicable, Transformable,ParsableBytes}, text::TextOperation};
 
+
+
+#[derive(Default,Debug,Clone)]
 pub struct SpreadSheet{
      data: Vec<Vec<String>>
 }
@@ -14,7 +17,7 @@ impl SpreadSheet{
     }
 }
 
-
+#[derive(Default,Debug,Clone)]
 pub struct SpreadOperation{
     row: usize, 
     column: usize,
@@ -39,6 +42,33 @@ impl Transformable for SpreadOperation {
     fn transform(&self, other: &Self) -> Self {
     let operation = self.operation.transform(&other.operation);
         Self { row: self.row, column: self.column, operation: operation }
+    }
+}
+
+impl ParsableBytes for SpreadOperation {
+    fn to_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend(&(self.row as u64).to_le_bytes());
+        bytes.extend(&(self.column as u64).to_le_bytes());
+        bytes.extend(self.operation.to_bytes());
+        bytes
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Option<(SpreadOperation, usize)> {
+        if bytes.len() < 16 {
+            return None;
+        }
+        let row = u64::from_le_bytes(bytes[0..8].try_into().ok()?) as usize;
+        let column = u64::from_le_bytes(bytes[8..16].try_into().ok()?) as usize;
+        let (operation, op_offset) = TextOperation::from_bytes(&bytes[16..])?;
+        Some((
+            SpreadOperation {
+                row,
+                column,
+                operation,
+            },
+            16 + op_offset,
+        ))
     }
 }
 

@@ -17,7 +17,7 @@ pub enum ClusterError{
 #[derive(Debug)]
 pub struct ClusterManager{
     // Place Holder de 1 solo nodo proximamente se deberian  tener mas
-    active_node: TcpStream,
+    pub active_node: TcpStream,
     node_address: String,
     subscribe_channels: HashMap<String,TcpStream>,
     user: String,
@@ -72,12 +72,11 @@ impl ClusterManager{
         let mut stream = self.create_stream(&address)?;
 
         let resp_message = create_subscribe(channel);
-        stream.write_all(&resp_message);
+        stream.write_all(&resp_message).unwrap();
 
         Ok(stream)
     
     }
-
 
  
     fn create_stream(&mut self, address:&str) -> Result<TcpStream,ClusterError>{
@@ -109,7 +108,7 @@ impl ClusterManager{
     fn create_subscribe(channel:&str) -> Vec<u8>{
         let mut resp: Vec<u8> = Vec::new();
 
-        resp.extend_from_slice(b"23\r\n");
+        resp.extend_from_slice(b"*2\r\n");
         resp.extend_from_slice(b"$9\r\nSUBSCRIBE\r\n");
         resp.extend_from_slice(format!("${}\r\n", channel.len()).as_bytes());
         resp.extend_from_slice(channel.as_bytes());
