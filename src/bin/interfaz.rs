@@ -47,10 +47,8 @@ fn main() -> Result<(), eframe::Error> {
 enum CurrentView {
     Login,
     MainApp,
-    TextJoin,
     TextEditor,
     SpreadsheetEditor,
-    CSVJoin,
 }
 
 struct RedisApp {
@@ -818,10 +816,6 @@ impl RedisApp {
                 if ui.button("📝 Crear Documento").clicked() {
                     self.show_document_creation_dialog = true;
                 }
-
-                if ui.button("🔗 Unirse a Documento").clicked() {
-                    self.show_remote_join_dialog = true;
-                }
             });
         });
 
@@ -943,7 +937,7 @@ impl RedisApp {
             ui.heading("📝 Editor de Texto");
             ui.horizontal(|ui| {
                 if ui.button("⬅️ Volver").clicked() {
-                    self.current_view = CurrentView::TextJoin;
+                    self.current_view = CurrentView::MainApp;
                 }
             });
 
@@ -989,32 +983,8 @@ impl RedisApp {
                 if ui.button("⬅️ Volver").clicked() {
                     self.current_view = CurrentView::MainApp;
                 }
-                if ui.button("💾 Guardar CSV").clicked() {
-                    self.save_spreadsheet_to_csv_dialog();
-                }
-                if ui.button("📂 Abrir CSV").clicked() {
-                    self.open_csv_file_requested = true;
-                }
             });
 
-            ui.horizontal(|ui| {
-                if ui.button("Agregar Fila").clicked() {
-                    let cols = self.spreadsheet_data.get(0).map_or(0, |row| row.len());
-                    self.spreadsheet_data.push(vec![String::new(); cols]);
-                    self.previous_spreadsheet_data
-                        .push(vec![String::new(); cols]);
-                }
-                if ui.button("Agregar Columna").clicked() {
-                    for (row, prev_row) in self
-                        .spreadsheet_data
-                        .iter_mut()
-                        .zip(self.previous_spreadsheet_data.iter_mut())
-                    {
-                        row.push(String::new());
-                        prev_row.push(String::new());
-                    }
-                }
-            });
 
             let mut cell_changed = false;
 
@@ -1212,9 +1182,7 @@ impl eframe::App for RedisApp {
             CurrentView::Login => self.render_login_screen(ctx),
             CurrentView::MainApp => self.render_main_app(ctx),
             CurrentView::TextEditor => self.render_text_editor(ctx),
-            CurrentView::TextJoin => self.render_join_text(ctx),
             CurrentView::SpreadsheetEditor => self.render_spreadsheet_editor(ctx),
-            CurrentView::CSVJoin => self.render_join_csv(ctx),
         }
 
         ctx.request_repaint_after(Duration::from_millis(100));
