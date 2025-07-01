@@ -12,10 +12,8 @@
 //! - Manejo robusto de errores con enums específicos
 
 // IMPORTS
-use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
 use std::collections::HashSet;
-use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 /// Errores específicos de tipos de comando
@@ -489,75 +487,40 @@ impl Command {
                 | Command::Smembers(_)
         )
     }
-}
 
-/// Contexto de ejecución para comandos.
-///
-/// Proporciona acceso al logger y otros recursos necesarios
-/// para la ejecución de comandos.
-pub struct Context {
-    /// Logger para registrar eventos
-    logger: Arc<AofLogger>,
-    // TODO: Acá también irían los datos extra que recibe por parámetro el pub/sub.
-}
-
-impl Context {
-    /// Crea una nueva instancia de Context.
-    ///
-    /// # Arguments
-    ///
-    /// * `logger` - Logger para registrar eventos
-    ///
-    /// # Returns
-    ///
-    /// Nueva instancia de `Context`
-    pub fn new(logger: Arc<AofLogger>) -> Self {
-        Self { logger }
-    }
-
-    /// Registra un mensaje de advertencia.
-    ///
-    /// # Arguments
-    ///
-    /// * `msg` - Mensaje a registrar
-    pub fn log_warning(&self, msg: String) {
-        self.logger.log_warning(msg);
-    }
-
-    /// Registra un mensaje de notificación.
-    ///
-    /// # Arguments
-    ///
-    /// * `msg` - Mensaje a registrar
-    pub fn log_notice(&self, msg: String) {
-        self.logger.log_notice(msg);
-    }
-
-    /// Registra un mensaje de error.
-    ///
-    /// # Arguments
-    ///
-    /// * `msg` - Mensaje a registrar
-    pub fn log_error(&self, msg: String) {
-        self.logger.log_error(msg);
-    }
-
-    /// Registra un mensaje de debug.
-    ///
-    /// # Arguments
-    ///
-    /// * `msg` - Mensaje a registrar
-    pub fn log_debug(&self, msg: String) {
-        self.logger.log_debug(msg);
-    }
-
-    /// Obtiene una referencia al logger.
-    ///
-    /// # Returns
-    ///
-    /// `&Arc<AofLogger>` - Referencia al logger
-    pub fn get_logger(&self) -> &Arc<AofLogger> {
-        &self.logger
+    /// Returns the name of the command
+    pub fn to_string(&self) -> String {
+        match self {
+            Command::Append(_, _) => "APPEND",
+            Command::Echo(_) => "ECHO",
+            Command::Get(_) => "GET",
+            Command::Getdel(_) => "GETDEL",
+            Command::Getrange(_, _, _) => "GETRANGE",
+            Command::Set(_, _) => "SET",
+            Command::Strlen(_) => "STRLEN",
+            Command::Substr(_, _, _) => "SUBSTR",
+            Command::Del(_) => "DEL",
+            Command::Llen(_) => "LLEN",
+            Command::Lpop(_, _) => "LPOP",
+            Command::Lpush(_, _) => "LPUSH",
+            Command::Lrange(_, _, _) => "LRANGE",
+            Command::Rpop(_, _) => "RPOP",
+            Command::Rpush(_, _) => "RPUSH",
+            Command::Sadd(_, _) => "SADD",
+            Command::Scard(_) => "SCARD",
+            Command::Sismember(_, _) => "SISMEMBER",
+            Command::Smembers(_) => "SMEMBERS",
+            Command::SMove(_, _, _) => "SMOVE",
+            Command::Spop(_, _) => "SPOP",
+            Command::BgSave => "BGSAVE",
+            Command::Save => "SAVE",
+            Command::Subscribe(_) => "SUBSCRIBE",
+            Command::Unsubscribe(_) => "UNSUBSCRIBE",
+            Command::Publish(_, _) => "PUBLISH",
+            Command::Meet(_) => "MEET",
+            Command::Slots => "SLOTS",
+        }
+        .to_string()
     }
 }
 
@@ -730,18 +693,6 @@ mod tests {
         assert!(!Command::Set("key".to_string(), "value".to_string()).is_read_only());
         assert!(!Command::Del(vec!["key".to_string()]).is_read_only());
         assert!(!Command::Sadd("key".to_string(), vec!["value".to_string()]).is_read_only());
-    }
-
-    #[test]
-    fn test_context_new() {
-        // Skip this test as it requires complex NodeConfigs setup
-        // The Context functionality is tested through the logging methods
-    }
-
-    #[test]
-    fn test_context_logging() {
-        // Skip this test as it requires complex NodeConfigs setup
-        // The logging methods are simple wrappers around the logger
     }
 
     #[test]

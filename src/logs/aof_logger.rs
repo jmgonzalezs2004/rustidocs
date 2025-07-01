@@ -115,7 +115,6 @@ impl AofLogger {
 
     /// Logs para mostrar acciones detalladamente.
     pub fn log_debug(&self, msg: String) {
-        println!("qusie loguear: {:?}", msg);
         self.sender
             .send(LogType::Debug(msg, self.role.clone()))
             .unwrap();

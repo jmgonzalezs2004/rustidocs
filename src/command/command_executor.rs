@@ -13,6 +13,7 @@
 //! - Integración con sistema PubSub
 
 // IMPORTS
+use crate::cluster::state::flags::{MASTER, NodeFlags};
 use crate::cluster::types::get_node_ip_for_slot;
 use crate::{
     cluster::{
@@ -71,6 +72,9 @@ pub enum CommandExecutorError {
 
     /// Error al obtener dependencia requerida
     MissingDependencyError(String),
+
+    /// Error de permisos
+    NotEnoughPermissions(String),
 }
 
 impl std::fmt::Display for CommandExecutorError {
@@ -105,6 +109,13 @@ impl std::fmt::Display for CommandExecutorError {
             }
             CommandExecutorError::MissingDependencyError(msg) => {
                 write!(f, "Dependencia requerida faltante: {}", msg)
+            }
+            CommandExecutorError::NotEnoughPermissions(msg) => {
+                write!(
+                    f,
+                    "No tienes los permisos necesarios para ejecutar el comando {}",
+                    msg
+                )
             }
         }
     }
@@ -288,6 +299,14 @@ impl CommandExecutor {
         instruction: &Instruction,
         command: &Command,
     ) -> Result<RespMessage, CommandExecutorError> {
+        let myself = self.data_lock.read().unwrap();
+        if NodeFlags::state_contains(myself.get_state(), MASTER) {
+            return Err(CommandExecutorError::NotEnoughPermissions(format!(
+                "{}",
+                command.to_string()
+            )));
+        }
+
         let mut guard = self.ds_guard.write().map_err(|e| {
             CommandExecutorError::DataStoreWriteError(Self::format_reading_error(
                 &instruction.instruction_type,
@@ -296,15 +315,13 @@ impl CommandExecutor {
             ))
         })?;
 
-        let response = command
-            .execute_write(&mut *guard, None, None)
-            .map_err(|e| {
-                CommandExecutorError::WriteCommandError(Self::format_op_error(
-                    &instruction.instruction_type,
-                    &instruction.arguments,
-                    &e,
-                ))
-            })?;
+        let response = command.execute_write(&mut *guard).map_err(|e| {
+            CommandExecutorError::WriteCommandError(Self::format_op_error(
+                &instruction.instruction_type,
+                &instruction.arguments,
+                &e,
+            ))
+        })?;
 
         self.counter += 1;
         Ok(RespMessage::from_response(response))
@@ -443,12 +460,7 @@ impl Command {
     ///
     /// * `WRONGTYPE` - El valor asociado a la clave no es del tipo soportado por la op
     /// * `CommandError` - Otros errores de ejecución
-    pub fn execute_write(
-        &self,
-        store: &mut DataStore,
-        _: Option<NodeConfigs>,
-        _: Option<Arc<AofLogger>>,
-    ) -> Result<ResponseType, CommandError> {
+    pub fn execute_write(&self, store: &mut DataStore) -> Result<ResponseType, CommandError> {
         match self {
             // STRING COMMANDS
             Command::Append(key, val) => str_concat(store, key, val),

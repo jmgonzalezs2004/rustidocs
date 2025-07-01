@@ -10,7 +10,6 @@ mod command_tests {
     use std::collections::HashSet;
 
     // CONSTANTES
-    //static ERR_WRONG_TYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
     static ERR_WRONG_NUM_ARGS: &str = "ERR wrong number of arguments for '_' command";
 
     // FUNCIONES AUXILIARES
@@ -54,7 +53,7 @@ mod command_tests {
     fn append_creates_a_new_value_on_non_existent_key() {
         let mut store = DataStore::new();
         let cmd = Command::Append("Moira".to_string(), "DPS".to_string());
-        let result = cmd.execute_write(&mut store, None, None);
+        let result = cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Int(3));
         assert_eq!(store.string_db.get("Moira").unwrap(), "DPS");
@@ -68,7 +67,7 @@ mod command_tests {
             .insert("Siblings".to_string(), "Hanzo".to_string());
 
         let cmd = Command::Append("Siblings".to_string(), "-Genji".to_string());
-        let result = cmd.execute_write(&mut store, None, None);
+        let result = cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Int(11));
         assert_eq!(store.string_db.get("Siblings").unwrap(), "Hanzo-Genji");
@@ -79,7 +78,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_set();
 
         let cmd = Command::Append("Maps".to_string(), "Redwood dam".to_string());
-        let result = cmd.execute_write(&mut store, None, None);
+        let result = cmd.execute_write(&mut store);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
@@ -89,7 +88,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_list();
 
         let cmd = Command::Append("DPS".to_string(), "McCree".to_string());
-        let result = cmd.execute_write(&mut store, None, None);
+        let result = cmd.execute_write(&mut store);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
@@ -111,7 +110,7 @@ mod command_tests {
             .insert("European".to_string(), HashSet::from(["Zarya".to_string()]));
 
         let del_cmd = Command::Del(vec!["Latino".to_string(), "Asian".to_string()]);
-        let result = del_cmd.execute_write(&mut store, None, None);
+        let result = del_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Int(2));
         assert!(store.string_db.get("Latino").is_none());
@@ -127,7 +126,7 @@ mod command_tests {
             .insert("Map".to_string(), "Petra".to_string());
 
         let del_cmd = Command::Del(vec!["DPS".to_string()]);
-        let result = del_cmd.execute_write(&mut store, None, None);
+        let result = del_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Int(0));
         assert!(store.string_db.get("Map").is_some());
@@ -145,7 +144,7 @@ mod command_tests {
             "DPS".to_string(),
             "SUP".to_string(),
         ]);
-        let result = del_cmd.execute_write(&mut store, None, None);
+        let result = del_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Int(0));
         assert!(store.string_db.get("Map").is_some());
@@ -162,7 +161,7 @@ mod command_tests {
             .insert("Map2".to_string(), vec!["Busan".to_string()]);
 
         let del_cmd = Command::Del(vec!["Map1".to_string(), "Map3".to_string()]);
-        let result = del_cmd.execute_write(&mut store, None, None);
+        let result = del_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Int(1));
         assert!(store.string_db.get("Map1").is_none());
@@ -180,7 +179,7 @@ mod command_tests {
             .insert("Map2".to_string(), vec!["Busan".to_string()]);
 
         let del_cmd = Command::Del(vec![]);
-        let result = del_cmd.execute_write(&mut store, None, None);
+        let result = del_cmd.execute_write(&mut store);
 
         let _exp_err = ERR_WRONG_NUM_ARGS.replace("_", "del");
         assert!(matches!(result.unwrap_err(), CommandError::WrongNumArgs));
@@ -305,7 +304,7 @@ mod command_tests {
             .insert("Ashe".to_string(), "B.O.B".to_string());
 
         let getdel_cmd = Command::Getdel("Ashe".to_string());
-        let result = getdel_cmd.execute_write(&mut store, None, None);
+        let result = getdel_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Str("B.O.B".to_string()));
         assert!(store.get("Ashe").is_none());
@@ -320,7 +319,7 @@ mod command_tests {
         );
 
         let getdel_cmd = Command::Getdel("Ashe".to_string());
-        let result = getdel_cmd.execute_write(&mut store, None, None);
+        let result = getdel_cmd.execute_write(&mut store);
 
         if let Some(list) = store.list_db.get("Ashe") {
             assert_eq!(list.len(), 2);
@@ -339,7 +338,7 @@ mod command_tests {
         store.set_db.insert("DPS".to_string(), set.clone());
 
         let getdel_cmd = Command::Getdel("DPS".to_string());
-        let result = getdel_cmd.execute_write(&mut store, None, None);
+        let result = getdel_cmd.execute_write(&mut store);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         assert!(store.set_db.get("DPS").is_some());
@@ -350,7 +349,7 @@ mod command_tests {
         let mut empty_store = DataStore::new();
 
         let getdel_cmd = Command::Getdel("NonExistent".to_string());
-        let result = getdel_cmd.execute_write(&mut empty_store, None, None);
+        let result = getdel_cmd.execute_write(&mut empty_store);
 
         assert_eq!(result.unwrap(), ResponseType::Null(None));
         assert!(empty_store.string_db.get("NonExistent").is_none());
@@ -452,7 +451,7 @@ mod command_tests {
     fn set_works() {
         let mut store = DataStore::new();
         let set_cmd = Command::Set("DPS_1".to_string(), "Junkrat".to_string());
-        let result = set_cmd.execute_write(&mut store, None, None);
+        let result = set_cmd.execute_write(&mut store);
 
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), ResponseType::Str("OK".to_string()));
@@ -467,7 +466,7 @@ mod command_tests {
             .insert("DPS".to_string(), vec!["Reaper".to_string()]);
 
         let set_cmd = Command::Set("DPS".to_string(), "Mei".to_string());
-        let result = set_cmd.execute_write(&mut store, None, None);
+        let result = set_cmd.execute_write(&mut store);
 
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), ResponseType::Str("OK".to_string()));
@@ -484,7 +483,7 @@ mod command_tests {
         store.set_db.insert("SUPS".to_string(), set_aux);
 
         let set_cmd = Command::Set("SUPS".to_string(), "Mercy".to_string());
-        let result = set_cmd.execute_write(&mut store, None, None);
+        let result = set_cmd.execute_write(&mut store);
 
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), ResponseType::Str("OK".to_string()));
@@ -676,7 +675,7 @@ mod command_tests {
         store.list_db.insert("EmptyList".to_string(), vec![]);
 
         let lpop_cmd = Command::Lpop("EmptyList".to_string(), 1);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert!(store.list_db.get("EmptyList").is_some());
@@ -688,7 +687,7 @@ mod command_tests {
         store.list_db.insert("EmptyList".to_string(), vec![]);
 
         let lpop_cmd = Command::Lpop("EmptyList".to_string(), 0);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert!(store.list_db.get("EmptyList").is_some());
@@ -702,7 +701,7 @@ mod command_tests {
             .insert("Ashe".to_string(), vec!["B.O.B".to_string()]);
 
         let lpop_cmd = Command::Lpop("Ashe".to_string(), 0);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert_eq!(store.list_db.get("Ashe").unwrap().len(), 1);
@@ -716,7 +715,7 @@ mod command_tests {
             .insert("Ashe".to_string(), vec!["B.O.B".to_string()]);
 
         let lpop_cmd = Command::Lpop("Ashe".to_string(), 1);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert_eq!(
             result.unwrap(),
@@ -730,7 +729,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_list();
 
         let lpop_cmd = Command::Lpop("DPS".to_string(), 0);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert_eq!(store.list_db.get("DPS").unwrap().len(), 5);
@@ -741,7 +740,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_list();
 
         let lpop_cmd = Command::Lpop("DPS".to_string(), 3);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert_eq!(
             result.unwrap(),
@@ -763,7 +762,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_list();
 
         let lpop_cmd = Command::Lpop("DPS".to_string(), 50);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert_eq!(
             result.unwrap(),
@@ -786,7 +785,7 @@ mod command_tests {
             .insert("WrongTypeStr".to_string(), "NotAList".to_string());
 
         let lpop_cmd = Command::Lpop("WrongTypeStr".to_string(), 0);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
@@ -799,7 +798,7 @@ mod command_tests {
             .insert("WrongTypeStr".to_string(), "NotAList".to_string());
 
         let lpop_cmd = Command::Lpop("WrongTypeStr".to_string(), 10);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
@@ -809,7 +808,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_list();
 
         let lpop_cmd = Command::Lpop("Maps".to_string(), 0);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Null(None));
     }
@@ -819,7 +818,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_list();
 
         let lpop_cmd = Command::Lpop("Maps".to_string(), 10);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Null(None));
     }
@@ -828,7 +827,7 @@ mod command_tests {
     fn lpop_nonexistent_key_with_0_arg() {
         let mut store = DataStore::new();
         let lpop_cmd = Command::Lpop("NonExistentKey".to_string(), 0);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Null(None));
     }
@@ -837,7 +836,7 @@ mod command_tests {
     fn lpop_nonexistent_key_with_more_than_1_arg() {
         let mut store = DataStore::new();
         let lpop_cmd = Command::Lpop("NonExistentKey".to_string(), 10);
-        let result = lpop_cmd.execute_write(&mut store, None, None);
+        let result = lpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Null(None));
     }
@@ -860,7 +859,7 @@ mod command_tests {
 
         // Ejecutar el comando Lpush para agregar un elemento al principio
         let lpush_cmd = Command::Lpush("DPS".to_string(), vec!["DVA".to_string()]);
-        let result = lpush_cmd.execute_write(&mut store, None, None);
+        let result = lpush_cmd.execute_write(&mut store);
 
         // Verificar que el resultado sea la longitud de la lista después de la operación
         assert_eq!(result.unwrap(), ResponseType::Int(4));
@@ -1113,7 +1112,7 @@ mod command_tests {
         store.list_db.insert("EmptyList".to_string(), vec![]);
 
         let rpop_cmd = Command::Rpop("EmptyList".to_string(), 1);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert!(store.list_db.get("EmptyList").is_some());
@@ -1125,7 +1124,7 @@ mod command_tests {
         store.list_db.insert("EmptyList".to_string(), vec![]);
 
         let rpop_cmd = Command::Rpop("EmptyList".to_string(), 0);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert!(store.list_db.get("EmptyList").is_some());
@@ -1139,7 +1138,7 @@ mod command_tests {
             .insert("Ashe".to_string(), vec!["B.O.B".to_string()]);
 
         let rpop_cmd = Command::Rpop("Ashe".to_string(), 0);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert_eq!(store.list_db.get("Ashe").unwrap().len(), 1);
@@ -1153,7 +1152,7 @@ mod command_tests {
             .insert("Ashe".to_string(), vec!["B.O.B".to_string()]);
 
         let rpop_cmd = Command::Rpop("Ashe".to_string(), 1);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert_eq!(
             result.unwrap(),
@@ -1167,7 +1166,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_list();
 
         let rpop_cmd = Command::Rpop("DPS".to_string(), 0);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert_eq!(store.list_db.get("DPS").unwrap().len(), 5);
@@ -1178,7 +1177,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_list();
 
         let rpop_cmd = Command::Rpop("DPS".to_string(), 3);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert_eq!(
             result.unwrap(),
@@ -1200,7 +1199,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_list();
 
         let rpop_cmd = Command::Rpop("DPS".to_string(), 50);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert_eq!(
             result.unwrap(),
@@ -1223,7 +1222,7 @@ mod command_tests {
             .insert("WrongTypeStr".to_string(), "NotAList".to_string());
 
         let rpop_cmd = Command::Rpop("WrongTypeStr".to_string(), 0);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
@@ -1236,7 +1235,7 @@ mod command_tests {
             .insert("WrongTypeStr".to_string(), "NotAList".to_string());
 
         let rpop_cmd = Command::Rpop("WrongTypeStr".to_string(), 10);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
@@ -1246,7 +1245,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_set();
 
         let rpop_cmd = Command::Rpop("Maps".to_string(), 0);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
@@ -1256,7 +1255,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_set();
 
         let rpop_cmd = Command::Rpop("Maps".to_string(), 10);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
@@ -1265,7 +1264,7 @@ mod command_tests {
     fn rpop_nonexistent_key_with_0_arg() {
         let mut store = DataStore::new();
         let rpop_cmd = Command::Rpop("NonExistentKey".to_string(), 0);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Null(None));
     }
@@ -1274,7 +1273,7 @@ mod command_tests {
     fn rpop_nonexistent_key_with_more_than_1_arg() {
         let mut store = DataStore::new();
         let rpop_cmd = Command::Rpop("NonExistentKey".to_string(), 10);
-        let result = rpop_cmd.execute_write(&mut store, None, None);
+        let result = rpop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Null(None));
     }
@@ -1285,7 +1284,7 @@ mod command_tests {
     fn rpush_with_no_previous_items_works() {
         let mut store = DataStore::new();
         let rpush_cmd = Command::Rpush("TANKS".to_string(), vec!["DVA".to_string()]);
-        let result = rpush_cmd.execute_write(&mut store, None, None);
+        let result = rpush_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Int(1));
         assert!(store.string_db.is_empty());
@@ -1305,7 +1304,7 @@ mod command_tests {
             "TANKS".to_string(),
             vec!["Reinhardt".to_string(), "Orisa".to_string()],
         );
-        let result = rpush_cmd.execute_write(&mut store, None, None);
+        let result = rpush_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Int(3));
         assert_eq!(store.list_db.len(), 1);
@@ -1327,7 +1326,7 @@ mod command_tests {
             "SUPPORT".to_string(),
             vec!["Ana".to_string(), "Moira".to_string()],
         );
-        let result = rpush_cmd.execute_write(&mut store, None, None);
+        let result = rpush_cmd.execute_write(&mut store);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
         assert_eq!(store.string_db.len(), 1);
         assert_eq!(store.string_db.get("SUPPORT").unwrap(), "Kiriko");
@@ -1344,7 +1343,7 @@ mod command_tests {
             "Maps".to_string(),
             vec!["King's Row".to_string(), "Gilbraltar".to_string()],
         );
-        let result = set_cmd.execute_write(&mut store, None, None);
+        let result = set_cmd.execute_write(&mut store);
 
         // La función debe retornar la cantidad de elementos insertados.
         assert_eq!(result.unwrap(), ResponseType::Int(2));
@@ -1367,7 +1366,7 @@ mod command_tests {
         );
 
         let set_cmd = Command::Sadd("Maps".to_string(), vec!["Antartica".to_string()]);
-        let result = set_cmd.execute_write(&mut store, None, None);
+        let result = set_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::Int(1));
         // Se espera que el set tenga 3 elementos.
@@ -1393,7 +1392,7 @@ mod command_tests {
             .insert("Ashe".to_string(), "B.O.B".to_string());
 
         let sadd_cmd = Command::Sadd("Ashe".to_string(), vec!["F.R.E.D".to_string()]);
-        let result_sadd = sadd_cmd.execute_write(&mut store, None, None);
+        let result_sadd = sadd_cmd.execute_write(&mut store);
 
         assert!(matches!(result_sadd.unwrap_err(), CommandError::WrongType));
         // La llave "Ashe" debe seguir en string_db.
@@ -1410,7 +1409,7 @@ mod command_tests {
             .insert("Ashe".to_string(), vec!["B.O.B".to_string()]);
 
         let sadd_cmd = Command::Sadd("Ashe".to_string(), vec!["F.R.E.D".to_string()]);
-        let result_sadd = sadd_cmd.execute_write(&mut store, None, None);
+        let result_sadd = sadd_cmd.execute_write(&mut store);
 
         assert!(matches!(result_sadd.unwrap_err(), CommandError::WrongType));
         // "Ashe" debe permanecer en el contenedor de listas.
@@ -1779,7 +1778,7 @@ mod command_tests {
             "Maps2".to_string(),
             "El Dorado".to_string(),
         );
-        let result = smove_cmd.execute_write(&mut store, None, None);
+        let result = smove_cmd.execute_write(&mut store);
 
         // Al no existir el set "Maps", no se mueve nada.
         assert_eq!(store.set_db.len(), 0);
@@ -1811,7 +1810,7 @@ mod command_tests {
             "DestinationSet".to_string(),
             "Petra".to_string(),
         );
-        let result = smove_cmd.execute_write(&mut store, None, None);
+        let result = smove_cmd.execute_write(&mut store);
 
         // Se espera que se mueva 1 (exitosamente).
         assert_eq!(result.unwrap(), ResponseType::Int(1));
@@ -1849,7 +1848,7 @@ mod command_tests {
             "Winton".to_string(),
             "Ball".to_string(),
         );
-        let result = smove_cmd.execute_write(&mut store, None, None);
+        let result = smove_cmd.execute_write(&mut store);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -1869,7 +1868,7 @@ mod command_tests {
             "Winton".to_string(),
             "Hammond".to_string(),
         );
-        let result = smove_cmd.execute_write(&mut store, None, None);
+        let result = smove_cmd.execute_write(&mut store);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -1889,7 +1888,7 @@ mod command_tests {
             "Hammond".to_string(),
             "Honey".to_string(),
         );
-        let result = smove_cmd.execute_write(&mut store, None, None);
+        let result = smove_cmd.execute_write(&mut store);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -1903,7 +1902,7 @@ mod command_tests {
             "Winton".to_string(),
             "Ball".to_string(),
         );
-        let result = smove_cmd.execute_write(&mut store, None, None);
+        let result = smove_cmd.execute_write(&mut store);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -1921,7 +1920,7 @@ mod command_tests {
             "Hammond".to_string(),
             "Glasses".to_string(),
         );
-        let result = smove_cmd.execute_write(&mut store, None, None);
+        let result = smove_cmd.execute_write(&mut store);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -1937,7 +1936,7 @@ mod command_tests {
             "Winton".to_string(),
             "Ball".to_string(),
         );
-        let result = smove_cmd.execute_write(&mut store, None, None);
+        let result = smove_cmd.execute_write(&mut store);
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
 
@@ -1949,7 +1948,7 @@ mod command_tests {
             "Winton".to_string(),
             "Ball".to_string(),
         );
-        let result = smove_cmd.execute_write(&mut empty_store, None, None);
+        let result = smove_cmd.execute_write(&mut empty_store);
         assert_eq!(result.unwrap(), ResponseType::Int(0));
     }
 
@@ -1964,7 +1963,7 @@ mod command_tests {
             "Hammond".to_string(),
             "Glasses".to_string(),
         );
-        let result = smove_cmd.execute_write(&mut store, None, None);
+        let result = smove_cmd.execute_write(&mut store);
         assert_eq!(result.unwrap(), ResponseType::Int(0));
     }
 
@@ -1979,7 +1978,7 @@ mod command_tests {
             "Winton".to_string(),
             "Glasses".to_string(),
         );
-        let result = smove_cmd.execute_write(&mut store, None, None);
+        let result = smove_cmd.execute_write(&mut store);
         assert_eq!(result.unwrap(), ResponseType::Int(0));
     }
 
@@ -1991,7 +1990,7 @@ mod command_tests {
         let set = HashSet::new();
         store.set_db.insert("Maps".to_string(), set);
         let spop_cmd = Command::Spop("Maps".to_string(), 0);
-        let result = spop_cmd.execute_write(&mut store, None, None);
+        let result = spop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert!(store.set_db.get("Maps").is_some());
@@ -2003,7 +2002,7 @@ mod command_tests {
         let set = HashSet::new();
         store.set_db.insert("Maps".to_string(), set);
         let spop_cmd = Command::Spop("Maps".to_string(), 5);
-        let result = spop_cmd.execute_write(&mut store, None, None);
+        let result = spop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert!(store.set_db.get("Maps").is_some());
@@ -2017,7 +2016,7 @@ mod command_tests {
             .insert("DPS".to_string(), HashSet::from(["Soldier:76".to_string()]));
 
         let spop_cmd = Command::Spop("DPS".to_string(), 1);
-        let result = spop_cmd.execute_write(&mut store, None, None);
+        let result = spop_cmd.execute_write(&mut store);
 
         assert_eq!(
             result.unwrap(),
@@ -2034,10 +2033,10 @@ mod command_tests {
             .insert("DPS".to_string(), HashSet::from(["Soldier:76".to_string()]));
 
         let spop_cmd = Command::Spop("DPS".to_string(), 1);
-        let _ = spop_cmd.execute_write(&mut store, None, None);
+        let _ = spop_cmd.execute_write(&mut store);
 
         let spop_cmd_again = Command::Spop("DPS".to_string(), 1);
-        let result = spop_cmd_again.execute_write(&mut store, None, None);
+        let result = spop_cmd_again.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert_eq!(store.set_db.get("DPS").unwrap().len(), 0);
@@ -2056,7 +2055,7 @@ mod command_tests {
         );
 
         let spop_cmd = Command::Spop("DPS".to_string(), 0);
-        let result = spop_cmd.execute_write(&mut store, None, None);
+        let result = spop_cmd.execute_write(&mut store);
 
         assert_eq!(result.unwrap(), ResponseType::List(vec![]));
         assert_eq!(store.set_db.get("DPS").unwrap().len(), 3);
@@ -2067,7 +2066,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_set();
 
         let spop_cmd = Command::Spop("Maps".to_string(), 2);
-        let result = spop_cmd.execute_write(&mut store, None, None);
+        let result = spop_cmd.execute_write(&mut store);
 
         let result_list = match result.unwrap() {
             ResponseType::List(list) => list,
@@ -2084,7 +2083,7 @@ mod command_tests {
         let mut store = set_up_data_store_with_multiple_items_set();
 
         let spop_cmd = Command::Spop("Maps".to_string(), 50);
-        let result = spop_cmd.execute_write(&mut store, None, None);
+        let result = spop_cmd.execute_write(&mut store);
 
         let result_list = match result.unwrap() {
             ResponseType::List(list) => list,
@@ -2106,7 +2105,7 @@ mod command_tests {
             .insert("Perú".to_string(), "Illari".to_string());
 
         let spop_cmd = Command::Spop("Perú".to_string(), 1);
-        let result = spop_cmd.execute_write(&mut store, None, None);
+        let result = spop_cmd.execute_write(&mut store);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
@@ -2119,7 +2118,7 @@ mod command_tests {
             .insert("AUS".to_string(), vec!["Junk*".to_string()]);
 
         let spop_cmd = Command::Spop("AUS".to_string(), 1);
-        let result = spop_cmd.execute_write(&mut store, None, None);
+        let result = spop_cmd.execute_write(&mut store);
 
         assert!(matches!(result.unwrap_err(), CommandError::WrongType));
     }
@@ -2128,7 +2127,7 @@ mod command_tests {
     fn spop_nonexistent_key() {
         let mut store = DataStore::new();
         let spop_cmd = Command::Spop("NonExistentKey".to_string(), 1);
-        let result = spop_cmd.execute_write(&mut store, None, None);
+        let result = spop_cmd.execute_write(&mut store);
         assert_eq!(result.unwrap(), ResponseType::Null(None));
     }
 }

@@ -19,7 +19,7 @@ fn test_string_commands() {
     // Ejecutar el comando directamente en el store
     {
         let mut store_guard = store.write().unwrap();
-        let result = set_cmd.execute_write(&mut *store_guard, None, None);
+        let result = set_cmd.execute_write(&mut *store_guard);
         assert!(result.is_ok());
     }
 
@@ -76,7 +76,7 @@ fn test_list_commands() {
 
     {
         let mut store_guard = store.write().unwrap();
-        let result = lpush_cmd.execute_write(&mut *store_guard, None, None);
+        let result = lpush_cmd.execute_write(&mut *store_guard);
         assert!(result.is_ok());
     }
 
@@ -128,7 +128,7 @@ fn test_set_commands() {
 
     {
         let mut store_guard = store.write().unwrap();
-        let result = sadd_cmd.execute_write(&mut *store_guard, None, None);
+        let result = sadd_cmd.execute_write(&mut *store_guard);
         assert!(result.is_ok());
     }
 
@@ -183,26 +183,20 @@ fn test_delete_commands() {
     {
         let mut store_guard = store.write().unwrap();
         let set_cmd = Command::Set("delete_key".to_string(), "value".to_string());
-        set_cmd
-            .execute_write(&mut *store_guard, None, None)
-            .unwrap();
+        set_cmd.execute_write(&mut *store_guard).unwrap();
 
         let lpush_cmd = Command::Lpush("delete_list".to_string(), vec!["item1".to_string()]);
-        lpush_cmd
-            .execute_write(&mut *store_guard, None, None)
-            .unwrap();
+        lpush_cmd.execute_write(&mut *store_guard).unwrap();
 
         let sadd_cmd = Command::Sadd("delete_set".to_string(), vec!["member1".to_string()]);
-        sadd_cmd
-            .execute_write(&mut *store_guard, None, None)
-            .unwrap();
+        sadd_cmd.execute_write(&mut *store_guard).unwrap();
     }
 
     // Test DELETE individual
     let del_cmd = Command::Del(vec!["delete_key".to_string()]);
     {
         let mut store_guard = store.write().unwrap();
-        let result = del_cmd.execute_write(&mut *store_guard, None, None);
+        let result = del_cmd.execute_write(&mut *store_guard);
         assert!(result.is_ok());
         match result.unwrap() {
             ResponseType::Int(deleted) => assert_eq!(deleted, 1),
@@ -221,7 +215,7 @@ fn test_delete_commands() {
     let del_cmd = Command::Del(vec!["delete_list".to_string(), "delete_set".to_string()]);
     {
         let mut store_guard = store.write().unwrap();
-        let result = del_cmd.execute_write(&mut *store_guard, None, None);
+        let result = del_cmd.execute_write(&mut *store_guard);
         assert!(result.is_ok());
         match result.unwrap() {
             ResponseType::Int(deleted) => assert_eq!(deleted, 2),
@@ -245,21 +239,9 @@ fn test_string_operations() {
         let set_cmd2 = Command::Set("key2".to_string(), "value2".to_string());
         let set_cmd3 = Command::Set("key3".to_string(), "value3".to_string());
 
-        assert!(
-            set_cmd1
-                .execute_write(&mut *store_guard, None, None)
-                .is_ok()
-        );
-        assert!(
-            set_cmd2
-                .execute_write(&mut *store_guard, None, None)
-                .is_ok()
-        );
-        assert!(
-            set_cmd3
-                .execute_write(&mut *store_guard, None, None)
-                .is_ok()
-        );
+        assert!(set_cmd1.execute_write(&mut *store_guard).is_ok());
+        assert!(set_cmd2.execute_write(&mut *store_guard).is_ok());
+        assert!(set_cmd3.execute_write(&mut *store_guard).is_ok());
     }
 
     // Verificar todos los valores
@@ -321,16 +303,8 @@ fn test_list_operations() {
             vec!["x".to_string(), "y".to_string(), "z".to_string()],
         );
 
-        assert!(
-            lpush_cmd1
-                .execute_write(&mut *store_guard, None, None)
-                .is_ok()
-        );
-        assert!(
-            lpush_cmd2
-                .execute_write(&mut *store_guard, None, None)
-                .is_ok()
-        );
+        assert!(lpush_cmd1.execute_write(&mut *store_guard).is_ok());
+        assert!(lpush_cmd2.execute_write(&mut *store_guard).is_ok());
     }
 
     // Verificar listas
@@ -390,16 +364,8 @@ fn test_set_operations() {
             ],
         );
 
-        assert!(
-            sadd_cmd1
-                .execute_write(&mut *store_guard, None, None)
-                .is_ok()
-        );
-        assert!(
-            sadd_cmd2
-                .execute_write(&mut *store_guard, None, None)
-                .is_ok()
-        );
+        assert!(sadd_cmd1.execute_write(&mut *store_guard).is_ok());
+        assert!(sadd_cmd2.execute_write(&mut *store_guard).is_ok());
     }
 
     // Verificar sets
@@ -464,9 +430,7 @@ fn test_wrong_type_errors() {
     {
         let mut store_guard = store.write().unwrap();
         let set_cmd = Command::Set("mixed_key".to_string(), "string_value".to_string());
-        set_cmd
-            .execute_write(&mut *store_guard, None, None)
-            .unwrap();
+        set_cmd.execute_write(&mut *store_guard).unwrap();
     }
 
     // Intentar usar comandos de list en un string (debería fallar)
