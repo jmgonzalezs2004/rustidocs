@@ -20,7 +20,7 @@ pub fn process_rehash_msg(
     if rehash_msg.get_id() == node_data.get_id() {
         node_data.set_slots(rehash_msg.get_slots());
         println!(
-            "[CLUSTER] Node slots updated {}: {:?}",
+            "\x1b[34m[CLUSTER] Slots actualizados del nodo {}: {:?}\x1b[0m",
             rehash_msg.get_id(),
             node_data.get_slots()
         );

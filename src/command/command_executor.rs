@@ -13,7 +13,7 @@
 //! - Integración con sistema PubSub
 
 // IMPORTS
-use crate::cluster::state::flags::{MASTER, NodeFlags};
+use crate::cluster::state::flags::{MASTER, NodeFlags, SLAVE};
 use crate::cluster::types::get_node_ip_for_slot;
 use crate::{
     cluster::{
@@ -113,7 +113,7 @@ impl std::fmt::Display for CommandExecutorError {
             CommandExecutorError::NotEnoughPermissions(msg) => {
                 write!(
                     f,
-                    "No tienes los permisos necesarios para ejecutar el comando {}",
+                    "No tenés los permisos necesarios para ejecutar el comando {}",
                     msg
                 )
             }
@@ -306,6 +306,7 @@ impl CommandExecutor {
                 command.to_string()
             )));
         }
+        drop(myself);
 
         let mut guard = self.ds_guard.write().map_err(|e| {
             CommandExecutorError::DataStoreWriteError(Self::format_reading_error(

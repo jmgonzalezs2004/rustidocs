@@ -42,7 +42,7 @@ pub fn start_promotion(
 
         if replicas.is_empty() {
             println!(
-                "[PROMOTION] No hay réplicas disponibles para el master fallido {}",
+                "\x1b[31m[PROMOTION] No hay réplicas disponibles para el master fallido {}\x1b[0m",
                 failed_master_id
             );
             return;
@@ -144,7 +144,7 @@ pub fn process_promotion_msg(
                 failed_master.set_last_pong_time(Some(DEFINITIVE_FAILURE));
             }
             println!(
-                "[PROMOTION] Réplica {} promovida exitosamente a master",
+                "\x1b[32m[PROMOTION] Réplica {} promovida exitosamente a master\x1b[0m",
                 candidate_id
             );
         } else if myself.get_master_id().unwrap() == *failed_master_id {

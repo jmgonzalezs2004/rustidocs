@@ -44,6 +44,25 @@ pub enum NodeInputEncryptionType {
     Tls,
 }
 
+pub fn start_listening(
+    node_data_lock: Arc<RwLock<NodeData>>,
+    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
+    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+    tracker_lock: Arc<RwLock<TimeTracker>>,
+    pubsub_sender: Sender<PubSubMessage>,
+    data_store: Arc<RwLock<DataStore>>,
+) {
+    start_listening_with_encryption(
+        node_data_lock,
+        output_sender,
+        known_nodes,
+        tracker_lock,
+        pubsub_sender,
+        data_store,
+        NodeInputEncryptionType::None,
+    );
+}
+
 pub fn start_listening_with_encryption(
     node_data_lock: Arc<RwLock<NodeData>>,
     output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,

@@ -333,6 +333,12 @@ impl Instruction {
                     self.instruction_type.clone(),
                 ))
             }
+            "AUTH" =>{
+                if self.arguments.len() != 2{
+                    return Err(wrong_arg_count("AUTH"));
+                }
+                Ok(Command::Auth(self.arguments[0].clone(), self.arguments[1].clone()))
+            },
             _ => Err(InstructionError::UnknownCommand(
                 self.instruction_type.clone(),
             )),
@@ -529,4 +535,6 @@ mod tests {
         assert!(debug_str.contains("UnknownCommand"));
         assert!(debug_str.contains("TEST"));
     }
+
+    // TODO: Test para auth
 }

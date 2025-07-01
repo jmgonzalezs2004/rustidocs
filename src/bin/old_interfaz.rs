@@ -113,10 +113,10 @@ impl RedisApp {
         println!("Conectando a: {}", address);
 
         let main_stream = TcpStream::connect(&address).ok();
-        let sub_stream = TcpStream::connect(&address).ok();
+        let mut sub_stream = TcpStream::connect(&address).ok();
 
         // Configurar hilo de escucha para pub/sub
-        Self::setup_pubsub_listener(&sub_stream, &incoming_messages, &sub_active);
+        Self::setup_pubsub_listener(&mut sub_stream, &incoming_messages, &sub_active);
 
         Self {
             message: String::new(),
@@ -139,11 +139,26 @@ impl RedisApp {
     /// * `incoming_messages` - Buffer compartido para mensajes recibidos
     /// * `sub_active` - Flag compartido para el estado de suscripción
     fn setup_pubsub_listener(
-        sub_stream: &Option<TcpStream>,
+        sub_stream: &mut Option<TcpStream>,
         incoming_messages: &Arc<Mutex<String>>,
         sub_active: &Arc<Mutex<bool>>,
     ) {
-        if let Some(stream) = sub_stream {
+        if let Some(stream) = sub_stream.as_mut() {
+            thread::sleep(Duration::from_millis(500));
+            let _ = stream.write_all(b"*3\r\n$4\r\nAUTH\r\n$6\r\npubsub\r\n$6\r\npubsub\r\n");
+            let _ = stream.flush();
+            //thread::sleep(Duration::from_millis(500));
+            let mut buffer = [0u8; DEFAULT_BUFFER_SIZE];
+            match stream.read(&mut buffer) {
+                Ok(n) => {
+                    println!("{:?}", buffer);
+                },
+                Err(_) => {
+                    println!("Error al leer del servidor");   
+                }
+            }
+            
+            
             if let Ok(mut clone) = stream.try_clone() {
                 let msg_buffer = Arc::clone(incoming_messages);
                 let flag = Arc::clone(sub_active);

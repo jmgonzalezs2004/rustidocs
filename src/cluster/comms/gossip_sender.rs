@@ -62,7 +62,7 @@ impl GossipSender {
                 node_id
             );
             println!(
-                "[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para {}",
+                "\x1b[33m[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para {}\x1b[0m",
                 node_id
             );
             start_pfail_procedure(

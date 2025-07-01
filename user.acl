@@ -1,0 +1,9 @@
+user super >1234 *
+
+user admin >admin +GET +SET +DEL +PING +INFO +FLUSHALL +MEET
+
+user lector >lectura +GET +EXISTS +PING
+
+user pubsub >pubsub *
+
+user nada >123 

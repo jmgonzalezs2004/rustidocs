@@ -1,9 +1,11 @@
 use crate::command::Instruction;
 use crate::network::resp_parser::parse_resp_line;
-
+use crate::security::users::user_base::{UserBase};
+use crate::security::types::ValidationError;
 use super::resp_message::RespMessage;
 use crate::logs::aof_logger::AofLogger;
 use std::io::{BufReader, Read, Write};
+use crate::security::users::permissions::Permissions;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
@@ -17,6 +19,9 @@ pub struct ClientInput {
     instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
     output_sender: Sender<RespMessage>,
     logger: Arc<AofLogger>,
+    user_base: Arc<UserBase>,
+    is_logged: bool,
+    permission: Permissions,
 }
 
 impl ClientInput {
@@ -26,6 +31,8 @@ impl ClientInput {
         connection: Box<dyn ClientConnection>,
         output_sender: Sender<RespMessage>,
         logger: Arc<AofLogger>,
+        user_base: Arc<UserBase>,
+
     ) -> Self {
         Self {
             client_id,
@@ -33,11 +40,15 @@ impl ClientInput {
             connection,
             output_sender,
             logger,
+            user_base,
+            is_logged: false,
+            permission: Permissions::new(),
         }
     }
 
     pub fn run(&mut self) {
         let mut reader = BufReader::new(self.connection.as_mut());
+        // self.output_sender.send(RespMessage::SimpleString("Debes iniciar sesion con AUTH user password".to_string()));  TODO: Ver si era la que daba problemas
 
         loop {
             // Llama a resp_parser para parsear el mensaje -> devuelve RespMessage
@@ -82,15 +93,51 @@ impl ClientInput {
                 break; // Terminar ejecución
             }
 
-            // Enviar la instruccion y el canal de respeusta al command executor
-            if let Err(e) = self.instruction_sender.send((
-                self.client_id.clone(),
-                instruction,
-                self.output_sender.clone(),
-            )) {
-                eprintln!("Error al enviar la instrucción al ejecutor: {}", e);
-                break;
+            if self.is_logged{
+                if self.permission.is_permited(&instruction.instruction_type){
+                    // Enviar la instruccion y el canal de respeusta al command executor
+                    if let Err(e) = self.instruction_sender.send((
+                        self.client_id.clone(),
+                        instruction,
+                        self.output_sender.clone(),
+                    )) {
+                        eprintln!("Error al enviar la instrucción al ejecutor: {}", e);
+                        break;
+                    }
+                }
+                else {
+                    eprintln!("La instruccion no esta permitida para el usuario");
+                    self.output_sender.send(RespMessage::SimpleString("La instruccion no esta permitida para el usuario".to_string())).unwrap();
+                }
             }
+            else{
+                if instruction.instruction_type == "AUTH"{
+                    match self.user_base.validate_user(&instruction.arguments[0], &instruction.arguments[1]){
+                        Ok(permissions) => {
+                            self.permission = permissions;
+                            self.is_logged = true;
+                            println!("Usuario logeado correctamente");
+                            self.output_sender.send(RespMessage::SimpleString("Usuario logeado correctamente".to_string())).unwrap();
+
+
+                        }
+                        Err(ValidationError::IncorrectPassword) => {
+                            println!("Contraseña incorrecta");
+                            self.output_sender.send(RespMessage::Error("La contraseña ingresada es incorrecta".to_string())).unwrap();
+                        }
+                        Err(ValidationError::UserNotFound) => {
+                            println!("El usuario ingresado no existe");
+                            self.output_sender.send(RespMessage::Error("El usuario ingresado no existe".to_string())).unwrap();
+                        }
+                    }
+                }
+                else{
+                    println!("Usuario no logeado trata de enviar instruccion");
+                    self.output_sender.send(RespMessage::Error("Debes iniciar sesion con AUTH user password".to_string())).unwrap();
+                }
+
+            }
+
         }
     }
 }
@@ -105,9 +152,10 @@ mod tests {
     use std::sync::mpsc;
     use std::thread;
     use std::time::Duration;
+    use crate::security::users::user::User;
 
-    fn setup_listener_and_client() -> (TcpStream, TcpStream) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    fn setup_listener_and_client(port: u16) -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind(format!("127.0.0.1:{}", port)).unwrap();
         let addr = listener.local_addr().unwrap();
         let client = TcpStream::connect(addr).unwrap();
         let (server, _) = listener.accept().unwrap();
@@ -116,30 +164,41 @@ mod tests {
 
     #[test]
     fn test_client_input_ping() {
-        let (mut client, server_socket) = setup_listener_and_client();
-
+        let (mut client, server_socket) = setup_listener_and_client(12343);
         let (instruction_tx, instruction_rx) = mpsc::channel();
         let (output_tx, output_rx) = mpsc::channel();
-
         // Mensaje PING como RESP: *1\r\n$4\r\nPING\r\n
-        let ping_command = b"*1\r\n$4\r\nPING\r\n";
-        client.write_all(ping_command).unwrap();
-        client.flush().unwrap();
-        let settings = NodeConfigs::new(&"./tests/utils/redis.conf".to_string()).unwrap();
+
+        let settings = NodeConfigs::new(&"./tests/utils/test_c_i_1.conf".to_string()).unwrap();
         let logger = AofLogger::new(settings);
 
+        let mut permissions = Permissions::new();
+        permissions.set_super();
+        let user = User::new("user".to_string(), "pass".to_string(), permissions);
+        let mut user_base = UserBase::new();
+        user_base.add_user(user);
+
         // Hilo que corre el ClientInput
-        thread::spawn(move || {
+        let _ = thread::spawn(move || {
             let mut client_input = ClientInput::new(
                 "AA000".to_string(),
                 instruction_tx,
                 Box::new(server_socket),
                 output_tx,
                 logger,
+                Arc::new(user_base),
             );
             client_input.run();
         });
+        let auth = b"*3\r\n$4\r\nAUTH\r\n$4\r\nuser\r\n$4\r\npass\r\n";
+        client.write_all(auth).unwrap();
+        client.flush().unwrap();
+        let _ = output_rx.recv_timeout(Duration::from_secs(1)).unwrap();
 
+        let ping_command = b"*1\r\n$4\r\nPING\r\n";
+        client.write_all(ping_command).unwrap();
+        client.flush().unwrap();
+        
         // Ejecutar el mock del command_executor
         let (_, instr, responder) = instruction_rx.recv().unwrap();
         assert_eq!(instr.instruction_type, "PING");
@@ -159,29 +218,42 @@ mod tests {
     fn test_client_input_disconnect() {
         use std::time::Duration;
 
-        let (mut client, server_socket) = setup_listener_and_client();
+        let (mut client, server_socket) = setup_listener_and_client(12342);
 
         let (instruction_tx, instruction_rx) = mpsc::channel();
         let (output_tx, output_rx) = mpsc::channel();
 
         // Comando RESP para DISCONNECT: *1\r\n$10\r\nDISCONNECT\r\n
-        let disconnect_command = b"*1\r\n$10\r\nDISCONNECT\r\n";
-        client.write_all(disconnect_command).unwrap();
-        client.flush().unwrap();
-        let settings = NodeConfigs::new(&"./tests/utils/redis.conf".to_string()).unwrap();
+        let settings = NodeConfigs::new(&"./tests/utils/test_c_i_2.conf".to_string()).unwrap();
         let logger = AofLogger::new(settings);
-        // Ejecutar ClientInput
-        thread::spawn(move || {
+
+        let mut permissions = Permissions::new();
+        permissions.set_super();
+        let user = User::new("user".to_string(), "pass".to_string(), permissions);
+        let mut user_base = UserBase::new();
+        user_base.add_user(user);
+
+        // Hilo que corre el ClientInput
+        let _ = thread::spawn(move || {
             let mut client_input = ClientInput::new(
                 "AA000".to_string(),
                 instruction_tx,
                 Box::new(server_socket),
                 output_tx,
                 logger,
+                Arc::new(user_base),
             );
             client_input.run();
         });
 
+        let auth = b"*3\r\n$4\r\nAUTH\r\n$4\r\nuser\r\n$4\r\npass\r\n";
+        client.write_all(auth).unwrap();
+        client.flush().unwrap();
+        let _ = output_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+
+        let disconnect_command = b"*1\r\n$10\r\nDISCONNECT\r\n";
+        client.write_all(disconnect_command).unwrap();
+        client.flush().unwrap();
         // Verificar que NO haya llegado Instruction::Disconnect al command_executor
         assert!(instruction_rx.recv_timeout(Duration::from_secs(1)).is_err());
 

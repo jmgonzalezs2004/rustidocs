@@ -162,7 +162,7 @@ pub fn process_node_fail_msg(
         failing_id
     );
     println!(
-        "[FAIL_MSG] Recibido mensaje de FAIL de {} para nodo: {}",
+        "\x1b[31m[[FAIL_MSG] Recibido mensaje de FAIL de {} para nodo: {}\x1b[0m",
         sender_id, failing_id
     );
 
@@ -192,7 +192,7 @@ pub fn process_node_fail_msg(
         fail_msg.get_sender_id(),
     );
     println!(
-        "[FAIL_MSG] Procesamiento de mensaje FAIL completado para nodo: {}",
+        "\x1b[31m[[FAIL_MSG] Procesamiento de mensaje FAIL completado para nodo: {}\x1b[0m",
         failing_id
     );
     Ok(())

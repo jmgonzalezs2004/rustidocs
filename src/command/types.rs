@@ -15,6 +15,7 @@
 use crate::network::RespMessage;
 use std::collections::HashSet;
 use std::sync::mpsc::Sender;
+use std::sync::Arc;
 
 /// Errores específicos de tipos de comando
 #[derive(Debug, Clone, PartialEq)]
@@ -419,6 +420,9 @@ pub enum Command {
     /// que posee el nodo al cual el cliente
     /// está conectado.
     Slots,
+
+    // LOG COMMAND
+    Auth(String,crate::security::types::Password),
 }
 
 impl Command {
@@ -464,6 +468,9 @@ impl Command {
 
             // Cluster commands
             Command::Meet(_) | Command::Slots => "CLUSTER",
+
+            // Log commands
+            Command::Auth(_,_) => "LOG",
         }
     }
 

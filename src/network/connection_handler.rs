@@ -21,6 +21,8 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender};
+use crate::security::users::user_base::UserBase;
+use std::sync::mpsc::channel;
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 
@@ -59,6 +61,7 @@ impl Write for ClientStream {
 impl ClientStream {
     fn try_clone(&self) -> std::io::Result<ClientStream> {
         match self {
+            // TODO: Posible problema a lvl cifrado cliente-user
             ClientStream::Tcp(stream) => stream.try_clone().map(ClientStream::Tcp),
             ClientStream::Tls(_) => {
                 // TlsServerStream no implementa try_clone, así que devolvemos un error
@@ -135,9 +138,10 @@ pub struct Handler {
     /// Canal para recibir señales de desconexión
     disconnect_receiver: Receiver<String>,
     /// Configuración del nodo
-    settings: NodeConfigs,
+    configs: NodeConfigs,
     /// Logger para eventos del servidor
     logger: Arc<AofLogger>,
+    user_base: Arc<UserBase>,
 }
 
 impl Handler {
@@ -146,7 +150,7 @@ impl Handler {
     /// # Arguments
     ///
     /// * `instruction_sender` - Canal para enviar instrucciones al ejecutor
-    /// * `settings` - Configuración del nodo
+    /// * `configs` - Configuración del nodo
     /// * `logger` - Logger para eventos del servidor
     ///
     /// # Returns
@@ -154,18 +158,25 @@ impl Handler {
     /// Nueva instancia de Handler
     pub fn new(
         instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
-        settings: NodeConfigs,
+        configs: NodeConfigs,
         logger: Arc<AofLogger>,
+        user_base: UserBase
     ) -> Self {
-        let (disconnect_sender, disconnect_receiver) = mpsc::channel();
+        let (disconnect_sender, disconnect_receiver) = channel();
+        /*let mut supervisor = Supervisor::new(disconnect_receiver);
+        let supervisor_thread = thread::spawn( move ||{
+            supervisor.init();
+        });*/
+
         Self {
-            instruction_sender,
-            connections: Vec::new(),
-            settings,
-            logger,
             next_id: "AAA000".to_string(),
-            disconnect_receiver,
+            connections: Vec::new(),
+            instruction_sender,
             disconnect_sender,
+            disconnect_receiver,
+            configs,
+            logger,
+            user_base: Arc::new(user_base),
         }
     }
 
@@ -215,12 +226,12 @@ impl Handler {
     ///
     /// `Result<(), ConnectionHandlerError>` - Resultado de la operación
     fn receive_connection(&mut self) -> Result<(), ConnectionHandlerError> {
-        let addr = self.settings.get_addr();
+        let addr = self.configs.get_addr();
         let listener = TcpListener::bind(addr)
             .map_err(|e| ConnectionHandlerError::BindError(e.to_string()))?;
 
         self.logger
-            .log_notice(format!("Server listening on {}", self.settings.get_addr()));
+            .log_notice(format!("Server listening on {}", self.configs.get_addr()));
 
         loop {
             let (client_stream, socket_addr) = listener
@@ -272,6 +283,7 @@ impl Handler {
         let instruction_sender_clone = self.instruction_sender.clone();
         let client_id = self.next_id.clone();
         let client_logger = self.logger.clone();
+        let clone_user_base = self.user_base.clone();
 
         let input = thread::spawn(move || {
             let mut client = ClientInput::new(
@@ -280,6 +292,7 @@ impl Handler {
                 Box::new(client_stream_clone),
                 output_sender,
                 client_logger,
+                clone_user_base,
             );
             let _ = client.run();
         });
@@ -303,6 +316,7 @@ impl Handler {
 
         let client_id = self.next_id.clone();
         self.connections.push((client_id, input, output));
+        //self.disconnect_sender_si.send(SupervisorInstruction::Add(self.next_id.clone(), (input, output))).unwrap();
         Ok(())
     }
 
@@ -368,12 +382,10 @@ impl Handler {
                 // Si no se puede leer, asumir que es TCP normal
                 self.logger
                     .log_notice("Asumiendo conexión TCP normal".to_string());
-
                 // Restaurar timeout normal
                 tcp_stream.set_read_timeout(None).map_err(|e| {
                     ConnectionHandlerError::TlsError(format!("Error restaurando timeout: {}", e))
                 })?;
-
                 Ok(ClientStream::Tcp(tcp_stream))
             }
         }
@@ -388,6 +400,7 @@ impl Handler {
         let instruction_sender_clone = self.instruction_sender.clone();
         let client_id = self.next_id.clone();
         let client_logger = self.logger.clone();
+        let user_base = self.user_base.clone();
 
         let input = thread::spawn(move || {
             let mut client = ClientInput::new(
@@ -396,6 +409,7 @@ impl Handler {
                 Box::new(client_stream),
                 output_sender,
                 client_logger,
+                user_base,
             );
             let _ = client.run();
         });
@@ -519,15 +533,26 @@ impl Handler {
 mod tests {
     use super::*;
     use std::sync::mpsc;
+    use std::time::Duration;
+    use crate::command::Instruction;
+    use crate::config::node_configs::NodeConfigs;
+    use crate::logs::aof_logger::AofLogger;
+    use crate::network::RespMessage;
+    use crate::network::connection_handler::Handler;
+    use crate::security::users::permissions::Permissions;
+    use crate::security::users::user::User;
+    use crate::security::users::user_base::UserBase;
 
     /// Crea un handler de prueba con configuración básica.
     fn create_test_handler() -> Handler {
         let (instruction_tx, _) = mpsc::channel();
         let settings = NodeConfigs::new("./tests/utils/redis.conf").unwrap();
         let logger = AofLogger::new(settings.clone());
+        let user_base = UserBase::new();
 
-        Handler::new(instruction_tx, settings, logger)
+        Handler::new(instruction_tx, settings, logger, user_base)
     }
+
 
     #[test]
     fn test_handler_new() {
@@ -597,8 +622,8 @@ mod tests {
         assert_eq!(format!("{:?}", error), "AcceptError(\"test error\")");
     }
 
-    #[test]
-    fn test_handler_acepta_conexion_y_procesa_comando() {
+    #[test] // TODO: Ver nombre!!!
+    fn test_handler_acepta_conexion_y_procesa_comando2() {
         // Este test requiere un listener real, por lo que se mantiene como estaba
         // pero se adapta para usar el nuevo manejo de errores
         let handler = create_test_handler();

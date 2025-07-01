@@ -1,5 +1,14 @@
 //! Módulo encargado de manejar el ciclo de vida del nodo dentro del cluster.
 
+use std::collections::HashMap;
+use std::error::Error;
+use std::io::Write;
+use std::net::{SocketAddr, TcpStream};
+use std::str::FromStr;
+use std::sync::{Arc, RwLock};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::thread;
+use std::time::Duration;
 use crate::cluster::comms::{
     gossip_sender::GossipSender,
     join_message::JoinMessage,
@@ -21,13 +30,8 @@ use crate::pubsub::{
 use crate::storage::{
     data_store::DataStore, disk_loader::DiskLoader, snapshot_manager::SnapshotManager,
 };
-use std::collections::HashMap;
-use std::error::Error;
-use std::io::Write;
-use std::net::{SocketAddr, TcpStream};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, RwLock};
-use std::thread;
+use crate::security::users::acl::load_users_from_acl;
+use crate::security::users::user_base::UserBase;
 
 pub static NODE_TIMEOUT: u64 = 10000; // Tiempo en ms hasta timeout para ping/pong.
 pub static PING_INTERVAL: u64 = 750; // Tiempo en ms hasta el próximo ping.
@@ -237,11 +241,14 @@ impl ClusterNode {
         &self,
         instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
     ) {
+
+        let user_base = load_users_from_acl("user.acl").unwrap_or(UserBase::new());
         // Handler
         let connection_handler = Handler::new(
             instruction_sender.clone(),
             self.configs.clone(),
             self.logger.clone(),
+            user_base,
         );
         thread::spawn(move || {
             let _ = connection_handler.init();
@@ -281,8 +288,7 @@ impl ClusterNode {
                 let mut encrypted_stream: Box<dyn std::io::Write> = {
                     // Por ahora asumimos que TLS está habilitado por defecto
                     println!("[CLUSTER] Aplicando TLS para conexión saliente");
-                    let client_config =
-                        crate::security::tls_lite::TlsClientConfig::new("localhost".to_string());
+                    let client_config = TlsClientConfig::new("localhost".to_string());
                     match crate::security::tls_lite::TlsClientStream::new(stream, client_config) {
                         Ok(tls_stream) => Box::new(tls_stream),
                         Err(e) => {
@@ -396,7 +402,7 @@ impl ClusterNode {
     }
 }
 
-pub fn send_close_message(stream: &mut Box<dyn std::io::Write>) {
+pub fn send_close_message(stream: &mut Box<dyn Write>) {
     let msg = NodeMessage::create_close_connection_msg();
     stream.write_all(&msg.serialize()).unwrap();
 }
