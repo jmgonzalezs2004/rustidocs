@@ -1,10 +1,3 @@
-use std::{
-    io::{BufReader, Write},
-    net::TcpStream,
-    sync::mpsc::channel,
-    thread::{self, JoinHandle},
-};
-
 use crate::app::index::document::Document;
 use crate::{
     app::{
@@ -16,14 +9,21 @@ use crate::{
             text::TextOperation,
         },
     },
-    client_lib::cluster_manager::{self, ClusterManager},
-    network::{
-        RespMessage,
-        resp_parser::{RespParserError, parse_resp_line},
-    },
+    client_lib::cluster_manager::ClusterManager,
+    network::{RespMessage, resp_parser::parse_resp_line},
+};
+use std::io::Read;
+use std::time::Duration;
+use std::{
+    io::BufReader,
+    net::TcpStream,
+    sync::mpsc::channel,
+    thread::{self, JoinHandle},
 };
 
 use crate::app::index::documents::Documents;
+use crate::cluster::types::DEFAULT_BUFFER_SIZE;
+
 /// Key donde se almacenan los documentos creados
 const DOC_KEY: &str = "INDEX";
 // Nombre del canal donde opera Index
@@ -52,75 +52,97 @@ impl Index {
             self.docs = documents;
         }
 
-        println!("Los docs iniciados {:?}",self.docs);
+        println!("Los docs iniciados {:?}", self.docs);
 
-        for document in &self.docs{
+        for document in &self.docs {
             self.init_service(&document);
         }
 
         let pub_sub_stream = self.cluster.subscribe(INDEX_CHANNEL).unwrap();
 
         // si esto da error hay que codear cambiar de channel proximament
-        let result = self.run_read_channel(pub_sub_stream);
-
-        
+        let _ = self.run_read_channel(pub_sub_stream);
     }
 
     fn run_read_channel(&mut self, mut channel_stream: TcpStream) -> Result<(), IndexError> {
-        println!("Index: Entro a run");
-        let mut reader = BufReader::new(channel_stream);
+        // Set non-blocking mode to avoid sleep
+        channel_stream
+            .set_nonblocking(true)
+            .map_err(|_| IndexError::ChannelClosed)?;
+
+        let mut buffer = [0; DEFAULT_BUFFER_SIZE];
 
         loop {
-            println!("Arranco el loop de nuevo");
-            println!("Index: Voy a leer");
-            let contenido = match parse_resp_line(&mut reader) {
-                Ok(msg) => msg,
-                Err(e) => {
-                    eprintln!("Error leyendo del socket: {}", e);
+            match channel_stream.read(&mut buffer) {
+                Ok(0) => {
+                    println!("[INDEX] Connection closed by peer");
                     break;
                 }
-            };
-            println!("LEO EL CONTENIDO Y ARRANCO");
-            if let RespMessage::SimpleString(bytes) = contenido {
-                if let Some((instruction, _)) = IndexInstructions::from_bytes(bytes.as_bytes()) {
-                    match instruction {
-                        IndexInstructions::CreateDoc(name, tipo) => {
-                            println!("DETECTE UN CREATE DOC");
+                Ok(n) => {
+                    let received_data = &buffer[..n];
 
-                            self.add_doc(Document::new(name, tipo));
-                            self.set_docs();
+                    let contenido = match parse_resp_line(&mut BufReader::new(received_data)) {
+                        Ok(msg) => msg,
+                        Err(e) => {
+                            eprintln!("[INDEX] Error parsing message: {}", e);
+                            continue;
                         }
-                        IndexInstructions::RemoveDoc(name) => {
-                            println!("DETECTE UN REMOVE DOC");
+                    };
 
-                            self.remove_doc(name);
-                            self.set_docs();
+                    if let RespMessage::SimpleString(bytes) = contenido {
+                        if let Some((instruction, _)) =
+                            IndexInstructions::from_bytes(bytes.as_bytes())
+                        {
+                            match instruction {
+                                IndexInstructions::CreateDoc(name, tipo) => {
+                                    println!("[INDEX] Creating document: {}", name);
+                                    self.add_doc(Document::new(name, tipo));
+                                    self.set_docs();
+                                }
+                                IndexInstructions::RemoveDoc(name) => {
+                                    println!("[INDEX] Removing document: {}", name);
+                                    self.remove_doc(name);
+                                    self.set_docs();
+                                }
+                                IndexInstructions::Refresh => {
+                                    println!("[INDEX] Refreshing docs");
+                                    let instruction = IndexInstructions::Docs(self.docs.clone());
+                                    let bytes = instruction.to_bytes();
 
-                        }
-                        IndexInstructions::Refresh => {
-                            println!("DTECTE UN REFRESH");
-
-                            let instruction = IndexInstructions::Docs(self.docs.clone());
-                            let bytes = instruction.to_bytes();
-                            println!("TRATO DE ENVIAR LSO DATOS");
-
-                            if let Err(_) = self.cluster.publish(INDEX_CHANNEL, &bytes) {
-                                break;
+                                    if let Err(e) = self.cluster.publish(INDEX_CHANNEL, &bytes) {
+                                        eprintln!("[INDEX] Error publishing refresh: {:?}", e);
+                                        // Decide whether to break or continue based on your error handling strategy
+                                    }
+                                }
+                                _ => {
+                                    println!("[INDEX] Uknown -> {:?}", instruction);
+                                    println!("[INDEX] Unknown instruction received");
+                                }
                             }
-                            println!("Envie lso datos");
+                        } else {
+                            println!("[INDEX] Failed to parse instruction from bytes");
                         }
-                        _ => {
-                            println!("NO DETECTE NINGNA INSTRUCCION VALIDA");
-                        }
+                    } else {
+                        println!("[INDEX] Received non-SimpleString message");
                     }
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    // No data available, sleep briefly and try again
+                    thread::sleep(Duration::from_millis(5));
+                    continue;
+                }
+                Err(e) => {
+                    eprintln!("[INDEX] Error reading from socket: {}", e);
+                    break;
                 }
             }
         }
+
         Err(IndexError::ChannelClosed)
     }
 
     fn init_service(&self, doc: &Document) -> JoinHandle<()> {
-        let (sx, rx) = channel();
+        let (sx, _) = channel();
         match doc.get_type() {
             DocType::Text => {
                 let mut service: Service<String, TextOperation> = Service::new(
@@ -163,11 +185,11 @@ impl Index {
 
     fn set_docs(&mut self) {
         let docs_bytes = self.docs.to_bytes();
-        self.cluster.set(DOC_KEY, &docs_bytes); // Manejar este caso
+        let _ = self.cluster.set(DOC_KEY, &docs_bytes); // Manejar este caso
     }
 
     fn get_docs(&mut self) -> Option<Documents> {
-                    println!("Entro a buscar el doc");
+        println!("Entro a buscar el doc");
 
         if let Ok(bytes) = self.cluster.get(DOC_KEY) {
             println!("Encontre los bytes y trato de parsearlos");
@@ -177,10 +199,9 @@ impl Index {
             None
         }
     }
-
 }
 
-impl Drop for Index{
+impl Drop for Index {
     fn drop(&mut self) {
         self.set_docs();
     }

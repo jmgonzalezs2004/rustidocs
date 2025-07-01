@@ -32,6 +32,12 @@ pub struct AofLogger {
     role: String,
 }
 
+impl Drop for AofLogger {
+    fn drop(&mut self) {
+        self.sender.send(LogType::Shutdown).unwrap();
+    }
+}
+
 impl AofLogger {
     /// Método para loggear una operación.
     /// Precondición: **Debe ser llamado una única vez por instancia**
@@ -39,11 +45,11 @@ impl AofLogger {
         let file = create_append_log_file(logfile);
         let mut writer = BufWriter::new(file);
         loop {
-            let rec_log = receiver.recv().unwrap();
-            if let LogType::Shutdown = rec_log {
-                break;
-            }
-            process_log(rec_log, level, &mut writer);
+            match receiver.recv() {
+                Ok(LogType::Shutdown) => break,
+                Ok(log) => process_log(log, level, &mut writer),
+                Err(_) => break,
+            };
         }
     }
 

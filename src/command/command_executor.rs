@@ -566,10 +566,12 @@ impl Command {
                 let settings =
                     settings.ok_or_else(|| CommandError::Custom("Settings missing".to_string()))?;
                 send_first_ping(ip, settings)
-            },
+            }
             Command::Slots => {
-                let data = node_data.ok_or_else(|| CommandError::Custom("Node data missing".to_string()))?;
-                let cluster_nodes = known_nodes.ok_or_else(|| CommandError::Custom("PubSub context missing".to_string()))?;
+                let data = node_data
+                    .ok_or_else(|| CommandError::Custom("Node data missing".to_string()))?;
+                let cluster_nodes = known_nodes
+                    .ok_or_else(|| CommandError::Custom("PubSub context missing".to_string()))?;
                 return_cluster_slots_data(data, cluster_nodes)
             }
             _ => Err(CommandError::Custom(

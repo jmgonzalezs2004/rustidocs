@@ -12,7 +12,6 @@
 use super::resp_message::*;
 use std::fmt;
 use std::io::{Error as IoError, Write};
-use std::net::TcpStream;
 use std::sync::mpsc::{Receiver, SendError, Sender};
 
 // Trait para streams que pueden escribir
@@ -178,7 +177,7 @@ impl ClientOutput {
 mod tests {
     use super::*;
     use std::io::Read;
-    use std::net::TcpListener;
+    use std::net::{TcpListener, TcpStream};
     use std::sync::mpsc;
     use std::thread;
     use std::time::Duration;
@@ -208,7 +207,12 @@ mod tests {
         let (_tx, rx) = mpsc::channel();
         let (disconnect_tx, _) = mpsc::channel();
 
-        let client_output = ClientOutput::new("test_client".to_string(), Box::new(server), rx, disconnect_tx);
+        let client_output = ClientOutput::new(
+            "test_client".to_string(),
+            Box::new(server),
+            rx,
+            disconnect_tx,
+        );
 
         assert_eq!(client_output.get_client_id(), "test_client");
         assert!(client_output.is_connection_active());
@@ -269,7 +273,8 @@ mod tests {
         drop(client);
 
         let handle = thread::spawn(move || {
-            let mut client_output = ClientOutput::new(client_id.clone(), Box::new(server), rx, disconnect_tx);
+            let mut client_output =
+                ClientOutput::new(client_id.clone(), Box::new(server), rx, disconnect_tx);
             let _ = client_output.run();
         });
 
@@ -326,8 +331,12 @@ mod tests {
         let (_tx, rx) = mpsc::channel();
         let (disconnect_tx, _) = mpsc::channel();
 
-        let mut client_output =
-            ClientOutput::new("test_client".to_string(), Box::new(server), rx, disconnect_tx);
+        let mut client_output = ClientOutput::new(
+            "test_client".to_string(),
+            Box::new(server),
+            rx,
+            disconnect_tx,
+        );
 
         let response = RespMessage::SimpleString("test".to_string());
         let result = client_output.send_response(&response);
@@ -340,8 +349,12 @@ mod tests {
         let (_tx, rx) = mpsc::channel();
         let (disconnect_tx, disconnect_rx) = mpsc::channel();
 
-        let mut client_output =
-            ClientOutput::new("test_client".to_string(), Box::new(server), rx, disconnect_tx);
+        let mut client_output = ClientOutput::new(
+            "test_client".to_string(),
+            Box::new(server),
+            rx,
+            disconnect_tx,
+        );
 
         let result = client_output.handle_disconnect();
         assert!(result.is_ok());

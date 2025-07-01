@@ -1,19 +1,10 @@
 //! Módulo encargado de manejar el ciclo de vida del nodo dentro del cluster.
 
-use std::collections::HashMap;
-use std::error::Error;
-use std::io::Write;
-use std::net::{SocketAddr, TcpStream};
-use std::str::FromStr;
-use std::sync::{Arc, RwLock};
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::thread;
-use std::time::Duration;
 use crate::cluster::comms::{
     gossip_sender::GossipSender,
     join_message::JoinMessage,
-    node_input::{start_listening_with_encryption, NodeInputEncryptionType, NODAL_COMMS_PORT},
-    node_output::{NodeOutput, NodeEncryptionType},
+    node_input::{NODAL_COMMS_PORT, NodeInputEncryptionType, start_listening_with_encryption},
+    node_output::{NodeEncryptionType, NodeOutput},
     psync_sender::psync_sender,
 };
 use crate::cluster::state::node_data::NodeData;
@@ -27,7 +18,16 @@ use crate::pubsub::{
     cluster_communication::ClusterCommunicationManager,
     distributed_manager::{DistributedPubSubManager, PubSubMessage},
 };
-use crate::storage::{data_store::DataStore, disk_loader::DiskLoader, snapshot_manager::SnapshotManager};
+use crate::storage::{
+    data_store::DataStore, disk_loader::DiskLoader, snapshot_manager::SnapshotManager,
+};
+use std::collections::HashMap;
+use std::error::Error;
+use std::io::Write;
+use std::net::{SocketAddr, TcpStream};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, RwLock};
+use std::thread;
 
 pub static NODE_TIMEOUT: u64 = 10000; // Tiempo en ms hasta timeout para ping/pong.
 pub static PING_INTERVAL: u64 = 750; // Tiempo en ms hasta el próximo ping.
@@ -112,7 +112,7 @@ impl ClusterNode {
         };
 
         // Determinar tipo de encriptación para node_input
-        let node_input_encryption = if self.tls_server_name.is_some() {
+        let _ = if self.tls_server_name.is_some() {
             NodeInputEncryptionType::Tls
         } else {
             NodeInputEncryptionType::None
@@ -120,15 +120,20 @@ impl ClusterNode {
 
         // Crear node_output con encriptación
         let node_output = match node_output_encryption {
-            NodeEncryptionType::None => {
-                Arc::new(RwLock::new(NodeOutput::new(output_receiver, tracker.clone())))
-            },
+            NodeEncryptionType::None => Arc::new(RwLock::new(NodeOutput::new(
+                output_receiver,
+                tracker.clone(),
+            ))),
             NodeEncryptionType::Tls => {
                 let server_name = self.tls_server_name.as_ref().unwrap().clone();
-                Arc::new(RwLock::new(NodeOutput::new_with_tls(output_receiver, tracker.clone(), server_name)))
+                Arc::new(RwLock::new(NodeOutput::new_with_tls(
+                    output_receiver,
+                    tracker.clone(),
+                    server_name,
+                )))
             }
         };
-        
+
         // Iniciar el pubsub manager con el NodeOutput compartido
         let cluster_pubsub_sender = self.start_pubsub_manager(pubsub_receiver, node_output.clone());
 
@@ -256,10 +261,17 @@ impl ClusterNode {
             // Parsear la dirección para obtener IP y puerto
             let cluster_addr = if let Ok(socket_addr) = addr.parse::<SocketAddr>() {
                 // Si es una dirección completa, convertir al puerto de comunicación entre nodos
-                format!("{}:{}", socket_addr.ip(), socket_addr.port() + NODAL_COMMS_PORT)
+                format!(
+                    "{}:{}",
+                    socket_addr.ip(),
+                    socket_addr.port() + NODAL_COMMS_PORT
+                )
             } else {
                 // Si es solo un puerto, asumir localhost
-                format!("127.0.0.1:{}", addr.parse::<u16>().unwrap_or(7001) + NODAL_COMMS_PORT)
+                format!(
+                    "127.0.0.1:{}",
+                    addr.parse::<u16>().unwrap_or(7001) + NODAL_COMMS_PORT
+                )
             };
 
             println!("[CLUSTER] Connecting to cluster port: {}", cluster_addr);
@@ -269,7 +281,8 @@ impl ClusterNode {
                 let mut encrypted_stream: Box<dyn std::io::Write> = {
                     // Por ahora asumimos que TLS está habilitado por defecto
                     println!("[CLUSTER] Aplicando TLS para conexión saliente");
-                    let client_config = crate::security::tls_lite::TlsClientConfig::new("localhost".to_string());
+                    let client_config =
+                        crate::security::tls_lite::TlsClientConfig::new("localhost".to_string());
                     match crate::security::tls_lite::TlsClientStream::new(stream, client_config) {
                         Ok(tls_stream) => Box::new(tls_stream),
                         Err(e) => {
@@ -298,12 +311,15 @@ impl ClusterNode {
                 if let Err(e) = encrypted_stream.write_all(&aux.serialize()) {
                     println!("[CLUSTER] Error enviando JoinMessage: {}", e);
                 } else {
-                    if let Err(e) = encrypted_stream.flush() {
+                    if let Err(_) = encrypted_stream.flush() {
                         println!("[CLSUTER] Error flushing JOIN stream");
                     }
                     send_close_message(&mut encrypted_stream);
                     drop(encrypted_stream);
-                    println!("[CLUSTER] JoinMessage sent and connection closing with {} via TLS", addr_clone);
+                    println!(
+                        "[CLUSTER] JoinMessage sent and connection closing with {} via TLS",
+                        addr_clone
+                    );
                 }
             } else {
                 println!("[CLUSTER] couldn't connect with {}", addr_clone);
@@ -331,14 +347,14 @@ impl ClusterNode {
         let tracker_clone = tracker.clone();
         let data_store_clone = data_store.clone();
         let output_sender_clone = output_sender.clone();
-        
+
         // Determinar tipo de encriptación para node_input
         let node_input_encryption = if self.tls_server_name.is_some() {
             NodeInputEncryptionType::Tls
         } else {
             NodeInputEncryptionType::None
         };
-        
+
         let _ = thread::Builder::new()
             .name("node_listener".to_string())
             .spawn(move || {

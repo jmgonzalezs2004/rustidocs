@@ -3,6 +3,7 @@ use crate::cluster::comms::gossip_message::GossipEntry;
 use crate::cluster::comms::gossip_receiver::process_gossip_entries;
 use crate::cluster::comms::gossip_sender::set_gossip_data;
 use crate::cluster::comms::replica_promotion::start_promotion;
+use crate::cluster::state::flags::PFAIL;
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::types::{Epoch, FAIL_TYPE, KnownNode, NodeId, NodeMessage};
 use crate::cluster::utils::{read_string_from_buffer, read_u16_from_buffer, read_u64_from_buffer};
@@ -11,7 +12,6 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
-use crate::cluster::state::flags::PFAIL;
 
 static FAIL_REPORT_VALIDITY_MULT: u64 = 2;
 
@@ -22,19 +22,25 @@ pub fn start_pfail_procedure(
     broadcast_sender: Sender<Vec<u8>>,
 ) {
     let mut known_nodes = known_nodes_lock.write().unwrap();
-    let failing_node =  known_nodes.get_mut(&pfail_id).unwrap();
+    let failing_node = known_nodes.get_mut(&pfail_id).unwrap();
     if failing_node.is_fail() || failing_node.is_pfail() {
         return;
     }
     failing_node.get_flags_mut().set(PFAIL);
     drop(known_nodes);
-    
-    println!("[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para nodo: {}", pfail_id);
+
+    println!(
+        "[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para nodo: {}",
+        pfail_id
+    );
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(
             NODE_TIMEOUT * FAIL_REPORT_VALIDITY_MULT,
         ));
-        println!("[PFAIL_PROCEDURE] Verificando mayoría para nodo: {}", pfail_id);
+        println!(
+            "[PFAIL_PROCEDURE] Verificando mayoría para nodo: {}",
+            pfail_id
+        );
         let known_nodes = known_nodes_lock.read().unwrap();
         let mut masters = 0;
         let mut recognizes_pfail = 1; // Me cuento a mi mismo
@@ -44,15 +50,24 @@ pub fn start_pfail_procedure(
                 masters += 1;
                 if node.1.recognized_as_pfail(&pfail_id) {
                     recognizes_pfail += 1;
-                    println!("[VOTING] Master {} reconoce como PFAIL a {}", node.0, pfail_id);
+                    println!(
+                        "[VOTING] Master {} reconoce como PFAIL a {}",
+                        node.0, pfail_id
+                    );
                 } else {
-                    println!("[VOTING] Master {} NO reconoce como PFAIL a {}", node.0, pfail_id);
+                    println!(
+                        "[VOTING] Master {} NO reconoce como PFAIL a {}",
+                        node.0, pfail_id
+                    );
                 }
             }
         }
         drop(known_nodes);
 
-        println!("[VOTING] Total masters: {}, Reconocen PFAIL: {}", masters, recognizes_pfail);
+        println!(
+            "[VOTING] Total masters: {}, Reconocen PFAIL: {}",
+            masters, recognizes_pfail
+        );
         println!("[VOTING] Mayoría requerida: > {}", masters / 2);
 
         if recognizes_pfail > masters / 2 {
@@ -64,7 +79,10 @@ pub fn start_pfail_procedure(
                 broadcast_sender,
             );
         } else {
-            println!("[FAIL] Mayoría NO alcanzada. {} permanece como PFAIL", pfail_id);
+            println!(
+                "[FAIL] Mayoría NO alcanzada. {} permanece como PFAIL",
+                pfail_id
+            );
         }
     });
 }
@@ -75,13 +93,23 @@ fn start_fail_procedure(
     known_nodes_lock: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
     broadcast_sender: Sender<Vec<u8>>,
 ) {
-    println!("💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀 NODO {} DECLARADO COMO FAIL DEFINITIVO 💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀", pfail_id);
+    println!(
+        "💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀 NODO {} DECLARADO COMO FAIL DEFINITIVO 💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀💀",
+        pfail_id
+    );
     println!("[FAIL] Node {} is declared as FAIL", pfail_id);
     let mut known_nodes = known_nodes_lock.write().unwrap();
     let failing_node = known_nodes.get_mut(&pfail_id).unwrap();
-    println!("[FAIL] Cambiando flags de PFAIL a FAIL para nodo: {}", pfail_id);
+    println!(
+        "[FAIL] Cambiando flags de PFAIL a FAIL para nodo: {}",
+        pfail_id
+    );
     failing_node.set_fail();
-    println!("[FAIL] Flags actualizados para nodo {}: {:?}", pfail_id, failing_node.get_flags());
+    println!(
+        "[FAIL] Flags actualizados para nodo {}: {:?}",
+        pfail_id,
+        failing_node.get_flags()
+    );
     drop(known_nodes);
 
     let fail_message = FailMessage::new(pfail_id.clone(), &sender_data_lock, &known_nodes_lock);
@@ -97,7 +125,10 @@ fn start_fail_procedure(
     );
     drop(sender_data);
 
-    println!("[FAIL] Enviando mensaje de FAIL broadcast para nodo: {}", pfail_id);
+    println!(
+        "[FAIL] Enviando mensaje de FAIL broadcast para nodo: {}",
+        pfail_id
+    );
     if let Err(_) = broadcast_sender.send(broadcast_message.serialize()) {
         println!("[NODE] Error when sending the broadcast message");
     } else {
@@ -105,7 +136,10 @@ fn start_fail_procedure(
     }
 
     // Iniciar proceso de promoción de réplicas
-    println!("[FAIL] Iniciando proceso de promoción de réplicas para nodo: {}", pfail_id);
+    println!(
+        "[FAIL] Iniciando proceso de promoción de réplicas para nodo: {}",
+        pfail_id
+    );
     start_promotion(
         pfail_id,
         sender_data_lock,
@@ -123,19 +157,32 @@ pub fn process_node_fail_msg(
     let failing_id = fail_msg.get_failing_id();
     let sender_id = fail_msg.get_sender_id();
 
-    println!("📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢 RECIBIDO MENSAJE DE FAIL - NODO {} FALLÓ 📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢", failing_id);
-    println!("[FAIL_MSG] Recibido mensaje de FAIL de {} para nodo: {}", sender_id, failing_id);
+    println!(
+        "📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢 RECIBIDO MENSAJE DE FAIL - NODO {} FALLÓ 📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢📢",
+        failing_id
+    );
+    println!(
+        "[FAIL_MSG] Recibido mensaje de FAIL de {} para nodo: {}",
+        sender_id, failing_id
+    );
 
     if failing_id == node_data_lock.read().unwrap().get_id() {
         println!("[CLUSTER] Error - Node isn't failing");
-        return Ok(()) // Ignoro si me llego fail a mi mismo
+        return Ok(()); // Ignoro si me llego fail a mi mismo
     }
 
     let mut known_nodes = known_nodes_lock.write().unwrap();
     let failing_node = known_nodes.get_mut(&failing_id).unwrap();
-    println!("[FAIL_MSG] Marcando nodo {} como FAIL (recibido de {})", failing_id, sender_id);
+    println!(
+        "[FAIL_MSG] Marcando nodo {} como FAIL (recibido de {})",
+        failing_id, sender_id
+    );
     failing_node.set_fail();
-    println!("[FAIL_MSG] Flags actualizados para nodo {}: {:?}", failing_id, failing_node.get_flags());
+    println!(
+        "[FAIL_MSG] Flags actualizados para nodo {}: {:?}",
+        failing_id,
+        failing_node.get_flags()
+    );
     drop(known_nodes);
 
     process_gossip_entries(
@@ -144,7 +191,10 @@ pub fn process_node_fail_msg(
         fail_msg.get_gossip_entries(),
         fail_msg.get_sender_id(),
     );
-    println!("[FAIL_MSG] Procesamiento de mensaje FAIL completado para nodo: {}", failing_id);
+    println!(
+        "[FAIL_MSG] Procesamiento de mensaje FAIL completado para nodo: {}",
+        failing_id
+    );
     Ok(())
 }
 
@@ -171,11 +221,12 @@ impl FailMessage {
         let sender_config_epoch = node_data.get_cepoch();
         drop(node_data);
 
-        let gossip_entries = if let Some((gossip_entries, _)) = set_gossip_data(&sender_data, known_nodes_lock, 3) {
-            gossip_entries
-        } else {
-            vec![]
-        };
+        let gossip_entries =
+            if let Some((gossip_entries, _)) = set_gossip_data(&sender_data, known_nodes_lock, 3) {
+                gossip_entries
+            } else {
+                vec![]
+            };
         FailMessage {
             sender_id,
             sender_ip,

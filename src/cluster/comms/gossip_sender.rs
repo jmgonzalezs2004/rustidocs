@@ -4,6 +4,7 @@
 use crate::cluster::comms::failing_node::start_pfail_procedure;
 use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::GOSSIP_TYPE;
+use crate::cluster::utils::print_slots;
 use crate::cluster::{
     comms::{
         gossip_message::{GossipEntry, GossipMessage},
@@ -19,7 +20,6 @@ use std::{
     thread,
     time::Duration,
 };
-use crate::cluster::utils::print_slots;
 
 pub struct GossipSender {
     node_output: Arc<RwLock<NodeOutput>>,
@@ -57,8 +57,14 @@ impl GossipSender {
     ) {
         let mut tracker = self.tracker.write().unwrap();
         if let Some(node_id) = tracker.verify_timeout() {
-            println!("🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨 TIMEOUT DETECTADO - NODO {} NO RESPONDE 🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨", node_id);
-            println!("[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para {}", node_id);
+            println!(
+                "🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨 TIMEOUT DETECTADO - NODO {} NO RESPONDE 🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨",
+                node_id
+            );
+            println!(
+                "[PFAIL_PROCEDURE] Iniciando procedimiento PFAIL para {}",
+                node_id
+            );
             start_pfail_procedure(
                 node_id,
                 node_data.clone(),
@@ -75,11 +81,18 @@ impl GossipSender {
             let mut aux = known_nodes.write().unwrap();
             let dst_node = aux.get_mut(&gossip_data.1).unwrap();
             if !dst_node.has_addr() {
-                self.node_output.write().unwrap().open_connection_with(dst_node.get_id(), dst_node.get_addr());
+                self.node_output
+                    .write()
+                    .unwrap()
+                    .open_connection_with(dst_node.get_id(), dst_node.get_addr());
                 dst_node.addr_is_set();
             }
 
-            self.node_output.write().unwrap().send_to_node(&gossip_data.1, message, Some(self.ping_id));
+            self.node_output.write().unwrap().send_to_node(
+                &gossip_data.1,
+                message,
+                Some(self.ping_id),
+            );
         }
     }
 }
@@ -114,7 +127,6 @@ pub fn set_gossip_data(
     gossip_data.push(node_data_aux.get_own_gossip_entry());
     Some((gossip_data, dst))
 }
-
 
 fn select_nodes_to_gossip(
     known_nodes: &RwLockReadGuard<HashMap<NodeId, KnownNode>>,

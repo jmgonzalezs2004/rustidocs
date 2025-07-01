@@ -2,9 +2,10 @@ use crate::app::index::document::DocType;
 use crate::app::index::documents::Documents;
 use crate::app::operation::generic::ParsableBytes;
 
+#[derive(Debug)]
 pub enum IndexInstructions {
     Docs(Documents),
-    CreateDoc(String,DocType),
+    CreateDoc(String, DocType),
     RemoveDoc(String),
     Refresh,
 }
@@ -14,10 +15,7 @@ impl ParsableBytes for IndexInstructions {
             0 => {
                 // Docs
                 Documents::from_bytes(&bytes[1..]).map(|(docs_vec, used)| {
-                    (
-                        IndexInstructions::Docs(Documents::from(docs_vec)),
-                        used + 1
-                    )
+                    (IndexInstructions::Docs(Documents::from(docs_vec)), used + 1)
                 })
             }
             1 => {
@@ -89,7 +87,6 @@ mod tests {
             IndexInstructions::Docs(parsed_docs) => {
                 assert_eq!(parsed_docs[0], docs2[0]);
                 assert_eq!(parsed_docs[1], docs2[1]);
-
             }
             _ => panic!("Expected Docs variant"),
         }
@@ -119,5 +116,4 @@ mod tests {
         let bytes = vec![];
         assert!(IndexInstructions::from_bytes(&bytes).is_none());
     }
-
 }

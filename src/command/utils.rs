@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use crate::cluster::types::SlotRange;
+use std::collections::HashMap;
 
 /// Parsea el resultado de CLUSTER SLOTS a un HashMap `{ Slots: [ [Node_1_data], ... ] }`
 pub fn parse_flat_cluster_slots(flat: &[String]) -> HashMap<SlotRange, Vec<Vec<String>>> {
@@ -9,10 +9,9 @@ pub fn parse_flat_cluster_slots(flat: &[String]) -> HashMap<SlotRange, Vec<Vec<S
         let start = flat[i].parse::<u16>().unwrap_or(0);
         let end = flat[i + 1].parse::<u16>().unwrap_or(0);
         i += 2;
-        
+
         let mut nodes = Vec::new();
         while i + 3 < flat.len() {
-            
             if flat[i].parse::<u16>().is_ok() && flat[i + 1].parse::<u16>().is_ok() {
                 break;
             }

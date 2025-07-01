@@ -10,6 +10,8 @@
 // IMPORTS
 use super::types::ResponseType;
 use crate::cluster::cluster_node::ClusterNode;
+use crate::cluster::state::node_data::NodeData;
+use crate::cluster::types::{KnownNode, NodeId, SlotRange};
 use crate::command::types::Command;
 use crate::config::node_configs::NodeConfigs;
 use crate::logs::aof_logger::AofLogger;
@@ -17,12 +19,10 @@ use crate::network::RespMessage;
 use crate::storage::DataStore;
 use crate::storage::snapshot_manager::create_dump;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, RwLock};
 use std::sync::mpsc;
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, RwLock};
 use std::thread;
-use crate::cluster::state::node_data::NodeData;
-use crate::cluster::types::{KnownNode, NodeId, SlotRange};
 
 /// Errores específicos de comandos
 #[derive(Debug)]
@@ -536,15 +536,22 @@ pub fn send_first_ping(ip: &String, settings: NodeConfigs) -> Result<ResponseTyp
     Ok(ResponseType::Str("Ok".to_string()))
 }
 
-
 /// Devuelve los slots y los nodos que los contienen.
-pub fn return_cluster_slots_data(node_data_lock: &Arc<RwLock<NodeData>>, known_nodes_lock: &Arc<RwLock<HashMap<NodeId, KnownNode>>>) -> Result<ResponseType, CommandError> {
+pub fn return_cluster_slots_data(
+    node_data_lock: &Arc<RwLock<NodeData>>,
+    known_nodes_lock: &Arc<RwLock<HashMap<NodeId, KnownNode>>>,
+) -> Result<ResponseType, CommandError> {
     let mut map: HashMap<SlotRange, Vec<Vec<String>>> = HashMap::new();
     let node_data = node_data_lock.read().unwrap();
     let slots = node_data.get_slots();
-    let myself = vec![node_data.get_addr().ip().to_string(), node_data.get_addr().port().to_string(), node_data.get_id().to_string(), "MASTER".to_string()];
+    let myself = vec![
+        node_data.get_addr().ip().to_string(),
+        node_data.get_addr().port().to_string(),
+        node_data.get_id().to_string(),
+        "MASTER".to_string(),
+    ];
     map.insert(slots, vec![myself]);
-    
+
     let known_nodes = known_nodes_lock.read().unwrap();
     for (id, node) in known_nodes.iter() {
         let slots = node.get_slots();
@@ -555,12 +562,22 @@ pub fn return_cluster_slots_data(node_data_lock: &Arc<RwLock<NodeData>>, known_n
         };
         if !map.contains_key(&slots) {
             let addr = node.get_addr();
-            let data = vec![addr.ip().to_string(), (addr.port()-10000).to_string(), id.to_string(), role];
+            let data = vec![
+                addr.ip().to_string(),
+                (addr.port() - 10000).to_string(),
+                id.to_string(),
+                role,
+            ];
             map.insert(slots, vec![data]);
         } else {
             let data = map.get_mut(&slots).unwrap();
             let addr = node.get_addr();
-            data.push(vec![addr.ip().to_string(),  (addr.port()-10000).to_string(), id.to_string(), role]);
+            data.push(vec![
+                addr.ip().to_string(),
+                (addr.port() - 10000).to_string(),
+                id.to_string(),
+                role,
+            ]);
         }
     }
     // Lo aplana a la forma [0, 5460, 127.0.0.1, 30001, id, SLAVE, localhost, 30004, id, MASTER, 215.2.1.1, 30002, id, SLAVE, 5461, 16834, ...]

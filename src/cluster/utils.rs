@@ -1,9 +1,9 @@
-use std::collections::HashMap;
+use crate::cluster::state::node_data::NodeData;
 use crate::cluster::types::{KnownNode, NodeId, TimeStamp};
+use std::collections::HashMap;
 use std::io::Read;
 use std::sync::RwLockReadGuard;
 use std::time::{SystemTime, UNIX_EPOCH};
-use crate::cluster::state::node_data::NodeData;
 
 pub fn system_time_to_i64(time: SystemTime) -> i64 {
     match time.duration_since(UNIX_EPOCH) {
@@ -86,7 +86,10 @@ fn pad_ansi(s: &str, total_width: usize) -> String {
     format!("{}{}", s, " ".repeat(padding))
 }
 
-pub fn print_slots(known_nodes: &RwLockReadGuard<HashMap<NodeId, KnownNode>>, node_data_aux: &RwLockReadGuard<NodeData>) {
+pub fn print_slots(
+    known_nodes: &RwLockReadGuard<HashMap<NodeId, KnownNode>>,
+    node_data_aux: &RwLockReadGuard<NodeData>,
+) {
     let mut nodes: Vec<_> = known_nodes.values().collect();
     let myself = KnownNode::new_from_entry(&node_data_aux.get_own_gossip_entry());
     nodes.push(&myself);

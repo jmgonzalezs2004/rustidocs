@@ -136,7 +136,9 @@ impl ClusterCommunicationManager {
         // Enviar mensaje usando node_output
         self.node_output
             .read()
-            .map_err(|e| ClusterCommunicationError::LockError(format!("Error obteniendo write lock: {}", e)))?
+            .map_err(|e| {
+                ClusterCommunicationError::LockError(format!("Error obteniendo write lock: {}", e))
+            })?
             .send_pubsub_message(node_id, &serialized)
             .map_err(|e| {
                 ClusterCommunicationError::SendError(format!(

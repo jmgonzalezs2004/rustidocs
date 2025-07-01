@@ -173,9 +173,10 @@ fn create_pub_string(channel_name: String, argument_bytes: &[u8]) -> Vec<u8> {
 mod tests {
     use std::io::Cursor;
 
-    use eframe::epaint::text::cursor;
-
-    use crate::{app::operation::{generic::InstructionId, text::TextOperation}, network::resp_parser::parse_resp_line};
+    use crate::{
+        app::operation::{generic::InstructionId, text::TextOperation},
+        network::resp_parser::parse_resp_line,
+    };
 
     use super::*;
 
@@ -188,7 +189,7 @@ mod tests {
         assert_eq!(bytes, original);
     }
 
-   /*  #[test]
+    /*  #[test]
     fn test_create_pub_string() {
         let channel_name = "test_channel".to_string();
         let argument = vec![INSTRUCTION, 0, 1, 2, 3];
@@ -209,32 +210,27 @@ mod tests {
     #[test]
     fn test_create_pub_string_to_message() {
         let operation = TextOperation::Delete { position: 20 };
-        let instruction = Instruction{
-            
-            operation_id: InstructionId{
-                client_id:20,
-                local_seq: 20
+        let instruction = Instruction {
+            operation_id: InstructionId {
+                client_id: 20,
+                local_seq: 20,
             },
             base_version: 0,
             operation,
         };
         let message: Message<String, TextOperation> = Message::create_request(instruction.clone());
 
-        let mut publish = message.message_to_pub("lol");
-        
+        let publish = message.message_to_pub("lol");
 
-        
         let mut cursor = Cursor::new(publish);
-        let  x= parse_resp_line(&mut cursor).unwrap();
-               
+        let x = parse_resp_line(&mut cursor).unwrap();
 
         // Llama a try_from para convertir RespMessage en instruccioón -> devuelve Instruction
         let instruction_command = crate::command::Instruction::try_from(x).unwrap();
-        println!("{}",&instruction_command.arguments[1]);
-        let mes: Message<String, TextOperation> = Message::resp_to_message(&instruction_command.arguments[1]).unwrap();
+        println!("{}", &instruction_command.arguments[1]);
+        let mes: Message<String, TextOperation> =
+            Message::resp_to_message(&instruction_command.arguments[1]).unwrap();
 
-
-        assert_eq!(mes,Message::create_request(instruction));
-
+        assert_eq!(mes, Message::create_request(instruction));
     }
 }

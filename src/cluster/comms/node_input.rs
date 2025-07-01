@@ -11,14 +11,23 @@ use crate::cluster::comms::replica_promotion::process_promotion_msg;
 use crate::cluster::sharding::rehash_message::process_rehash_msg;
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::time_tracker::TimeTracker;
-use crate::cluster::types::{FAIL_TYPE, GOSSIP_TYPE, JOIN_TYPE, KnownNode, NodeId, NodeMessage, PROMOTION_TYPE, PUBSUB_TYPE, REHASH_TYPE, REQUEST_PSYNC_TYPE, CONNECTION_CLOSE_TYPE};
+use crate::cluster::types::{
+    CONNECTION_CLOSE_TYPE, DEFAULT_BUFFER_SIZE, FAIL_TYPE, GOSSIP_TYPE, JOIN_TYPE, KnownNode,
+    NodeId, NodeMessage, PROMOTION_TYPE, PUBSUB_TYPE, REHASH_TYPE, REQUEST_PSYNC_TYPE,
+};
 use crate::pubsub::distributed_manager::PubSubMessage;
-use crate::security::tls_lite::{TlsServerStream, TlsServerConfig};
+use crate::security::tls_lite::{TlsServerConfig, TlsServerStream};
 use crate::storage::data_store::DataStore;
-use std::{collections::HashMap, io, io::{BufRead, BufReader, Write}, net::{SocketAddr, TcpListener, TcpStream}, sync::{Arc, RwLock, mpsc::Sender}, thread};
-use std::io::{Read};
-use std::time::Instant;
+use std::io::Read;
 use std::time::Duration;
+use std::{
+    collections::HashMap,
+    io,
+    io::{BufRead, BufReader, Write},
+    net::{SocketAddr, TcpListener, TcpStream},
+    sync::{Arc, RwLock, mpsc::Sender},
+    thread,
+};
 
 pub static NODAL_COMMS_PORT: u16 = 10000;
 static PEEK_INTERVAL: u64 = 100;
@@ -33,25 +42,6 @@ impl NodeInputStream for TlsServerStream {}
 pub enum NodeInputEncryptionType {
     None,
     Tls,
-}
-
-pub fn start_listening(
-    node_data_lock: Arc<RwLock<NodeData>>,
-    output_sender: Sender<(NodeId, SocketAddr, Option<Vec<u8>>)>,
-    known_nodes: Arc<RwLock<HashMap<NodeId, KnownNode>>>,
-    tracker_lock: Arc<RwLock<TimeTracker>>,
-    pubsub_sender: Sender<PubSubMessage>,
-    data_store: Arc<RwLock<DataStore>>,
-) {
-    start_listening_with_encryption(
-        node_data_lock,
-        output_sender,
-        known_nodes,
-        tracker_lock,
-        pubsub_sender,
-        data_store,
-        NodeInputEncryptionType::None,
-    );
 }
 
 pub fn start_listening_with_encryption(
@@ -87,7 +77,10 @@ pub fn start_listening_with_encryption(
         for stream in listener.incoming() {
             match stream {
                 Ok(stream) => {
-                    println!("[NI-CLUSTER] New connection from {:?}", stream.peer_addr().unwrap());
+                    println!(
+                        "[NI-CLUSTER] New connection from {:?}",
+                        stream.peer_addr().unwrap()
+                    );
                     let node_data_aux = node_data_aux.clone();
                     let output_sender_aux = output_sender_aux.clone();
                     let known_nodes_aux = known_nodes_aux.clone();
@@ -134,7 +127,7 @@ fn handle_connection(
         NodeInputEncryptionType::None => {
             println!("[NI-CLUSTER] Conexión sin encriptación");
             Box::new(stream)
-        },
+        }
         NodeInputEncryptionType::Tls => {
             println!("[NI-CLUSTER] Aplicando TLS");
             let server_config = TlsServerConfig::new();
@@ -165,14 +158,16 @@ fn handle_connection(
                 // Mensaje procesado exitosamente, continuar
             }
             Err(e) => {
-                println!("[NI-CLUSTER] error al leer stream: {:?}. Cerrando conexión con {:?}.", e, aux);
+                println!(
+                    "[NI-CLUSTER] error al leer stream: {:?}. Cerrando conexión con {:?}.",
+                    e, aux
+                );
                 break; // Cerramos la conexión ante cualquier error de lectura
             }
         }
     }
     println!("[NI-CLUSTER] Closing node connection");
 }
-
 
 fn read_stream(
     buffer: &mut BufReader<Box<dyn NodeInputStream>>,
@@ -193,7 +188,10 @@ fn read_stream(
                 println!("[NI-CLUSTER] Recibido mensaje de cierre de conexión");
                 return Err("[FALSE] Connection closed by peer".to_string());
             }
-            println!("[NI-CLUSTER] Recibí mensaje tipo: {}", map_type_to_variable_name(message.get_request_type()));
+            println!(
+                "[NI-CLUSTER] Recibí mensaje tipo: {}",
+                map_type_to_variable_name(message.get_request_type())
+            );
 
             match message.get_request_type() {
                 GOSSIP_TYPE => {
@@ -210,16 +208,18 @@ fn read_stream(
                     output_sender,
                     pubsub_sender,
                 ),
-                REQUEST_PSYNC_TYPE => process_psync_message(message, node_data, data_store, output_sender),
+                REQUEST_PSYNC_TYPE => {
+                    process_psync_message(message, node_data, data_store, output_sender)
+                }
                 _ => Err("[NI-CLUSTER] Wrong message type received".to_string()),
             }
-        },
+        }
         Ok(_) => Err("[NI-CLUSTER] Connection closed".to_string()),
         // Catch WouldBlock errors separately if needed
         Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
             thread::sleep(Duration::from_millis(PEEK_INTERVAL));
             Ok(())
-        },
+        }
         Err(e) => Err(format!("Error reading from stream: {}", e)),
     }
 }
@@ -244,7 +244,7 @@ fn read_until_sequence(
     delimiter: &[u8],
     buffer: &mut Vec<u8>,
 ) -> io::Result<usize> {
-    let mut temp = [0u8; 1024];
+    let mut temp = [0u8; DEFAULT_BUFFER_SIZE];
     let mut total_read = 0;
 
     loop {

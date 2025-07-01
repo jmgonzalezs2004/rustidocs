@@ -7,9 +7,9 @@
 
 use crate::cluster::comms::gossip_message::GossipEntry;
 use crate::cluster::state::flags::*;
-use crate::cluster::types::{NodeId, TimeStamp};
 use crate::cluster::types::SlotRange;
 use crate::cluster::types::{Epoch, NodeIp};
+use crate::cluster::types::{NodeId, TimeStamp};
 use crate::cluster::utils::system_time_to_i64;
 use crate::config::node_configs::NodeConfigs;
 use std::net::SocketAddr;
@@ -142,7 +142,7 @@ impl NodeData {
     pub fn get_master_id(&self) -> Option<NodeId> {
         self.master_id.clone()
     }
-    
+
     pub fn set_last_update_time(&mut self, time: TimeStamp) {
         self.last_update_time = time;
     }

@@ -21,7 +21,12 @@ impl<D, O> Client<D, O>
 where
     O: Applicable<D> + Transformable + Clone + ParsableBytes,
 {
-    pub fn new(data: D, output: Sender<Instruction<O>>, local_version: u64, client_id: u64) -> Self {
+    pub fn new(
+        data: D,
+        output: Sender<Instruction<O>>,
+        local_version: u64,
+        client_id: u64,
+    ) -> Self {
         Client {
             client_id,
             local_data: data,
@@ -43,7 +48,7 @@ where
         }
     }
 
-    pub fn apply_local_operation(&mut self, operation: O) -> Instruction<O>{
+    pub fn apply_local_operation(&mut self, operation: O) -> Instruction<O> {
         println!("Cliente id {} recibe operacion local", self.client_id);
         operation.apply(&mut self.local_data);
         // No se incrementa la version hasta que el servidor confirme la operacion.
@@ -61,7 +66,7 @@ where
 
         self.pending_operations.push(instruction.clone());
 
-        if let Some(socket) = &self.output{
+        if let Some(socket) = &self.output {
             let _ = socket.send(instruction.clone());
         }
 

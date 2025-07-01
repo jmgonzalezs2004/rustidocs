@@ -1,18 +1,17 @@
 use crate::app::operation::generic::ParsableBytes;
 
-
-#[derive(Debug,Clone,PartialEq)]
-pub enum DocType{
+#[derive(Debug, Clone, PartialEq)]
+pub enum DocType {
     Text,
     SpreadSheet,
 }
 
-impl DocType{
-    fn string_type(&self) -> String{
+impl DocType {
+    #[allow(dead_code)] // TODO: Remover
+    fn string_type(&self) -> String {
         match self {
             DocType::Text => "Text".to_string(),
             DocType::SpreadSheet => "Spreadsheat".to_string(),
-
         }
     }
 }
@@ -39,17 +38,17 @@ impl ParsableBytes for DocType {
     }
 }
 
-#[derive(Debug, Clone,PartialEq)]
-pub struct Document{
+#[derive(Debug, Clone, PartialEq)]
+pub struct Document {
     name: String,
     doc_type: DocType,
     connected_clients: u64,
     active: bool,
 }
 
-impl Document{
-    pub fn new(doc_name: String, doc_type: DocType) -> Self{
-        Self{
+impl Document {
+    pub fn new(doc_name: String, doc_type: DocType) -> Self {
+        Self {
             name: doc_name,
             doc_type,
             connected_clients: 0,
@@ -57,16 +56,14 @@ impl Document{
         }
     }
 
-    pub fn get_name(&self) -> String{
+    pub fn get_name(&self) -> String {
         self.name.to_string()
     }
 
-
-    pub fn get_type(&self) -> DocType{
+    pub fn get_type(&self) -> DocType {
         self.doc_type.clone()
     }
 }
-
 
 impl ParsableBytes for Document {
     fn to_bytes(&self) -> Vec<u8> {
@@ -201,7 +198,7 @@ mod tests {
         }
         .to_bytes();
         // Overwrite doc_type byte with invalid value
-        let name_len = 7u32.to_le_bytes();
+        let _ = 7u32.to_le_bytes();
         let offset = 4 + 7; // name_len (4 bytes) + name (7 bytes)
         doc[offset] = 99;
         assert!(Document::from_bytes(&doc).is_none());

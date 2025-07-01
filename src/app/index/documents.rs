@@ -1,5 +1,3 @@
-
-
 use crate::app::{index::document::Document, operation::generic::ParsableBytes}; // Adjust the path as needed
 
 pub type Documents = Vec<Document>;

@@ -60,7 +60,7 @@ El cluster está diseñado para equilibrarse por cada nuevo nodo agregado al mis
 de esa manera se puede conseguir automáticamente la topología propuesta por la
 cátedra.
 
-<div style="text-align: center;"><img src="./redis_cluster.png" alt="Redis Cluster" width="750"></div>
+<div style="text-align: center;"><img src="utils/assets/redis_cluster.png" alt="Redis Cluster" width="750"></div>
 
 ```sh
 cargo run --bin node ./nodes/node_1/node_1.conf

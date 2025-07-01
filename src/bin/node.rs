@@ -91,12 +91,12 @@ fn start_node(args: Vec<String>) -> Result<(), Error> {
     };
 
     println!("Iniciando nodo del cluster...");
-    println!("Archivo de configuración: {}", config_path);
+    println!("[AOF-LOGGER] Archivo de configuración: {}", config_path);
 
     if let Some(ref node) = known_node {
         println!("Nodo conocido para unirse: {}", node);
     } else {
-        println!("Iniciando como primer nodo del cluster");
+        println!("[CLUSTER] Iniciando como primer nodo del cluster");
     }
 
     // Cargar configuración
@@ -107,7 +107,7 @@ fn start_node(args: Vec<String>) -> Result<(), Error> {
     let mut node = ClusterNode::new(config)
         .map_err(|e| Error::new(io::ErrorKind::Other, format!("Error creando nodo: {}", e)))?;
 
-    println!("Nodo creado exitosamente, iniciando...");
+    println!("[NODO] Nodo creado exitosamente, iniciando...");
 
     node.start(known_node)
         .map_err(|e| Error::new(io::ErrorKind::Other, format!("Error iniciando nodo: {}", e)))?;

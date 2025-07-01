@@ -1,9 +1,9 @@
 //! Módulo de criptografía básica usando solo la biblioteca estándar
-//! 
+//!
 //! Implementa algoritmos de encriptación simétrica y funciones hash
 //! usando operaciones matemáticas básicas.
 
-use std::io::{Read, Write, Error as IoError};
+use std::io::{Error as IoError, Read, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -112,7 +112,7 @@ impl SimpleCipher {
     pub fn encrypt(&self, data: &[u8]) -> Vec<u8> {
         let mut encrypted = Vec::with_capacity(data.len());
         let mut rng = SimpleRng::new(self.key_hash);
-        
+
         for (i, &byte) in data.iter().enumerate() {
             let key_byte = if i < self.key.len() {
                 self.key[i]
@@ -121,7 +121,7 @@ impl SimpleCipher {
             };
             encrypted.push(byte ^ key_byte);
         }
-        
+
         encrypted
     }
 
@@ -135,7 +135,7 @@ impl SimpleCipher {
         let encrypted = self.encrypt(data);
         let hash = simple_hash(data);
         let hash_bytes = hash.to_le_bytes();
-        
+
         let mut result = Vec::with_capacity(encrypted.len() + 8);
         result.extend_from_slice(&hash_bytes);
         result.extend_from_slice(&encrypted);
@@ -145,18 +145,22 @@ impl SimpleCipher {
     /// Desencripta con verificación de autenticación
     pub fn decrypt_with_auth(&self, data: &[u8]) -> Result<Vec<u8>, CryptoError> {
         if data.len() < 8 {
-            return Err(CryptoError::Validation("Datos encriptados demasiado cortos".to_string()));
+            return Err(CryptoError::Validation(
+                "Datos encriptados demasiado cortos".to_string(),
+            ));
         }
 
         let hash_bytes = &data[..8];
         let encrypted = &data[8..];
-        
+
         let decrypted = self.decrypt(encrypted);
         let expected_hash = u64::from_le_bytes(hash_bytes.try_into().unwrap());
         let actual_hash = simple_hash(&decrypted);
 
         if expected_hash != actual_hash {
-            return Err(CryptoError::Validation("Hash de integridad no coincide".to_string()));
+            return Err(CryptoError::Validation(
+                "Hash de integridad no coincide".to_string(),
+            ));
         }
 
         Ok(decrypted)
@@ -198,15 +202,17 @@ impl Read for EncryptedStream {
         if self.buffer_pos >= self.buffer.len() {
             let mut temp_buf = vec![0u8; 1024];
             let bytes_read = self.stream.read(&mut temp_buf)?;
-            
+
             if bytes_read == 0 {
                 return Ok(0);
             }
 
             // Desencriptar datos
-            let _cipher = self.cipher.lock()
+            let _cipher = self
+                .cipher
+                .lock()
                 .map_err(|_| IoError::new(std::io::ErrorKind::InvalidData, "Error de lock"))?;
-            
+
             self.buffer = _cipher.decrypt(&temp_buf[..bytes_read]);
             self.buffer_pos = 0;
         }
@@ -214,9 +220,10 @@ impl Read for EncryptedStream {
         // Copiar datos del buffer
         let available = self.buffer.len() - self.buffer_pos;
         let to_copy = std::cmp::min(available, buf.len());
-        
+
         if to_copy > 0 {
-            buf[..to_copy].copy_from_slice(&self.buffer[self.buffer_pos..self.buffer_pos + to_copy]);
+            buf[..to_copy]
+                .copy_from_slice(&self.buffer[self.buffer_pos..self.buffer_pos + to_copy]);
             self.buffer_pos += to_copy;
         }
 
@@ -226,9 +233,11 @@ impl Read for EncryptedStream {
 
 impl Write for EncryptedStream {
     fn write(&mut self, buf: &[u8]) -> Result<usize, IoError> {
-        let cipher = self.cipher.lock()
+        let cipher = self
+            .cipher
+            .lock()
             .map_err(|_| IoError::new(std::io::ErrorKind::InvalidData, "Error de lock"))?;
-        
+
         let encrypted = cipher.encrypt(buf);
         self.stream.write_all(&encrypted)?;
         Ok(buf.len())
@@ -248,9 +257,11 @@ impl EncryptedStream {
     /// Clona el stream encriptado
     pub fn try_clone(&self) -> Result<Self, IoError> {
         let stream = self.stream.try_clone()?;
-        let cipher = self.cipher.lock()
+        let _cipher = self
+            .cipher
+            .lock()
             .map_err(|_| IoError::new(std::io::ErrorKind::InvalidData, "Error de lock"))?;
-        
+
         Ok(Self {
             stream,
             cipher: self.cipher.clone(),
@@ -305,7 +316,7 @@ mod tests {
         let data1 = b"Hello, World!";
         let data2 = b"Hello, World!";
         let data3 = b"Hello, World";
-        
+
         assert_eq!(simple_hash(data1), simple_hash(data2));
         assert_ne!(simple_hash(data1), simple_hash(data3));
     }
@@ -315,10 +326,10 @@ mod tests {
         let key = b"secret_key_32_bytes_long_key".to_vec();
         let cipher = SimpleCipher::new(key);
         let original_data = b"Hello, World! This is a test message.";
-        
+
         let encrypted = cipher.encrypt(original_data);
         let decrypted = cipher.decrypt(&encrypted);
-        
+
         assert_eq!(original_data, decrypted.as_slice());
     }
 
@@ -327,10 +338,10 @@ mod tests {
         let key = b"secret_key_32_bytes_long_key".to_vec();
         let cipher = SimpleCipher::new(key);
         let original_data = b"Hello, World! This is a test message.";
-        
+
         let encrypted = cipher.encrypt_with_auth(original_data);
         let decrypted = cipher.decrypt_with_auth(&encrypted).unwrap();
-        
+
         assert_eq!(original_data, decrypted.as_slice());
     }
 
@@ -338,25 +349,25 @@ mod tests {
     fn test_encrypted_stream() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        
+
         let key = b"secret_key_32_bytes_long_key".to_vec();
         let test_data = b"Test data for encryption";
-        
+
         // Cliente
         let client_stream = TcpStream::connect(addr).unwrap();
         let mut client_encrypted = EncryptedStream::with_key(client_stream, key.clone());
-        
+
         // Servidor
         let (server_stream, _) = listener.accept().unwrap();
         let mut server_encrypted = EncryptedStream::with_key(server_stream, key);
-        
+
         // Enviar datos encriptados
         client_encrypted.write_all(test_data).unwrap();
-        
+
         // Recibir y desencriptar datos
         let mut buffer = [0u8; 1024];
         let bytes_read = server_encrypted.read(&mut buffer).unwrap();
-        
+
         assert_eq!(&buffer[..bytes_read], test_data);
     }
-} 
+}

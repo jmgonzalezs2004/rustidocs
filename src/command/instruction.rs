@@ -329,7 +329,9 @@ impl Instruction {
                 if self.arguments[0].to_uppercase() == "SLOTS".to_string() {
                     return Ok(Command::Slots);
                 }
-                Err(InstructionError::UnknownCommand(self.instruction_type.clone()))
+                Err(InstructionError::UnknownCommand(
+                    self.instruction_type.clone(),
+                ))
             }
             _ => Err(InstructionError::UnknownCommand(
                 self.instruction_type.clone(),

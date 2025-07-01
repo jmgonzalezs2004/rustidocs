@@ -1,17 +1,14 @@
+use std::time::Duration;
 use std::{
     collections::HashMap,
     io::{BufReader, Error, Write},
     net::TcpStream,
+    thread,
 };
-
-use eframe::egui::{Key, accesskit::Node};
 
 use crate::{
     cluster::{sharding::hash_slot::hash_slot, types::SlotRange},
-    network::{
-        RespMessage,
-        resp_parser::{RespParserError, parse_resp_line},
-    },
+    network::{RespMessage, resp_parser::parse_resp_line},
 };
 
 use crate::command::utils::parse_flat_cluster_slots;
@@ -36,26 +33,27 @@ pub struct ClusterManager {
     pub active_node: TcpStream,
     node_address: String,
     cluster_data: HashMap<HashRange, Vec<NodeData>>,
-    user: String,
-    password: String,
+    //TOOD: user: String,
+    //TODO: password: String,
 }
 
 impl ClusterManager {
     /// Se le pasa la ip a 1 nodo del cluster,
     /// Devuelve error si no se pudo conectar.
-    pub fn new(address: String, user: String, password: String) -> Result<Self, Error> {
+    pub fn new(address: String, _: String, _: String) -> Result<Self, Error> {
         println!(
             "[ClusterManager::new] Connecting to node at address: {}",
             address
         );
         let node_stream = TcpStream::connect(&address)?;
+        thread::sleep(Duration::from_millis(200));
 
         let mut cluster = Self {
             active_node: node_stream,
             node_address: address.clone(),
-            user,
+            //user,
             cluster_data: HashMap::new(),
-            password,
+            //password,
         };
 
         println!("[ClusterManager::new] Filling cluster data...");
@@ -200,7 +198,7 @@ impl ClusterManager {
 
     pub fn publish(&mut self, channel: &str, value: &[u8]) -> Result<(), ClusterError> {
         let resp = create_publish(channel, value);
-        self.active_node.write_all(&resp);
+        let _ = self.active_node.write_all(&resp);
 
         self.discard_response();
 
@@ -210,6 +208,7 @@ impl ClusterManager {
     pub fn subscribe(&mut self, channel: &str) -> Result<TcpStream, ClusterError> {
         let address = self.node_address.clone();
         let mut stream = self.create_stream(&address)?;
+        thread::sleep(Duration::from_millis(200));
 
         let resp_message = create_subscribe(channel);
         stream.write_all(&resp_message).unwrap();
@@ -231,7 +230,7 @@ impl ClusterManager {
 
     fn discard_response(&mut self) {
         let mut reader = BufReader::new(&self.active_node);
-        parse_resp_line(&mut reader);
+        let _ = parse_resp_line(&mut reader);
     }
 
     fn create_stream(&mut self, address: &str) -> Result<TcpStream, ClusterError> {
@@ -280,7 +279,10 @@ impl ClusterManager {
         let ip = &node[0];
         let port = &node[1];
         let address = format!("{}:{}", ip, port);
-        println!("[ClusterManager::switch_active_node] Switching to node at address: {}", address);
+        println!(
+            "[ClusterManager::switch_active_node] Switching to node at address: {}",
+            address
+        );
         match TcpStream::connect(&address) {
             Ok(stream) => {
                 self.active_node = stream;
@@ -289,9 +291,12 @@ impl ClusterManager {
                 Ok(())
             }
             Err(e) => {
-                println!("[ClusterManager::switch_active_node] Error connecting to {}: {:?}", address, e);
+                println!(
+                    "[ClusterManager::switch_active_node] Error connecting to {}: {:?}",
+                    address, e
+                );
                 Err(ClusterError::TcpConectionError)
-            },
+            }
         }
     }
 

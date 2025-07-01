@@ -25,6 +25,7 @@ pub const REQUEST_PSYNC_TYPE: u8 = 6; // Tipo de mensaje para solicitud de PSYNC
 pub const NEW_MASTER_TYPE: u8 = 7;
 pub const CONNECTION_CLOSE_TYPE: u8 = 0xFF;
 pub const MESSAGE_DELIMITER: &[u8; 5] = b"<END>";
+pub const DEFAULT_BUFFER_SIZE: usize = 8192;
 
 pub struct NodeMessage {
     src_id: NodeId,
@@ -336,7 +337,7 @@ impl KnownNode {
     pub fn is_fail(&self) -> bool {
         NodeFlags::state_contains(self.get_state(), FAIL)
     }
-    
+
     pub fn disconnect(&mut self) {
         self.flags.unset(CONNECTED);
     }
@@ -400,19 +401,19 @@ impl KnownNode {
     pub fn addr_is_set(&mut self) {
         self.flags.unset(NOADDR)
     }
-    
+
     pub fn get_last_update_time(&self) -> TimeStamp {
         self.last_ds_updated
     }
-    
+
     pub fn set_as_replaced(&mut self) {
         self.replaced = true;
     }
-    
+
     pub fn is_replaced(&self) -> bool {
         self.replaced
     }
-    
+
     pub fn add_cepoch(&mut self) {
         self.config_epoch += 1;
     }

@@ -4,8 +4,8 @@ use crate::cluster::{
 };
 use crate::pubsub::{PubSubMessage, cluster_communication::ClusterCommunicationManager};
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock, mpsc::Sender};
 use std::net::SocketAddr;
+use std::sync::{Arc, RwLock, mpsc::Sender};
 
 /// Procesa mensajes pub/sub recibidos de otros nodos del cluster.
 ///
@@ -34,8 +34,9 @@ pub fn process_pubsub_msg(
     );
 
     // Deserializar el mensaje pub/sub
-    let pubsub_message = ClusterCommunicationManager::deserialize_pubsub_message(&message.get_payload())
-        .map_err(|e| format!("Error deserializando mensaje pub/sub: {}", e))?;
+    let pubsub_message =
+        ClusterCommunicationManager::deserialize_pubsub_message(&message.get_payload())
+            .map_err(|e| format!("Error deserializando mensaje pub/sub: {}", e))?;
 
     // Enviar el mensaje al gestor de pub/sub local
     pubsub_sender
@@ -100,7 +101,10 @@ mod tests {
         assert!(result.is_ok());
 
         let node_message = result.unwrap();
-        assert_eq!(node_message.get_request_type(), crate::cluster::types::PUBSUB_TYPE);
+        assert_eq!(
+            node_message.get_request_type(),
+            crate::cluster::types::PUBSUB_TYPE
+        );
         assert_eq!(node_message.get_src_id(), "test_node");
     }
-} 
+}

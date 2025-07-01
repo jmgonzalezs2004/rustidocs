@@ -3,22 +3,19 @@ use rustidocs::app::client::client_data::Client;
 use rustidocs::app::client::client_init::ClientThread;
 use rustidocs::app::operation::generic::Instruction;
 use rustidocs::app::operation::text::TextOperation;
-use rustidocs::parser::response_parser::{format_resp_message, parse_client_res};
-use std::fs;
-use std::io::Error;
 use std::net::TcpStream;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, mpsc};
-use std::thread::JoinHandle;
 use std::time::Duration;
-use std::{env, path::PathBuf, thread};
+use std::{env, path::PathBuf};
+use std::{fs, thread};
 // Al inicio del archivo
 use rustidocs::app::client::client_index::ClientIndex;
-use rustidocs::app::index::document::{DocType, Document};
-use rustidocs::app::index::documents::Documents;
+use rustidocs::app::index::document::DocType;
 use rustidocs::app::operation::csv::{SpreadOperation, SpreadSheet};
 
 use rfd::FileDialog;
+use rustidocs::app::index::documents::Documents;
 
 fn main() -> Result<(), eframe::Error> {
     let args: Vec<String> = env::args().collect();
@@ -58,12 +55,12 @@ struct RedisApp {
     password: String,
     login_error_message: String,
     text_editor_content: String,
-    text_editor_filename: String,
+    //text_editor_filename: String,
     spreadsheet_data: Vec<Vec<String>>,
     open_text_file_requestd: bool,
     open_csv_file_requested: bool,
     watched_file_path: Arc<Mutex<Option<PathBuf>>>,
-    file_events_rx: Arc<Mutex<mpsc::Receiver<String>>>,
+    file_events_rx: Arc<Mutex<Receiver<String>>>,
     file_notifications: Arc<Mutex<Vec<String>>>,
     //last_file_content: Arc<Mutex<Option<String>>>,
     previous_spreadsheet_data: Vec<Vec<String>>,
@@ -71,7 +68,7 @@ struct RedisApp {
     remote_filename: String,
     remote_ip: String,
     remote_port: String,
-    show_creatio_button: bool,
+    //show_creatio_button: bool,
     text_data: Option<Client<String, TextOperation>>,
     text_remote: Option<Receiver<Instruction<TextOperation>>>,
     // Para CSV - cambiar a SpreadSheet y SpreadOperation
@@ -90,7 +87,7 @@ impl RedisApp {
     fn new(client_id: u64) -> Self {
         // let last_file_content = Arc::new(Mutex::new(None::<String>));
         let initial_table = vec![vec![String::new(); 5]; 10];
-        let (tx, rx) = mpsc::channel();
+        let (_, rx) = mpsc::channel();
         let watched_file_path = Arc::new(Mutex::new(None));
 
         Self {
@@ -100,7 +97,7 @@ impl RedisApp {
             password: String::new(),
             login_error_message: String::new(),
             text_editor_content: String::new(),
-            text_editor_filename: "untitled.txt".to_string(),
+            //text_editor_filename: "untitled.txt".to_string(),
             open_text_file_requestd: false,
             open_csv_file_requested: false,
             watched_file_path,
@@ -113,7 +110,7 @@ impl RedisApp {
             remote_filename: String::new(),
             remote_ip: String::from("127.0.0.1"),
             remote_port: String::from("7001"),
-            show_creatio_button: false,
+            //show_creatio_button: false,
             text_data: None,
             text_remote: None,
             csv_data: None,
@@ -294,8 +291,9 @@ impl RedisApp {
 
     fn connect_to_redis(&self) -> Result<TcpStream, std::io::Error> {
         let address = format!("{}:{}", self.remote_ip, self.remote_port);
-        println!("Intento conectar a {}", address);
-        TcpStream::connect(address)
+        let stream = TcpStream::connect(address);
+        thread::sleep(Duration::from_millis(200));
+        stream
     }
 
     fn handle_login(&mut self) {
@@ -345,7 +343,7 @@ impl RedisApp {
         }
     }
 
-    fn save_spreadsheet_to_csv_dialog(&self) {
+    /*fn save_spreadsheet_to_csv_dialog(&self) {
         if let Some(path) = FileDialog::new()
             .set_file_name("planilla.csv")
             .add_filter("CSV", &["csv"])
@@ -361,7 +359,7 @@ impl RedisApp {
                 eprintln!("Error al guardar CSV: {}", e);
             }
         }
-    }
+    }*/
 
     fn render_login_screen(&mut self, ctx: &egui::Context) {
         let screen_rect = ctx.screen_rect();
@@ -388,7 +386,7 @@ impl RedisApp {
                                 egui::TextEdit::singleline(&mut self.username)
                                     .hint_text("Ingrese usuario")
                                     .desired_width(f32::INFINITY)
-                                    .text_style(egui::TextStyle::Heading),
+                                    .font(egui::TextStyle::Heading),
                             );
                             ui.add_space(15.0);
 
@@ -398,7 +396,7 @@ impl RedisApp {
                                     .password(true)
                                     .hint_text("Ingrese contraseña")
                                     .desired_width(f32::INFINITY)
-                                    .text_style(egui::TextStyle::Heading),
+                                    .font(egui::TextStyle::Heading),
                             );
                             ui.add_space(25.0);
 
@@ -432,7 +430,7 @@ impl RedisApp {
         });
     }
 
-    fn render_join_text(&mut self, ctx: &egui::Context) {
+    /*fn render_join_text(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("📝 Seleccion de sala");
             ui.horizontal(|ui| {
@@ -509,9 +507,9 @@ impl RedisApp {
                     });
             }
         });
-    }
+    }*/
 
-    fn render_join_csv(&mut self, ctx: &egui::Context) {
+    /*fn render_join_csv(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("📝 Seleccion de sala");
             ui.horizontal(|ui| {
@@ -599,7 +597,7 @@ impl RedisApp {
                     });
             }
         });
-    }
+    }*/
 
     fn apply_new_changes_on_csv(&mut self, ctx: &egui::Context) {
         // Variable para detectar si necesitamos actualizar la UI
@@ -643,7 +641,7 @@ impl RedisApp {
         }
     }
 
-    // Cambiar esta función de método a función independiente
+    // Cambiar esta función de mét-odo a función independiente
     fn apply_cell_change(
         row: usize,
         col: usize,
@@ -817,7 +815,7 @@ impl RedisApp {
 
             ui.horizontal(|ui| {
                 if ui.button("🔄 Actualizar").clicked() {
-                    // Llamar al método refresh del client_index
+                    // Llamar al mét-odo refresh del client_index
                     if let Some(client_index) = &mut self.client_index {
                         client_index.refresh();
                     }

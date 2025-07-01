@@ -174,19 +174,19 @@ impl GossipEntry {
     pub fn get_state(&self) -> u8 {
         self.flags.get_state()
     }
-    
+
     pub fn get_master_id(&self) -> Option<NodeId> {
         self.master_id.clone()
     }
-    
+
     pub fn get_last_pong_time(&self) -> TimeStamp {
         self.last_pong_received
     }
-    
+
     pub fn get_last_update_time(&self) -> TimeStamp {
         self.last_update_time
     }
-    
+
     pub fn was_replaced(&self) -> bool {
         self.replaced
     }
@@ -214,13 +214,13 @@ impl GossipEntry {
         res.extend_from_slice(&self.flags.to_be_bytes());
 
         res.extend_from_slice(&self.last_pong_received.to_be_bytes());
-        
+
         res.extend_from_slice(&serialize_option_node_id(&self.master_id));
-        
+
         res.extend_from_slice(&self.last_update_time.to_be_bytes());
-        
+
         res.push(self.replaced as u8);
-        
+
         res
     }
 
@@ -254,11 +254,11 @@ impl GossipEntry {
         flags.set(flag);
 
         let last_pong_received = read_timestamp_from_buffer(reader)? as i64;
-        
+
         let master_id = deserialize_option_node_id(reader)?;
-        
+
         let last_update_time = read_timestamp_from_buffer(reader)? as i64;
-        
+
         let replaced = read_u8_from_buffer(reader)? != 0;
 
         Ok(GossipEntry {

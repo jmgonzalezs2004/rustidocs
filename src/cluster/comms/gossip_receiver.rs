@@ -1,7 +1,7 @@
 use crate::cluster::cluster_node::GOSSIP_SECTION_ENTRIES;
 use crate::cluster::comms::gossip_message::{GossipEntry, GossipMessage, NO_PING_ID};
 use crate::cluster::comms::gossip_sender::{create_gossip_msg, set_gossip_data};
-use crate::cluster::state::flags::{CONNECTED, HANDSHAKE, NodeFlags, PFAIL, FAIL};
+use crate::cluster::state::flags::{CONNECTED, FAIL, HANDSHAKE, NodeFlags, PFAIL};
 use crate::cluster::state::node_data::NodeData;
 use crate::cluster::time_tracker::TimeTracker;
 use crate::cluster::types::{KnownNode, NodeId, NodeMessage};
@@ -27,7 +27,7 @@ pub fn process_gossip_msg(
     let pong_id = gossip_msg.get_pong_id();
     if pong_id != 0 {
         //println!("[PONG] Recibido pong con ID: {} de nodo: {}", pong_id, message.get_src_id());
-        tracker.remove_entry(pong_id); 
+        tracker.remove_entry(pong_id);
         //println!("[PONG] Entrada removida del TimeTracker para pong_id: {}", pong_id);
     }
     drop(tracker);
@@ -76,19 +76,20 @@ pub fn process_gossip_entries(
         }
 
         if let Some(sender_node) = known_nodes.get_mut(&sender_id) {
-            if sender_node.get_id() == entry.get_id() { // El sender siempre manda su data actualizada.
+            if sender_node.get_id() == entry.get_id() {
+                // El sender siempre manda su data actualizada.
                 sender_node.force_update(entry.clone());
             }
-            
+
             if NodeFlags::state_contains(entry.get_state(), PFAIL) {
                 sender_node.recognize_as_pfail(entry.get_id());
             } else if sender_node.recognized_as_pfail(&entry.get_id())
-                && (NodeFlags::state_contains(entry.get_state(), CONNECTED) || NodeFlags::state_contains(entry.get_state(), FAIL)) // Si falló, lo saco de la lista
+                && (NodeFlags::state_contains(entry.get_state(), CONNECTED)
+                    || NodeFlags::state_contains(entry.get_state(), FAIL))
+            // Si falló, lo saco de la lista
             {
                 sender_node.recognize_as_alive(&entry.get_id());
             }
-            
-            
         }
 
         if let Some(known_node) = known_nodes.get_mut(&entry.get_id()) {
@@ -134,10 +135,10 @@ mod tests {
     fn test_pfail_cleanup_bug_fix() {
         // Crear configuración para el nodo A desde un archivo temporal
         let config = NodeConfigs::new("tests/utils/g_r_test.conf").unwrap();
-        
+
         // Crear nodo A
         let node_data = Arc::new(RwLock::new(NodeData::new(config)));
-        
+
         let known_nodes = Arc::new(RwLock::new(HashMap::new()));
 
         // Agregar nodo B a la lista de nodos conocidos del nodo A
@@ -166,7 +167,7 @@ mod tests {
         // Crear un mensaje de gossip donde el nodo B aparece como CONNECTED (vivo)
         let mut flags = crate::cluster::state::flags::NodeFlags::new();
         flags.set(CONNECTED);
-        
+
         let gossip_entry = GossipEntry::new(
             "node_b".to_string(),
             "127.0.0.1".to_string(),
@@ -192,8 +193,10 @@ mod tests {
         {
             let nodes = known_nodes.read().unwrap();
             if let Some(node_a) = nodes.get("node_a") {
-                assert!(!node_a.recognized_as_pfail(&"node_b".to_string()), 
-                    "El nodo A debería haber limpiado el flag PFAIL del nodo B");
+                assert!(
+                    !node_a.recognized_as_pfail(&"node_b".to_string()),
+                    "El nodo A debería haber limpiado el flag PFAIL del nodo B"
+                );
             }
         }
     }

@@ -14,7 +14,7 @@ use crate::{
         },
         types::{KnownNode, NodeId, NodeMessage, REQUEST_PSYNC_TYPE},
     },
-    storage::{DataStore},
+    storage::DataStore,
 };
 
 static PSYNC_INTERVAL: u64 = 2;
@@ -67,7 +67,10 @@ pub fn psync_send(
             bytes,
         );
         // Envio el mensaje al master
-        println!("[PS-CLUSTER] Envío un PSYNC message desde réplica hacia {}", master_node.get_id());
+        println!(
+            "[PS-CLUSTER] Envío un PSYNC message desde réplica hacia {}",
+            master_node.get_id()
+        );
         let master_addr = master_node.get_addr();
         let node_master_addr = SocketAddr::new(master_addr.ip(), master_addr.port());
         output

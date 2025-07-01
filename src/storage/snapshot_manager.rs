@@ -50,7 +50,7 @@ impl SnapshotManager {
                             logger.log_error(format!("ERROR when trying to read for dumping {}", e))
                         })
                         .unwrap();
-                    create_dump(&guard, &dst).unwrap();
+                    create_dump(&guard, &dst).unwrap(); // TODO: nodo_1 paniqueo
                     logger.log_notice("DB saved on disk".to_string())
                 }
             });

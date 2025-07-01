@@ -15,14 +15,14 @@ use crate::command::Instruction;
 use crate::config::node_configs::NodeConfigs;
 use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
-use crate::security::tls_lite::{TlsServerStream, TlsServerConfig};
+use crate::security::tls_lite::{TlsServerConfig, TlsServerStream};
 use std::fmt;
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
-use std::io::{Read, Write};
 
 /// Enum para manejar diferentes tipos de streams
 #[derive(Debug)]
@@ -59,12 +59,13 @@ impl Write for ClientStream {
 impl ClientStream {
     fn try_clone(&self) -> std::io::Result<ClientStream> {
         match self {
-            ClientStream::Tcp(stream) => {
-                stream.try_clone().map(ClientStream::Tcp)
-            },
+            ClientStream::Tcp(stream) => stream.try_clone().map(ClientStream::Tcp),
             ClientStream::Tls(_) => {
                 // TlsServerStream no implementa try_clone, así que devolvemos un error
-                Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "TLS streams cannot be cloned"))
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::Unsupported,
+                    "TLS streams cannot be cloned",
+                ))
             }
         }
     }
@@ -255,7 +256,7 @@ impl Handler {
     ) -> Result<(), ConnectionHandlerError> {
         // Detectar si la conexión es TLS o TCP normal
         let client_stream = self.detect_and_establish_connection(client_stream)?;
-        
+
         let (output_sender, output_receiver) = mpsc::channel();
 
         // Intentar clonar el stream para input y output
@@ -306,10 +307,16 @@ impl Handler {
     }
 
     /// Detecta si la conexión entrante es TLS o TCP normal
-    fn detect_and_establish_connection(&self, mut tcp_stream: TcpStream) -> Result<ClientStream, ConnectionHandlerError> {
+    fn detect_and_establish_connection(
+        &self,
+        mut tcp_stream: TcpStream,
+    ) -> Result<ClientStream, ConnectionHandlerError> {
         // Configurar timeout para no bloquear indefinidamente
-        tcp_stream.set_read_timeout(Some(std::time::Duration::from_millis(100)))
-            .map_err(|e| ConnectionHandlerError::TlsError(format!("Error configurando timeout: {}", e)))?;
+        tcp_stream
+            .set_read_timeout(Some(std::time::Duration::from_millis(100)))
+            .map_err(|e| {
+                ConnectionHandlerError::TlsError(format!("Error configurando timeout: {}", e))
+            })?;
 
         // Intentar leer el primer byte para detectar TLS
         let mut peek_buffer = [0u8; 1];
@@ -317,38 +324,56 @@ impl Handler {
             Ok(1) => {
                 // Si el primer byte es 0x16, es un handshake TLS
                 if peek_buffer[0] == 0x16 {
-                    self.logger.log_notice("Detectada conexión TLS, estableciendo handshake...".to_string());
-                    
+                    self.logger.log_notice(
+                        "Detectada conexión TLS, estableciendo handshake...".to_string(),
+                    );
+
                     // Restaurar timeout normal
-                    tcp_stream.set_read_timeout(None)
-                        .map_err(|e| ConnectionHandlerError::TlsError(format!("Error restaurando timeout: {}", e)))?;
-                    
+                    tcp_stream.set_read_timeout(None).map_err(|e| {
+                        ConnectionHandlerError::TlsError(format!(
+                            "Error restaurando timeout: {}",
+                            e
+                        ))
+                    })?;
+
                     // Establecer conexión TLS
                     let server_config = TlsServerConfig::new();
-                    let tls_stream = TlsServerStream::new(tcp_stream, server_config)
-                        .map_err(|e| ConnectionHandlerError::TlsError(format!("Error en handshake TLS: {}", e)))?;
-                    
+                    let tls_stream =
+                        TlsServerStream::new(tcp_stream, server_config).map_err(|e| {
+                            ConnectionHandlerError::TlsError(format!(
+                                "Error en handshake TLS: {}",
+                                e
+                            ))
+                        })?;
+
                     self.logger.log_notice("Handshake TLS exitoso".to_string());
                     Ok(ClientStream::Tls(tls_stream))
                 } else {
                     // Es una conexión TCP normal
-                    self.logger.log_notice("Detectada conexión TCP normal".to_string());
-                    
+                    self.logger
+                        .log_notice("Detectada conexión TCP normal".to_string());
+
                     // Restaurar timeout normal
-                    tcp_stream.set_read_timeout(None)
-                        .map_err(|e| ConnectionHandlerError::TlsError(format!("Error restaurando timeout: {}", e)))?;
-                    
+                    tcp_stream.set_read_timeout(None).map_err(|e| {
+                        ConnectionHandlerError::TlsError(format!(
+                            "Error restaurando timeout: {}",
+                            e
+                        ))
+                    })?;
+
                     Ok(ClientStream::Tcp(tcp_stream))
                 }
-            },
+            }
             _ => {
                 // Si no se puede leer, asumir que es TCP normal
-                self.logger.log_notice("Asumiendo conexión TCP normal".to_string());
-                
+                self.logger
+                    .log_notice("Asumiendo conexión TCP normal".to_string());
+
                 // Restaurar timeout normal
-                tcp_stream.set_read_timeout(None)
-                    .map_err(|e| ConnectionHandlerError::TlsError(format!("Error restaurando timeout: {}", e)))?;
-                
+                tcp_stream.set_read_timeout(None).map_err(|e| {
+                    ConnectionHandlerError::TlsError(format!("Error restaurando timeout: {}", e))
+                })?;
+
                 Ok(ClientStream::Tcp(tcp_stream))
             }
         }
@@ -377,9 +402,10 @@ impl Handler {
 
         let client_id = self.next_id.clone();
         self.update_id();
-        
+
         // Para TLS, solo tenemos un thread (input) ya que no se puede clonar
-        self.connections.push((client_id, input, thread::spawn(|| {})));
+        self.connections
+            .push((client_id, input, thread::spawn(|| {})));
         Ok(())
     }
 

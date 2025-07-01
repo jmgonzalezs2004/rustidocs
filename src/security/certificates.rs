@@ -1,12 +1,12 @@
 //! Módulo de certificados simplificado usando solo la biblioteca estándar
-//! 
+//!
 //! Implementa generación y validación básica de certificados
 //! para el protocolo TLS simplificado.
 
+use crate::security::crypto::{SimpleRng, simple_hash};
+use std::path::Path;
 use std::time::UNIX_EPOCH;
 use std::{fs, time::SystemTime};
-use std::path::Path;
-use crate::security::crypto::{SimpleRng, simple_hash};
 
 /// Error que puede ocurrir durante operaciones con certificados
 #[derive(Debug, Clone)]
@@ -58,12 +58,12 @@ impl SimpleCertificate {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_secs();
-        
+
         let not_after = now + (validity_days as u64 * 24 * 60 * 60);
-        
+
         let mut rng = SimpleRng::new_from_time();
         let serial_number = rng.next_u32() as u64;
-        
+
         let cert = Self {
             version: 1,
             serial_number,
@@ -74,7 +74,7 @@ impl SimpleCertificate {
             public_key,
             signature: Vec::new(),
         };
-        
+
         Ok(cert)
     }
 
@@ -82,17 +82,17 @@ impl SimpleCertificate {
     pub fn to_pem(&self) -> String {
         let mut pem = String::new();
         pem.push_str("-----BEGIN SIMPLE CERTIFICATE-----\n");
-        
+
         // Codificar datos en base64 simple
         let data = self.to_bytes();
         let encoded = simple_base64_encode(&data);
-        
+
         // Dividir en líneas de 64 caracteres
         for chunk in encoded.as_bytes().chunks(64) {
             pem.push_str(&String::from_utf8_lossy(chunk));
             pem.push('\n');
         }
-        
+
         pem.push_str("-----END SIMPLE CERTIFICATE-----\n");
         pem
     }
@@ -100,112 +100,137 @@ impl SimpleCertificate {
     /// Deserializa desde formato PEM
     pub fn from_pem(pem_data: &str) -> Result<Self, CertificateError> {
         let lines: Vec<&str> = pem_data.lines().collect();
-        
+
         if lines.len() < 3 {
             return Err(CertificateError::Format("PEM inválido".to_string()));
         }
-        
+
         if !lines[0].contains("BEGIN SIMPLE CERTIFICATE") {
-            return Err(CertificateError::Format("No es un certificado simple".to_string()));
+            return Err(CertificateError::Format(
+                "No es un certificado simple".to_string(),
+            ));
         }
-        
+
         if !lines[lines.len() - 1].contains("END SIMPLE CERTIFICATE") {
             return Err(CertificateError::Format("PEM incompleto".to_string()));
         }
-        
+
         // Extraer datos codificados
         let encoded_data: String = lines[1..lines.len() - 1].join("");
         let data = simple_base64_decode(&encoded_data)
             .map_err(|e| CertificateError::Format(format!("Error decodificando base64: {}", e)))?;
-        
+
         Self::from_bytes(&data)
     }
 
     /// Convierte el certificado a bytes
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut data = Vec::new();
-        
+
         // Version
         data.push(self.version);
-        
+
         // Serial number (8 bytes)
         data.extend_from_slice(&self.serial_number.to_be_bytes());
-        
+
         // Subject length + subject
         let subject_bytes = self.subject.as_bytes();
         data.extend_from_slice(&(subject_bytes.len() as u32).to_be_bytes());
         data.extend_from_slice(subject_bytes);
-        
+
         // Issuer length + issuer
         let issuer_bytes = self.issuer.as_bytes();
         data.extend_from_slice(&(issuer_bytes.len() as u32).to_be_bytes());
         data.extend_from_slice(issuer_bytes);
-        
+
         // Validity dates
         data.extend_from_slice(&self.not_before.to_be_bytes());
         data.extend_from_slice(&self.not_after.to_be_bytes());
-        
+
         // Public key length + public key
         data.extend_from_slice(&(self.public_key.len() as u32).to_be_bytes());
         data.extend_from_slice(&self.public_key);
-        
+
         // Signature length + signature
         data.extend_from_slice(&(self.signature.len() as u32).to_be_bytes());
         data.extend_from_slice(&self.signature);
-        
+
         data
     }
 
     /// Crea un certificado desde bytes
     pub fn from_bytes(data: &[u8]) -> Result<Self, CertificateError> {
         if data.len() < 25 {
-            return Err(CertificateError::Format("Datos de certificado demasiado cortos".to_string()));
+            return Err(CertificateError::Format(
+                "Datos de certificado demasiado cortos".to_string(),
+            ));
         }
-        
+
         let mut pos = 0;
-        
+
         // Version
         let version = data[pos];
         pos += 1;
-        
+
         // Serial number
         let serial_number = u64::from_be_bytes([
-            data[pos], data[pos + 1], data[pos + 2], data[pos + 3],
-            data[pos + 4], data[pos + 5], data[pos + 6], data[pos + 7]
+            data[pos],
+            data[pos + 1],
+            data[pos + 2],
+            data[pos + 3],
+            data[pos + 4],
+            data[pos + 5],
+            data[pos + 6],
+            data[pos + 7],
         ]);
         pos += 8;
-        
+
         // Subject
-        let subject_len = u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
+        let subject_len =
+            u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
         pos += 4;
         let subject = String::from_utf8_lossy(&data[pos..pos + subject_len]).to_string();
         pos += subject_len;
-        
+
         // Issuer
-        let issuer_len = u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
+        let issuer_len =
+            u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
         pos += 4;
         let issuer = String::from_utf8_lossy(&data[pos..pos + issuer_len]).to_string();
         pos += issuer_len;
-        
+
         // Validity dates
         let not_before = u64::from_be_bytes([
-            data[pos], data[pos + 1], data[pos + 2], data[pos + 3],
-            data[pos + 4], data[pos + 5], data[pos + 6], data[pos + 7]
+            data[pos],
+            data[pos + 1],
+            data[pos + 2],
+            data[pos + 3],
+            data[pos + 4],
+            data[pos + 5],
+            data[pos + 6],
+            data[pos + 7],
         ]);
         pos += 8;
-        
+
         let not_after = u64::from_be_bytes([
-            data[pos], data[pos + 1], data[pos + 2], data[pos + 3],
-            data[pos + 4], data[pos + 5], data[pos + 6], data[pos + 7]
+            data[pos],
+            data[pos + 1],
+            data[pos + 2],
+            data[pos + 3],
+            data[pos + 4],
+            data[pos + 5],
+            data[pos + 6],
+            data[pos + 7],
         ]);
         pos += 8;
-        
+
         // Public key
-        let pubkey_len = u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
+        let pubkey_len =
+            u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize;
         pos += 4;
         let public_key = data[pos..pos + pubkey_len].to_vec();
         pos += pubkey_len;
-        
+
         // Signature
         let sig_len = if pos < data.len() {
             u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]) as usize
@@ -218,7 +243,7 @@ impl SimpleCertificate {
         } else {
             Vec::new()
         };
-        
+
         Ok(Self {
             version,
             serial_number,
@@ -237,7 +262,7 @@ impl SimpleCertificate {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_secs();
-        
+
         now >= self.not_before && now <= self.not_after
     }
 
@@ -247,7 +272,7 @@ impl SimpleCertificate {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_secs();
-        
+
         let warning_time = self.not_after - (days * 24 * 60 * 60);
         now >= warning_time
     }
@@ -256,18 +281,18 @@ impl SimpleCertificate {
     pub fn sign(&mut self, private_key: &[u8]) -> Result<(), CertificateError> {
         // Crear datos para firmar (todo excepto la firma)
         let mut data_to_sign = self.to_bytes();
-        
+
         // Remover la firma existente
         let sig_len_pos = data_to_sign.len() - 4;
         data_to_sign.truncate(sig_len_pos);
-        
+
         // Generar firma simple
         let mut signature_data = Vec::new();
         signature_data.extend_from_slice(&data_to_sign);
         signature_data.extend_from_slice(private_key);
-        
+
         self.signature = simple_hash(&signature_data).to_le_bytes().to_vec();
-        
+
         Ok(())
     }
 
@@ -276,19 +301,19 @@ impl SimpleCertificate {
         if self.signature.is_empty() {
             return false;
         }
-        
+
         // Recrear datos firmados
         let mut data_to_sign = self.to_bytes();
         let sig_len_pos = data_to_sign.len() - 4;
         data_to_sign.truncate(sig_len_pos);
-        
+
         // Generar firma esperada
         let mut signature_data = Vec::new();
         signature_data.extend_from_slice(&data_to_sign);
         signature_data.extend_from_slice(public_key);
-        
+
         let expected_signature = simple_hash(&signature_data).to_le_bytes().to_vec();
-        
+
         self.signature == expected_signature
     }
 }
@@ -301,23 +326,20 @@ pub fn generate_dev_certificate(
     let mut rng = SimpleRng::new_from_time();
     let public_key = rng.generate_bytes(128);
     let private_key = rng.generate_bytes(64);
-    
+
     let mut cert = SimpleCertificate::new(
         subject.to_string(),
         subject.to_string(), // Autofirmado
         public_key,
         validity_days,
     )?;
-    
+
     cert.sign(&private_key)?;
     Ok(cert)
 }
 
 /// Guarda un certificado en formato PEM
-pub fn save_certificate_pem(
-    cert: &SimpleCertificate,
-    path: &Path,
-) -> Result<(), CertificateError> {
+pub fn save_certificate_pem(cert: &SimpleCertificate, path: &Path) -> Result<(), CertificateError> {
     let pem_data = cert.to_pem();
     fs::write(path, pem_data)
         .map_err(|e| CertificateError::Io(format!("Error escribiendo certificado: {}", e)))?;
@@ -328,7 +350,7 @@ pub fn save_certificate_pem(
 pub fn load_certificate_pem(path: &Path) -> Result<SimpleCertificate, CertificateError> {
     let pem_data = fs::read_to_string(path)
         .map_err(|e| CertificateError::Io(format!("Error leyendo certificado: {}", e)))?;
-    
+
     SimpleCertificate::from_pem(&pem_data)
 }
 
@@ -336,13 +358,13 @@ pub fn load_certificate_pem(path: &Path) -> Result<SimpleCertificate, Certificat
 fn simple_base64_encode(data: &[u8]) -> String {
     const CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut result = String::new();
-    
+
     for chunk in data.chunks(3) {
         let mut value = 0u32;
         for (i, &byte) in chunk.iter().enumerate() {
             value |= (byte as u32) << ((2 - i) * 8);
         }
-        
+
         for i in 0..4 {
             if i * 6 < chunk.len() * 8 {
                 let index = ((value >> (18 - i * 6)) & 0x3F) as usize;
@@ -352,7 +374,7 @@ fn simple_base64_encode(data: &[u8]) -> String {
             }
         }
     }
-    
+
     result
 }
 
@@ -360,27 +382,29 @@ fn simple_base64_encode(data: &[u8]) -> String {
 fn simple_base64_decode(encoded: &str) -> Result<Vec<u8>, String> {
     const CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut result = Vec::new();
-    
+
     let mut value = 0u32;
     let mut bits = 0u32;
-    
+
     for &byte in encoded.as_bytes() {
         if byte == b'=' {
             break;
         }
-        
-        let index = CHARS.iter().position(|&c| c == byte)
+
+        let index = CHARS
+            .iter()
+            .position(|&c| c == byte)
             .ok_or_else(|| format!("Carácter inválido en base64: {}", byte as char))?;
-        
+
         value = (value << 6) | (index as u32);
         bits += 6;
-        
+
         if bits >= 8 {
             result.push(((value >> (bits - 8)) & 0xFF) as u8);
             bits -= 8;
         }
     }
-    
+
     Ok(result)
 }
 
@@ -402,7 +426,7 @@ mod tests {
         let cert = generate_dev_certificate("test.localhost", 365).unwrap();
         let bytes = cert.to_bytes();
         let deserialized = SimpleCertificate::from_bytes(&bytes).unwrap();
-        
+
         assert_eq!(cert.subject, deserialized.subject);
         assert_eq!(cert.issuer, deserialized.issuer);
         assert_eq!(cert.serial_number, deserialized.serial_number);
@@ -413,7 +437,7 @@ mod tests {
         let cert = generate_dev_certificate("test.localhost", 365).unwrap();
         let pem = cert.to_pem();
         let deserialized = SimpleCertificate::from_pem(&pem).unwrap();
-        
+
         assert_eq!(cert.subject, deserialized.subject);
         assert_eq!(cert.issuer, deserialized.issuer);
     }
@@ -422,10 +446,10 @@ mod tests {
     fn test_certificate_file_io() {
         let temp_dir = TempDir::new().unwrap();
         let cert_path = temp_dir.path().join("test.crt");
-        
+
         let cert = generate_dev_certificate("test.localhost", 365).unwrap();
         save_certificate_pem(&cert, &cert_path).unwrap();
-        
+
         let loaded_cert = load_certificate_pem(&cert_path).unwrap();
         assert_eq!(cert.subject, loaded_cert.subject);
     }
@@ -435,7 +459,7 @@ mod tests {
         let original = b"Hello, World!";
         let encoded = simple_base64_encode(original);
         let decoded = simple_base64_decode(&encoded).unwrap();
-        
+
         assert_eq!(original, decoded.as_slice());
     }
-} 
+}

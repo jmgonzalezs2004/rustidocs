@@ -1,11 +1,11 @@
 //! Módulo TLS simplificado usando solo la biblioteca estándar
-//! 
+//!
 //! Implementa un protocolo de handshake básico y encriptación
 //! para proteger las comunicaciones.
 
-use std::io::{Read, Write, Error as IoError};
+use crate::security::crypto::{CryptoError, SimpleCipher, SimpleRng, simple_hash};
+use std::io::{Error as IoError, Read, Write};
 use std::net::TcpStream;
-use crate::security::crypto::{SimpleCipher, SimpleRng, simple_hash, CryptoError};
 
 /// Error que puede ocurrir durante operaciones TLS
 #[derive(Debug, Clone)]
@@ -90,31 +90,33 @@ impl TlsMessage {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut result = Vec::new();
         result.push(self.message_type as u8);
-        
+
         let length = self.payload.len() as u32;
         result.extend_from_slice(&length.to_be_bytes());
         result.extend_from_slice(&self.payload);
-        
+
         result
     }
 
     /// Deserializa bytes a mensaje
     pub fn from_bytes(data: &[u8]) -> Result<Self, TlsError> {
         if data.len() < 5 {
-            return Err(TlsError::Protocol("Mensaje TLS demasiado corto".to_string()));
+            return Err(TlsError::Protocol(
+                "Mensaje TLS demasiado corto".to_string(),
+            ));
         }
 
         let message_type = TlsMessageType::from_u8(data[0])
             .ok_or_else(|| TlsError::Protocol("Tipo de mensaje inválido".to_string()))?;
 
         let length = u32::from_be_bytes([data[1], data[2], data[3], data[4]]) as usize;
-        
+
         if data.len() < 5 + length {
             return Err(TlsError::Protocol("Mensaje TLS incompleto".to_string()));
         }
 
         let payload = data[5..5 + length].to_vec();
-        
+
         Ok(Self {
             message_type,
             payload,
@@ -149,7 +151,7 @@ impl TlsServerConfig {
         let mut rng = SimpleRng::new_from_time();
         let cert_data = rng.generate_bytes(256);
         let key_data = rng.generate_bytes(128);
-        
+
         Self {
             cert_data,
             key_data,
@@ -195,12 +197,9 @@ impl TlsClientStream {
         // Paso 1: ClientHello
         let mut rng = SimpleRng::new_from_time();
         self.session_id = rng.generate_bytes(32);
-        
-        let client_hello = TlsMessage::new(
-            TlsMessageType::ClientHello,
-            self.session_id.clone(),
-        );
-        
+
+        let client_hello = TlsMessage::new(TlsMessageType::ClientHello, self.session_id.clone());
+
         self.send_message(&client_hello)?;
 
         // Paso 2: Recibir ServerHello
@@ -224,13 +223,15 @@ impl TlsClientStream {
             TlsMessageType::Finished,
             simple_hash(&self.session_id).to_le_bytes().to_vec(),
         );
-        
+
         self.send_message(&finished)?;
 
         // Paso 5: Recibir Finished del servidor
         let server_finished = self.receive_message()?;
         if server_finished.message_type != TlsMessageType::Finished {
-            return Err(TlsError::Handshake("Esperaba Finished del servidor".to_string()));
+            return Err(TlsError::Handshake(
+                "Esperaba Finished del servidor".to_string(),
+            ));
         }
 
         Ok(())
@@ -241,7 +242,7 @@ impl TlsClientStream {
         let mut key = Vec::new();
         key.extend_from_slice(&self.session_id);
         key.extend_from_slice(server_key_data);
-        
+
         // Usar hash para generar clave final
         let key_hash = simple_hash(&key);
         Ok(key_hash.to_le_bytes().to_vec())
@@ -256,15 +257,15 @@ impl TlsClientStream {
     fn receive_message(&mut self) -> Result<TlsMessage, TlsError> {
         let mut header = [0u8; 5];
         self.stream.read_exact(&mut header)?;
-        
+
         let message_type = TlsMessageType::from_u8(header[0])
             .ok_or_else(|| TlsError::Protocol("Tipo de mensaje inválido".to_string()))?;
-        
+
         let length = u32::from_be_bytes([header[1], header[2], header[3], header[4]]) as usize;
-        
+
         let mut payload = vec![0u8; length];
         self.stream.read_exact(&mut payload)?;
-        
+
         Ok(TlsMessage::new(message_type, payload))
     }
 }
@@ -287,23 +288,17 @@ impl TlsServerStream {
         if client_hello.message_type != TlsMessageType::ClientHello {
             return Err(TlsError::Handshake("Esperaba ClientHello".to_string()));
         }
-        
+
         self.session_id = client_hello.payload;
 
         // Paso 2: Enviar ServerHello
-        let server_hello = TlsMessage::new(
-            TlsMessageType::ServerHello,
-            self.session_id.clone(),
-        );
-        
+        let server_hello = TlsMessage::new(TlsMessageType::ServerHello, self.session_id.clone());
+
         self.send_message(&server_hello)?;
 
         // Paso 3: Enviar KeyExchange
-        let key_exchange = TlsMessage::new(
-            TlsMessageType::KeyExchange,
-            config.key_data.clone(),
-        );
-        
+        let key_exchange = TlsMessage::new(TlsMessageType::KeyExchange, config.key_data.clone());
+
         self.send_message(&key_exchange)?;
 
         // Generar clave compartida
@@ -313,18 +308,25 @@ impl TlsServerStream {
         // Paso 4: Recibir Finished del cliente
         let client_finished = self.receive_message()?;
         if client_finished.message_type != TlsMessageType::Finished {
-            return Err(TlsError::Handshake("Esperaba Finished del cliente".to_string()));
+            return Err(TlsError::Handshake(
+                "Esperaba Finished del cliente".to_string(),
+            ));
         }
 
         // Verificar Finished
         let expected_hash = simple_hash(&self.session_id);
         let received_hash = u64::from_le_bytes(
-            client_finished.payload.as_slice().try_into()
-                .map_err(|_| TlsError::Validation("Hash inválido".to_string()))?
+            client_finished
+                .payload
+                .as_slice()
+                .try_into()
+                .map_err(|_| TlsError::Validation("Hash inválido".to_string()))?,
         );
-        
+
         if expected_hash != received_hash {
-            return Err(TlsError::Validation("Hash de Finished no coincide".to_string()));
+            return Err(TlsError::Validation(
+                "Hash de Finished no coincide".to_string(),
+            ));
         }
 
         // Paso 5: Enviar Finished
@@ -332,7 +334,7 @@ impl TlsServerStream {
             TlsMessageType::Finished,
             expected_hash.to_le_bytes().to_vec(),
         );
-        
+
         self.send_message(&finished)?;
 
         Ok(())
@@ -343,7 +345,7 @@ impl TlsServerStream {
         let mut key = Vec::new();
         key.extend_from_slice(&self.session_id);
         key.extend_from_slice(server_key_data);
-        
+
         let key_hash = simple_hash(&key);
         Ok(key_hash.to_le_bytes().to_vec())
     }
@@ -357,15 +359,15 @@ impl TlsServerStream {
     fn receive_message(&mut self) -> Result<TlsMessage, TlsError> {
         let mut header = [0u8; 5];
         self.stream.read_exact(&mut header)?;
-        
+
         let message_type = TlsMessageType::from_u8(header[0])
             .ok_or_else(|| TlsError::Protocol("Tipo de mensaje inválido".to_string()))?;
-        
+
         let length = u32::from_be_bytes([header[1], header[2], header[3], header[4]]) as usize;
-        
+
         let mut payload = vec![0u8; length];
         self.stream.read_exact(&mut payload)?;
-        
+
         Ok(TlsMessage::new(message_type, payload))
     }
 }
@@ -377,31 +379,39 @@ impl Read for TlsClientStream {
             let message = {
                 let mut header = [0u8; 5];
                 self.stream.read_exact(&mut header)?;
-                
-                let message_type = TlsMessageType::from_u8(header[0])
-                    .ok_or_else(|| IoError::new(std::io::ErrorKind::InvalidData, "Tipo de mensaje inválido"))?;
-                
-                let length = u32::from_be_bytes([header[1], header[2], header[3], header[4]]) as usize;
-                
+
+                let message_type = TlsMessageType::from_u8(header[0]).ok_or_else(|| {
+                    IoError::new(std::io::ErrorKind::InvalidData, "Tipo de mensaje inválido")
+                })?;
+
+                let length =
+                    u32::from_be_bytes([header[1], header[2], header[3], header[4]]) as usize;
+
                 let mut payload = vec![0u8; length];
                 self.stream.read_exact(&mut payload)?;
-                
+
                 TlsMessage::new(message_type, payload)
             };
-            
+
             if message.message_type != TlsMessageType::ApplicationData {
-                return Err(IoError::new(std::io::ErrorKind::InvalidData, "Tipo de mensaje inválido"));
+                return Err(IoError::new(
+                    std::io::ErrorKind::InvalidData,
+                    "Tipo de mensaje inválido",
+                ));
             }
-            
+
             // Desencriptar datos
             let decrypted = cipher.decrypt(&message.payload);
-            
+
             let copy_len = std::cmp::min(decrypted.len(), buf.len());
             buf[..copy_len].copy_from_slice(&decrypted[..copy_len]);
-            
+
             Ok(copy_len)
         } else {
-            Err(IoError::new(std::io::ErrorKind::NotConnected, "Handshake no completado"))
+            Err(IoError::new(
+                std::io::ErrorKind::NotConnected,
+                "Handshake no completado",
+            ))
         }
     }
 }
@@ -411,19 +421,19 @@ impl Write for TlsClientStream {
         if let Some(cipher) = &self.cipher {
             // Encriptar datos
             let encrypted = cipher.encrypt(buf);
-            
+
             // Crear mensaje de aplicación
-            let message = TlsMessage::new(
-                TlsMessageType::ApplicationData,
-                encrypted,
-            );
-            
+            let message = TlsMessage::new(TlsMessageType::ApplicationData, encrypted);
+
             self.send_message(&message)
                 .map_err(|e| IoError::new(std::io::ErrorKind::InvalidData, e))?;
-            
+
             Ok(buf.len())
         } else {
-            Err(IoError::new(std::io::ErrorKind::NotConnected, "Handshake no completado"))
+            Err(IoError::new(
+                std::io::ErrorKind::NotConnected,
+                "Handshake no completado",
+            ))
         }
     }
 
@@ -439,31 +449,39 @@ impl Read for TlsServerStream {
             let message = {
                 let mut header = [0u8; 5];
                 self.stream.read_exact(&mut header)?;
-                
-                let message_type = TlsMessageType::from_u8(header[0])
-                    .ok_or_else(|| IoError::new(std::io::ErrorKind::InvalidData, "Tipo de mensaje inválido"))?;
-                
-                let length = u32::from_be_bytes([header[1], header[2], header[3], header[4]]) as usize;
-                
+
+                let message_type = TlsMessageType::from_u8(header[0]).ok_or_else(|| {
+                    IoError::new(std::io::ErrorKind::InvalidData, "Tipo de mensaje inválido")
+                })?;
+
+                let length =
+                    u32::from_be_bytes([header[1], header[2], header[3], header[4]]) as usize;
+
                 let mut payload = vec![0u8; length];
                 self.stream.read_exact(&mut payload)?;
-                
+
                 TlsMessage::new(message_type, payload)
             };
-            
+
             if message.message_type != TlsMessageType::ApplicationData {
-                return Err(IoError::new(std::io::ErrorKind::InvalidData, "Tipo de mensaje inválido"));
+                return Err(IoError::new(
+                    std::io::ErrorKind::InvalidData,
+                    "Tipo de mensaje inválido",
+                ));
             }
-            
+
             // Desencriptar datos
             let decrypted = cipher.decrypt(&message.payload);
-            
+
             let copy_len = std::cmp::min(decrypted.len(), buf.len());
             buf[..copy_len].copy_from_slice(&decrypted[..copy_len]);
-            
+
             Ok(copy_len)
         } else {
-            Err(IoError::new(std::io::ErrorKind::NotConnected, "Handshake no completado"))
+            Err(IoError::new(
+                std::io::ErrorKind::NotConnected,
+                "Handshake no completado",
+            ))
         }
     }
 }
@@ -473,19 +491,19 @@ impl Write for TlsServerStream {
         if let Some(cipher) = &self.cipher {
             // Encriptar datos
             let encrypted = cipher.encrypt(buf);
-            
+
             // Crear mensaje de aplicación
-            let message = TlsMessage::new(
-                TlsMessageType::ApplicationData,
-                encrypted,
-            );
-            
+            let message = TlsMessage::new(TlsMessageType::ApplicationData, encrypted);
+
             self.send_message(&message)
                 .map_err(|e| IoError::new(std::io::ErrorKind::InvalidData, e))?;
-            
+
             Ok(buf.len())
         } else {
-            Err(IoError::new(std::io::ErrorKind::NotConnected, "Handshake no completado"))
+            Err(IoError::new(
+                std::io::ErrorKind::NotConnected,
+                "Handshake no completado",
+            ))
         }
     }
 
@@ -506,12 +524,14 @@ impl TlsStream {
     /// Clona el stream TLS
     pub fn try_clone(&self) -> Result<Self, IoError> {
         match self {
-            TlsStream::Client(_stream) => {
-                Err(IoError::new(std::io::ErrorKind::Unsupported, "Clonación TLS no soportada"))
-            },
-            TlsStream::Server(_stream) => {
-                Err(IoError::new(std::io::ErrorKind::Unsupported, "Clonación TLS no soportada"))
-            },
+            TlsStream::Client(_stream) => Err(IoError::new(
+                std::io::ErrorKind::Unsupported,
+                "Clonación TLS no soportada",
+            )),
+            TlsStream::Server(_stream) => Err(IoError::new(
+                std::io::ErrorKind::Unsupported,
+                "Clonación TLS no soportada",
+            )),
         }
     }
 }
@@ -524,14 +544,11 @@ mod tests {
 
     #[test]
     fn test_tls_message_serialization() {
-        let message = TlsMessage::new(
-            TlsMessageType::ClientHello,
-            b"test_payload".to_vec(),
-        );
-        
+        let message = TlsMessage::new(TlsMessageType::ClientHello, b"test_payload".to_vec());
+
         let bytes = message.to_bytes();
         let deserialized = TlsMessage::from_bytes(&bytes).unwrap();
-        
+
         assert_eq!(message.message_type, deserialized.message_type);
         assert_eq!(message.payload, deserialized.payload);
     }
@@ -540,36 +557,36 @@ mod tests {
     fn test_tls_handshake() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        
+
         let server_config = TlsServerConfig::new();
-        
+
         // Servidor en hilo separado
         let server_handle = thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
             let mut tls_stream = TlsServerStream::new(stream, server_config).unwrap();
-            
+
             let mut buffer = [0u8; 1024];
             let bytes_read = tls_stream.read(&mut buffer).unwrap();
             let response = b"Hello from TLS server!";
             tls_stream.write_all(response).unwrap();
-            
+
             (bytes_read, response.len())
         });
-        
+
         // Cliente
         let client_stream = TcpStream::connect(addr).unwrap();
         let client_config = TlsClientConfig::new("localhost".to_string());
         let mut tls_client = TlsClientStream::new(client_stream, client_config).unwrap();
-        
+
         let test_data = b"Hello from TLS client!";
         tls_client.write_all(test_data).unwrap();
-        
+
         let mut buffer = [0u8; 1024];
         let bytes_read = tls_client.read(&mut buffer).unwrap();
-        
+
         let (server_bytes_read, server_response_len) = server_handle.join().unwrap();
-        
+
         assert_eq!(server_bytes_read, test_data.len());
         assert_eq!(bytes_read, server_response_len);
     }
-} 
+}

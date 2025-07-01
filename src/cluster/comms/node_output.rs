@@ -1,17 +1,17 @@
 use crate::cluster::time_tracker::TimeTracker;
-use crate::cluster::types::{NodeId, PUBSUB_TYPE};
 use crate::cluster::types::NodeMessage;
-use crate::security::tls_lite::{TlsClientStream, TlsClientConfig};
+use crate::cluster::types::{NodeId, PUBSUB_TYPE};
+use crate::security::tls_lite::{TlsClientConfig, TlsClientStream};
 use std::collections::HashMap;
-use std::io::{BufReader, Read, Write};
-use std::net::{SocketAddr, TcpStream, TcpListener};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::Duration;
-use std::sync::{Arc, Mutex, RwLock};
 
 // Trait para streams que pueden ser usados en comunicación nodo-nodo
-trait NodeStream: std::io::Read + std::io::Write + Send {}
+trait NodeStream: Read + Write + Send {}
 
 impl NodeStream for TcpStream {}
 impl NodeStream for TlsClientStream {}
@@ -80,7 +80,7 @@ impl NodeOutput {
     pub fn new_with_tls(
         node_receiver: Receiver<(NodeId, SocketAddr, Option<Vec<u8>>)>,
         tracker: Arc<RwLock<TimeTracker>>,
-        server_name: String,
+        _: String,
     ) -> Self {
         let mut res = NodeOutput {
             node_sockets: Arc::new(Mutex::new(HashMap::new())),
@@ -99,12 +99,20 @@ impl NodeOutput {
             loop {
                 match node_receiver.try_recv() {
                     Ok(data) => {
-                        NodeOutput::add_node_socket(aux.clone(), data.0.clone(), data.1, &encryption_type);
+                        NodeOutput::add_node_socket(
+                            aux.clone(),
+                            data.0.clone(),
+                            data.1,
+                            &encryption_type,
+                        );
                         if let Some(payload) = data.2 {
                             let mut connected_nodes = aux.lock().unwrap();
                             if let Some(stream) = connected_nodes.get_mut(&data.0) {
                                 if let Err(e) = write_complete(stream, &payload) {
-                                    println!("[NO-CLUSTER] Error al mandar datos a {}, ADDR {:?}, {:?}", data.0, data.1, e);
+                                    println!(
+                                        "[NO-CLUSTER] Error al mandar datos a {}, ADDR {:?}, {:?}",
+                                        data.0, data.1, e
+                                    );
                                 }
                             } else {
                                 println!("[NO-CLUSTER] No hay conexión nodo_src -> nodo_dst");
@@ -153,14 +161,17 @@ impl NodeOutput {
         while attempt < max_retries {
             match TcpStream::connect(node_addr) {
                 Ok(stream) => {
-                    println!("[NO-CLUSTER] Nueva conexión con {:?} en {:?}", node_id, node_addr);
-                    
+                    println!(
+                        "[NO-CLUSTER] Nueva conexión con {:?} en {:?}",
+                        node_id, node_addr
+                    );
+
                     // Aplicar encriptación según el tipo configurado
                     let encrypted_stream: Box<dyn NodeStream> = match encryption_type {
                         NodeEncryptionType::None => {
                             println!("[NO-CLUSTER] Conexión sin encriptación");
                             Box::new(stream)
-                        },
+                        }
                         NodeEncryptionType::Tls => {
                             println!("[NO-CLUSTER] Aplicando TLS");
                             let client_config = TlsClientConfig::new("localhost".to_string());
@@ -175,7 +186,7 @@ impl NodeOutput {
                             }
                         }
                     };
-                    
+
                     known_streams.insert(node_id, encrypted_stream);
                     return; // Éxito, salimos
                 }
@@ -200,7 +211,12 @@ impl NodeOutput {
     }
 
     pub fn open_connection_with(&mut self, node_id: NodeId, node_addr: SocketAddr) {
-        NodeOutput::add_node_socket(self.node_sockets.clone(), node_id, node_addr, &self.encryption_type);
+        NodeOutput::add_node_socket(
+            self.node_sockets.clone(),
+            node_id,
+            node_addr,
+            &self.encryption_type,
+        );
     }
 
     pub fn send_to_node(&mut self, node_id: &NodeId, msg: NodeMessage, ping_id: Option<u64>) {
@@ -215,7 +231,10 @@ impl NodeOutput {
                     }
                 }
                 Err(e) => {
-                    println!("Error al enviar stream hacia {} desde output: {}", node_id, e);
+                    println!(
+                        "Error al enviar stream hacia {} desde output: {}",
+                        node_id, e
+                    );
                     if let Some(id) = ping_id {
                         let mut tracker = self.tracker.write().unwrap();
                         tracker.remove_entry(id);
@@ -317,7 +336,7 @@ fn write_complete(stream: &mut Box<dyn NodeStream>, data: &[u8]) -> std::io::Res
 mod tests {
     use super::*;
     use crate::cluster::time_tracker::TimeTracker;
-    use crate::cluster::types::{NodeMessage, GOSSIP_TYPE};
+    use crate::cluster::types::{GOSSIP_TYPE, NodeMessage};
     use std::sync::{Arc, RwLock};
 
     #[test]

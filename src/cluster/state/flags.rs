@@ -1,4 +1,3 @@
-
 pub const MASTER: u8 = 0b0000_0001; // 1
 pub const SLAVE: u8 = 0b0000_0010; // 2
 pub const PFAIL: u8 = 0b0000_0100; // 4

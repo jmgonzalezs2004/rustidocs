@@ -1,9 +1,9 @@
+use crate::cluster::comms::node_input::NODAL_COMMS_PORT;
 use crate::cluster::types::SlotRange;
 use rand::RngCore;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddr;
-use crate::cluster::comms::node_input::NODAL_COMMS_PORT;
 
 #[derive(Clone, Debug)]
 pub struct NodeConfigs {

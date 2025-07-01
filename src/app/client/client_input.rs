@@ -47,9 +47,7 @@ where
                     if let Some(message) = contenido_to_message::<D, O>(contenido) {
                         match message {
                             Message::Instruction(InstructionType::Response, operation) => {
-                                println!(
-                                    "SE LEE LA INSTRUCCION Y SE MANDA AL SOCKET (tipo:)",
-                                );
+                                println!("SE LEE LA INSTRUCCION Y SE MANDA AL SOCKET (tipo:)",);
 
                                 // Procesar tanto REQUEST como RESPONSE
                                 if let Err(err) = self.sender.send(operation) {
@@ -71,9 +69,8 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::io::Cursor;
     use crate::app::network::redis_parser::read_resp_bulk_string;
-
+    use std::io::Cursor;
 
     #[test]
     fn test_read_resp_bulk_string() {

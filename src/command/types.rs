@@ -14,7 +14,7 @@
 // IMPORTS
 use crate::logs::aof_logger::AofLogger;
 use crate::network::RespMessage;
-use std::collections::{HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
@@ -416,7 +416,7 @@ pub enum Command {
     /// # Arguments
     /// * `address` - Dirección del nodo a contactar
     Meet(String),
-    
+
     /// Devuelve la información total del cluster
     /// que posee el nodo al cual el cliente
     /// está conectado.
@@ -465,8 +465,7 @@ impl Command {
             Command::Subscribe(_) | Command::Unsubscribe(_) | Command::Publish(_, _) => "PUBSUB",
 
             // Cluster commands
-            Command::Meet(_)
-            | Command::Slots => "CLUSTER",
+            Command::Meet(_) | Command::Slots => "CLUSTER",
         }
     }
 

@@ -146,7 +146,7 @@ impl RespMessage {
                     })
                     .collect();
                 RespMessage::Array(inner)
-            },
+            }
             ResponseType::Null(_) => RespMessage::Null(None),
         }
     }

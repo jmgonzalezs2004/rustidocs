@@ -1,3 +1,1 @@
-pub enum ControlInstruction{
-    
-}
+pub enum ControlInstruction {}
