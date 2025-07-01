@@ -874,7 +874,7 @@ impl RedisApp {
         }
 
         // Diálogo para unirse a un documento existente
-        if self.show_remote_join_dialog {
+        /*   if self.show_remote_join_dialog {
             egui::Window::new("Unirse a Documento")
                 .collapsible(false)
                 .resizable(false)
@@ -937,7 +937,7 @@ impl RedisApp {
                         }
                     });
                 });
-        }
+        }*/
     }
 
     fn render_text_editor(&mut self, ctx: &egui::Context) {
