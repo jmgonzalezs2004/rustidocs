@@ -8,8 +8,9 @@ impl ParsableBytes for String {
     fn to_bytes(&self) -> Vec<u8> {
         let bytes = self.as_bytes();
         let mut result = Vec::with_capacity(8 + bytes.len());
-        result.extend((bytes.len() as u64).to_le_bytes());
-        result.extend(bytes);
+        let len = bytes.len() as u64;
+        result.extend_from_slice(&len.to_le_bytes());
+        result.extend_from_slice(bytes);
         result
     }
 
@@ -35,6 +36,12 @@ pub enum TextOperation {
     Insert { position: usize, character: char },
     Delete { position: usize },
     NoOperation, // Util cuando una operacion no tiene efecto
+}
+
+impl Default for TextOperation {
+    fn default() -> Self {
+        TextOperation::NoOperation
+    }
 }
 
 impl Applicable<String> for TextOperation {

@@ -1,28 +1,29 @@
 use eframe::egui::{self, Visuals};
-use rustidocs::app::client;
 use rustidocs::app::client::client_data::Client;
-use rustidocs::app::client::client_init::{self, ClientThread};
-use rustidocs::app::microservice::service::{self, Service};
+use rustidocs::app::client::client_init::ClientThread;
 use rustidocs::app::operation::generic::Instruction;
 use rustidocs::app::operation::text::TextOperation;
-use rustidocs::network::client_id;
 use rustidocs::parser::response_parser::{format_resp_message, parse_client_res};
-use std::cmp::max;
 use std::fs;
-use std::io::{Error, Read, Write};
+use std::io::Error;
 use std::net::TcpStream;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 use std::{env, path::PathBuf, thread};
+// Al inicio del archivo
+use rustidocs::app::client::client_index::ClientIndex;
+use rustidocs::app::index::document::{DocType, Document};
+use rustidocs::app::index::documents::Documents;
+use rustidocs::app::operation::csv::{SpreadOperation, SpreadSheet};
 
 use rfd::FileDialog;
 
 fn main() -> Result<(), eframe::Error> {
     let args: Vec<String> = env::args().collect();
 
-    let mut client_id: u64;
+    let client_id: u64;
     if args.len() >= 2 {
         println!("Se recibe la id: {}", args[1]);
         client_id = args[1].parse::<u64>().unwrap_or(0);
@@ -46,14 +47,9 @@ fn main() -> Result<(), eframe::Error> {
 enum CurrentView {
     Login,
     MainApp,
-    TextJoin,
     TextEditor,
     SpreadsheetEditor,
 }
-
-// NOTA: El enum 'Diff' y la función 'lcs_diff' han sido eliminados para
-// contener toda la lógica dentro de 'apply_new_changes_on_file' y
-// respetar la estructura original.
 
 struct RedisApp {
     client_id: u64,
@@ -69,7 +65,7 @@ struct RedisApp {
     watched_file_path: Arc<Mutex<Option<PathBuf>>>,
     file_events_rx: Arc<Mutex<mpsc::Receiver<String>>>,
     file_notifications: Arc<Mutex<Vec<String>>>,
-    last_file_content: Arc<Mutex<Option<String>>>,
+    //last_file_content: Arc<Mutex<Option<String>>>,
     previous_spreadsheet_data: Vec<Vec<String>>,
     show_remote_join_dialog: bool,
     remote_filename: String,
@@ -78,11 +74,21 @@ struct RedisApp {
     show_creatio_button: bool,
     text_data: Option<Client<String, TextOperation>>,
     text_remote: Option<Receiver<Instruction<TextOperation>>>,
+    // Para CSV - cambiar a SpreadSheet y SpreadOperation
+    csv_data: Option<Client<SpreadSheet, SpreadOperation>>,
+    csv_remote: Option<Receiver<Instruction<SpreadOperation>>>,
+    //para rchivos
+    available_documents: Option<Documents>,
+    client_index: Option<ClientIndex>,
+    document_receiver: Option<Receiver<Documents>>,
+    show_document_creation_dialog: bool,
+    new_document_name: String,
+    new_document_type: DocType,
 }
 
 impl RedisApp {
     fn new(client_id: u64) -> Self {
-        let last_file_content = Arc::new(Mutex::new(None::<String>));
+        // let last_file_content = Arc::new(Mutex::new(None::<String>));
         let initial_table = vec![vec![String::new(); 5]; 10];
         let (tx, rx) = mpsc::channel();
         let watched_file_path = Arc::new(Mutex::new(None));
@@ -100,16 +106,24 @@ impl RedisApp {
             watched_file_path,
             file_events_rx: Arc::new(Mutex::new(rx)),
             file_notifications: Arc::new(Mutex::new(Vec::new())),
-            last_file_content,
+            //last_file_content,
             spreadsheet_data: initial_table.clone(),
             previous_spreadsheet_data: initial_table,
             show_remote_join_dialog: false,
             remote_filename: String::new(),
             remote_ip: String::from("127.0.0.1"),
-            remote_port: String::from("6379"),
+            remote_port: String::from("7001"),
             show_creatio_button: false,
             text_data: None,
             text_remote: None,
+            csv_data: None,
+            csv_remote: None,
+            available_documents: None,
+            client_index: None,
+            document_receiver: None,
+            show_document_creation_dialog: false,
+            new_document_name: String::new(),
+            new_document_type: DocType::Text,
         }
     }
 
@@ -217,6 +231,65 @@ impl RedisApp {
             self.text_data = Some(client_data);
             self.text_remote = Some(remote_receiver);
         }
+    }
+
+    fn create_csv_client_data(&mut self, mut socket: TcpStream) {
+        println!(
+            "Creando cliente CSV para archivo '{}'",
+            self.remote_filename
+        );
+
+        if let Ok((mut client_data, remote_receiver)) =
+            ClientThread::init::<SpreadSheet, SpreadOperation>(
+                self.client_id,
+                &mut socket,
+                self.remote_filename.to_string(),
+            )
+        {
+            println!("Cliente CSV creado exitosamente");
+
+            // Inicializar el SpreadSheet con los datos actuales
+            client_data.local_data = SpreadSheet {
+                data: self.spreadsheet_data.clone(),
+            };
+
+            println!(
+                "SpreadSheet inicializado con {} filas",
+                self.spreadsheet_data.len()
+            );
+
+            // Guardar los datos en las variables específicas para CSV
+            self.csv_data = Some(client_data);
+            self.csv_remote = Some(remote_receiver);
+
+            println!("Cliente CSV listo para sincronización");
+        } else {
+            println!("Error al crear cliente CSV");
+        }
+    }
+
+    fn update_spreadsheet_from_string(&mut self, content: &str) {
+        let rows: Vec<Vec<String>> = content
+            .lines()
+            .map(|line| {
+                line.split(';')
+                    .map(|s| s.trim().to_string())
+                    .collect::<Vec<String>>()
+            })
+            .collect();
+
+        let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(0);
+
+        self.spreadsheet_data = rows
+            .iter()
+            .map(|row| {
+                let mut new_row = row.clone();
+                new_row.resize(max_cols, String::new());
+                new_row
+            })
+            .collect();
+
+        self.previous_spreadsheet_data = self.spreadsheet_data.clone();
     }
 
     fn connect_to_redis(&self) -> Result<TcpStream, std::io::Error> {
@@ -404,18 +477,7 @@ impl RedisApp {
                             if ui.button("Cancelar").clicked() {
                                 self.show_remote_join_dialog = false;
                             }
-                            if ui.button("Conectar").clicked() {
-                                if let Ok(mut socket) = self.connect_to_redis() {
-                                    println!("Creando client_data");
-                                    self.create_text_client_data(socket);
-                                    println!("Ya fue creado el client");
-                                    self.show_remote_join_dialog = false;
-                                    self.current_view = CurrentView::TextEditor
-                                } else {
-                                    eprintln!("Error al conectar a Redis");
-                                    self.show_remote_join_dialog = false;
-                                }
-                            }
+                            if ui.button("Conectar").clicked() {}
                         });
                     });
             }
@@ -442,24 +504,442 @@ impl RedisApp {
                             if ui.button("Cancelar").clicked() {
                                 self.show_creatio_button = false;
                             }
+                            if ui.button("Conectar").clicked() {}
                         });
                     });
             }
         });
     }
 
+    fn render_join_csv(&mut self, ctx: &egui::Context) {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("📝 Seleccion de sala");
+            ui.horizontal(|ui| {
+                if ui.button("⬅️ Volver").clicked() {
+                    self.current_view = CurrentView::MainApp;
+                }
+                if ui.button("🔗 Unirse a CSV Remoto").clicked() {
+                    self.show_remote_join_dialog = true;
+                }
+                if ui.button("Crear archivo de CSV nuevo").clicked() {
+                    self.show_creatio_button = true;
+                }
+            });
+
+            let filename_display = if self.watched_file_path.lock().unwrap().is_some() {
+                format!("Archivo: {}", self.text_editor_filename)
+            } else {
+                format!("Archivo: {} (en memoria)", self.text_editor_filename)
+            };
+            ui.label(filename_display);
+            ui.add_space(10.0);
+
+            if self.show_remote_join_dialog {
+                egui::Window::new("Unirse a CSV Remoto")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("Nombre del archivo:");
+                            ui.text_edit_singleline(&mut self.remote_filename);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Dirección IP:");
+                            ui.text_edit_singleline(&mut self.remote_ip);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Puerto:");
+                            ui.text_edit_singleline(&mut self.remote_port);
+                        });
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            if ui.button("Cancelar").clicked() {
+                                self.show_remote_join_dialog = false;
+                            }
+                            if ui.button("Conectar").clicked() {
+                                if let Ok(socket) = self.connect_to_redis() {
+                                    println!("Creando client_data");
+                                    self.create_csv_client_data(socket);
+                                    println!("Ya fue creado el client");
+                                    self.show_remote_join_dialog = false;
+                                    self.current_view = CurrentView::SpreadsheetEditor
+                                } else {
+                                    eprintln!("Error al conectar a Redis");
+                                    self.show_remote_join_dialog = false;
+                                }
+                            }
+                        });
+                    });
+            }
+
+            if self.show_creatio_button {
+                egui::Window::new("Crear a CSV Remoto")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("Nombre del archivo:");
+                            ui.text_edit_singleline(&mut self.remote_filename);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Dirección IP:");
+                            ui.text_edit_singleline(&mut self.remote_ip);
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Puerto:");
+                            ui.text_edit_singleline(&mut self.remote_port);
+                        });
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            if ui.button("Cancelar").clicked() {
+                                self.show_creatio_button = false;
+                            }
+                            if ui.button("Conectar").clicked() {}
+                        });
+                    });
+            }
+        });
+    }
+
+    fn apply_new_changes_on_csv(&mut self, ctx: &egui::Context) {
+        // Variable para detectar si necesitamos actualizar la UI
+        let mut ui_needs_update = false;
+
+        // Procesar cambios remotos
+        if let Some(csv_data) = &mut self.csv_data {
+            // Procesar operaciones remotas primero
+            if let Some(remote) = &self.csv_remote {
+                for instruction in remote.try_iter() {
+                    // Aplicar la operación remota
+                    csv_data.receive_remote_instruction(instruction.clone());
+                    ui_needs_update = true;
+
+                    // Registrar la operación para depuración
+                    println!("CSV: Recibida operación remota: {:?}", instruction);
+
+                    self.file_notifications.lock().unwrap().push(format!(
+                        "CSV: Operación remota del cliente {} en celda [{},{}]",
+                        instruction.operation_id.client_id,
+                        instruction.operation.row + 1,
+                        instruction.operation.column + 1
+                    ));
+                }
+
+                // Si hubo cambios remotos, actualizar la UI inmediatamente
+                if ui_needs_update {
+                    println!("CSV: Actualizando UI con datos del SpreadSheet:");
+                    for (i, row) in csv_data.local_data.data.iter().enumerate() {
+                        println!("  Fila {}: {:?}", i, row);
+                    }
+
+                    // Actualizar la UI con los datos del SpreadSheet
+                    self.spreadsheet_data = csv_data.local_data.data.clone();
+                    self.previous_spreadsheet_data = self.spreadsheet_data.clone();
+
+                    // CRÍTICO: Forzar repintado para que los cambios sean visibles de inmediato
+                    ctx.request_repaint();
+                }
+            }
+        }
+    }
+
+    // Cambiar esta función de método a función independiente
+    fn apply_cell_change(
+        row: usize,
+        col: usize,
+        old_value: &str,
+        new_value: &str,
+        csv_data: &mut Client<SpreadSheet, SpreadOperation>,
+        file_notifications: &Arc<Mutex<Vec<String>>>,
+    ) {
+        if old_value == new_value {
+            return;
+        }
+
+        // Determinar cambios a nivel de caracteres
+        let old_chars: Vec<char> = old_value.chars().collect();
+        let new_chars: Vec<char> = new_value.chars().collect();
+
+        // 1. Encontrar el prefijo común
+        let mut prefix_len = 0;
+        while prefix_len < old_chars.len().min(new_chars.len())
+            && old_chars[prefix_len] == new_chars[prefix_len]
+        {
+            prefix_len += 1;
+        }
+
+        // 2. Encontrar el sufijo común
+        let mut suffix_len = 0;
+        while suffix_len < (old_chars.len() - prefix_len).min(new_chars.len() - prefix_len)
+            && old_chars[old_chars.len() - 1 - suffix_len]
+                == new_chars[new_chars.len() - 1 - suffix_len]
+        {
+            suffix_len += 1;
+        }
+
+        // 3. Determinar qué ha cambiado
+        let old_mid_start = prefix_len;
+        let old_mid_end = old_chars.len() - suffix_len;
+        let new_mid_start = prefix_len;
+        let new_mid_end = new_chars.len() - suffix_len;
+
+        // 4. Primero eliminar caracteres viejos (de atrás hacia adelante)
+        for i in (old_mid_start..old_mid_end).rev() {
+            // Crear TextOperation para eliminar caracteres
+            let text_op = TextOperation::Delete { position: i };
+
+            // Envolver en SpreadOperation con la información de la celda
+            let spread_op = SpreadOperation {
+                row,
+                column: col,
+                operation: text_op,
+            };
+
+            // Aplicar la operación localmente
+            csv_data.apply_local_operation(spread_op);
+
+            file_notifications.lock().unwrap().push(format!(
+                "CSV: Eliminación en celda [{},{}] posición {}",
+                row + 1,
+                col + 1,
+                i
+            ));
+        }
+
+        // 5. Luego insertar los nuevos caracteres
+        for (j, &ch) in new_chars[new_mid_start..new_mid_end].iter().enumerate() {
+            let pos = old_mid_start + j;
+
+            // Crear TextOperation para insertar caracteres
+            let text_op = TextOperation::Insert {
+                position: pos,
+                character: ch,
+            };
+
+            // Envolver en SpreadOperation con la información de la celda
+            let spread_op = SpreadOperation {
+                row,
+                column: col,
+                operation: text_op,
+            };
+
+            // Aplicar la operación localmente
+            csv_data.apply_local_operation(spread_op);
+
+            file_notifications.lock().unwrap().push(format!(
+                "CSV: Inserción de '{}' en celda [{},{}] posición {}",
+                ch,
+                row + 1,
+                col + 1,
+                pos
+            ));
+        }
+    }
+
     fn render_main_app(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Redis Cluster Client");
-            ui.horizontal(|ui| {
-                if ui.button("Editor de Texto").clicked() {
-                    self.current_view = CurrentView::TextJoin;
+            ui.vertical_centered(|ui| {
+                ui.heading("Redis Cluster Client");
+            });
+
+            ui.add_space(10.0);
+            ui.heading("📚 Documentos");
+
+            // Área scrollable para mostrar los documentos
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                if let Some(documents) = &self.available_documents {
+                    if documents.is_empty() {
+                        ui.label("No hay documentos disponibles.");
+                    } else {
+                        // Collect document info to avoid borrowing self mutably and immutably
+                        let docs_info: Vec<(String, DocType)> = documents
+                            .iter()
+                            .map(|doc| (doc.get_name(), doc.get_type()))
+                            .collect();
+                        for (doc_name, doc_type) in docs_info {
+                            let doc_type_icon = match doc_type {
+                                DocType::Text => "📝",
+                                DocType::SpreadSheet => "📊",
+                            };
+
+                            ui.horizontal(|ui| {
+                                ui.label(format!("{} {}", doc_type_icon, doc_name));
+
+                                // Botón para unirse directamente a este documento
+                                if ui.button("Unirse").clicked() {
+                                    self.remote_filename = doc_name.clone();
+
+                                    // Intentar conectar directamente sin mostrar diálogos adicionales
+                                    if let Ok(socket) = self.connect_to_redis() {
+                                        match doc_type {
+                                            DocType::Text => {
+                                                println!(
+                                                    "Uniendo a texto: {}",
+                                                    self.remote_filename
+                                                );
+                                                self.create_text_client_data(socket);
+                                                self.current_view = CurrentView::TextEditor;
+                                            }
+                                            DocType::SpreadSheet => {
+                                                println!("Uniendo a CSV: {}", self.remote_filename);
+                                                self.create_csv_client_data(socket);
+                                                self.current_view = CurrentView::SpreadsheetEditor;
+                                            }
+                                        }
+                                    } else {
+                                        eprintln!("Error al conectar a Redis");
+                                        self.file_notifications.lock().unwrap().push(
+                                            "❌ Error al conectarse al servidor Redis".to_string(),
+                                        );
+                                    }
+                                }
+
+                                // Botón para borrar el documento - Colocado junto al botón "Unirse"
+                                if ui.button("🗑️ Borrar").clicked() {
+                                    if let Some(client_index) = &mut self.client_index {
+                                        println!("Eliminando documento: {}", doc_name);
+                                        client_index.remove_doc(doc_name.clone());
+                                        self.file_notifications
+                                            .lock()
+                                            .unwrap()
+                                            .push(format!("🗑️ Documento '{}' eliminado", doc_name));
+                                    }
+                                }
+                            });
+                        }
+                    }
+                } else {
+                    ui.label("Cargando documentos...");
                 }
-                if ui.button("Editor de Planilla").clicked() {
-                    self.current_view = CurrentView::SpreadsheetEditor;
+            });
+
+            ui.add_space(20.0);
+
+            ui.horizontal(|ui| {
+                if ui.button("🔄 Actualizar").clicked() {
+                    // Llamar al método refresh del client_index
+                    if let Some(client_index) = &mut self.client_index {
+                        client_index.refresh();
+                    }
+                }
+
+                if ui.button("📝 Crear Documento").clicked() {
+                    self.show_document_creation_dialog = true;
                 }
             });
         });
+
+        // Diálogo para crear un nuevo documento
+        if self.show_document_creation_dialog {
+            egui::Window::new("Crear Nuevo Documento")
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Nombre del documento:");
+                        ui.text_edit_singleline(&mut self.new_document_name);
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label("Tipo:");
+                        ui.radio_value(&mut self.new_document_type, DocType::Text, "Texto");
+                        ui.radio_value(
+                            &mut self.new_document_type,
+                            DocType::SpreadSheet,
+                            "Planilla",
+                        );
+                    });
+
+                    ui.separator();
+
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancelar").clicked() {
+                            self.show_document_creation_dialog = false;
+                        }
+
+                        if ui.button("Crear").clicked() {
+                            if !self.new_document_name.is_empty() {
+                                // Primero registrar el documento en el índice
+                                if let Some(client_index) = &mut self.client_index {
+                                    client_index.add_doc(
+                                        self.new_document_name.clone(),
+                                        self.new_document_type.clone(),
+                                    );
+
+                                    self.new_document_name.clear();
+                                    self.show_document_creation_dialog = false;
+                                }
+                            }
+                        }
+                    });
+                });
+        }
+
+        // Diálogo para unirse a un documento existente
+        if self.show_remote_join_dialog {
+            egui::Window::new("Unirse a Documento")
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Nombre del documento:");
+                        ui.text_edit_singleline(&mut self.remote_filename);
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label("Tipo:");
+                        ui.radio_value(&mut self.new_document_type, DocType::Text, "Texto");
+                        ui.radio_value(
+                            &mut self.new_document_type,
+                            DocType::SpreadSheet,
+                            "Planilla",
+                        );
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label("Dirección IP:");
+                        ui.text_edit_singleline(&mut self.remote_ip);
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label("Puerto:");
+                        ui.text_edit_singleline(&mut self.remote_port);
+                    });
+
+                    ui.separator();
+
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancelar").clicked() {
+                            self.show_remote_join_dialog = false;
+                        }
+
+                        if ui.button("Conectar").clicked() {
+                            if !self.remote_filename.is_empty() {
+                                if let Ok(socket) = self.connect_to_redis() {
+                                    match self.new_document_type {
+                                        DocType::Text => {
+                                            println!("Uniendo a texto: {}", self.remote_filename);
+                                            self.create_text_client_data(socket);
+                                            self.current_view = CurrentView::TextEditor;
+                                        }
+                                        DocType::SpreadSheet => {
+                                            println!("Uniendo a CSV: {}", self.remote_filename);
+                                            self.create_csv_client_data(socket);
+                                            self.current_view = CurrentView::SpreadsheetEditor;
+                                        }
+                                    }
+                                    self.show_remote_join_dialog = false;
+                                } else {
+                                    eprintln!("Error al conectar a Redis");
+                                    self.file_notifications.lock().unwrap().push(
+                                        "❌ Error al conectarse al servidor Redis".to_string(),
+                                    );
+                                }
+                            }
+                        }
+                    });
+                });
+        }
     }
 
     fn render_text_editor(&mut self, ctx: &egui::Context) {
@@ -467,7 +947,7 @@ impl RedisApp {
             ui.heading("📝 Editor de Texto");
             ui.horizontal(|ui| {
                 if ui.button("⬅️ Volver").clicked() {
-                    self.current_view = CurrentView::TextJoin;
+                    self.current_view = CurrentView::MainApp;
                 }
             });
 
@@ -503,6 +983,9 @@ impl RedisApp {
     }
 
     fn render_spreadsheet_editor(&mut self, ctx: &egui::Context) {
+        // Declarar changed_cells fuera del bloque UI para que sea visible más adelante
+        let mut changed_cells: Vec<(usize, usize, String, String)> = Vec::new();
+
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("📊 Editor de Planilla");
 
@@ -510,32 +993,9 @@ impl RedisApp {
                 if ui.button("⬅️ Volver").clicked() {
                     self.current_view = CurrentView::MainApp;
                 }
-                if ui.button("💾 Guardar CSV").clicked() {
-                    self.save_spreadsheet_to_csv_dialog();
-                }
-                if ui.button("📂 Abrir CSV").clicked() {
-                    self.open_csv_file_requested = true;
-                }
             });
 
-            ui.horizontal(|ui| {
-                if ui.button("Agregar Fila").clicked() {
-                    let cols = self.spreadsheet_data.get(0).map_or(0, |row| row.len());
-                    self.spreadsheet_data.push(vec![String::new(); cols]);
-                    self.previous_spreadsheet_data
-                        .push(vec![String::new(); cols]);
-                }
-                if ui.button("Agregar Columna").clicked() {
-                    for (row, prev_row) in self
-                        .spreadsheet_data
-                        .iter_mut()
-                        .zip(self.previous_spreadsheet_data.iter_mut())
-                    {
-                        row.push(String::new());
-                        prev_row.push(String::new());
-                    }
-                }
-            });
+            let mut cell_changed = false;
 
             egui::ScrollArea::both().show(ui, |ui| {
                 egui::Grid::new("spreadsheet_grid")
@@ -555,6 +1015,14 @@ impl RedisApp {
                                     .desired_width(80.0)
                                     .show(ui);
                                 if response.response.changed() && *cell != *prev_cell {
+                                    // Registrar el cambio para procesarlo después
+                                    changed_cells.push((
+                                        row_idx,
+                                        col_idx,
+                                        prev_cell.clone(),
+                                        cell.clone(),
+                                    ));
+
                                     let msg = format!(
                                         "📝 Celda modificada en [Fila {}, Columna {}]: '{}' → '{}'",
                                         row_idx + 1,
@@ -564,6 +1032,7 @@ impl RedisApp {
                                     );
                                     *prev_cell = cell.clone();
                                     self.file_notifications.lock().unwrap().push(msg);
+                                    cell_changed = true;
                                 }
                             }
                             ui.end_row();
@@ -577,11 +1046,89 @@ impl RedisApp {
                 ui.label(msg);
             }
         });
+
+        // Procesar todos los cambios de celdas detectados
+        if let Some(csv_data) = &mut self.csv_data {
+            // Si hay cambios locales para procesar
+            if !changed_cells.is_empty() {
+                println!(
+                    "CSV: Procesando {} cambios locales en celdas",
+                    changed_cells.len()
+                );
+
+                // Procesar los cambios celda por celda
+                let notifications = self.file_notifications.clone();
+
+                for (row_idx, col_idx, old_value, new_value) in &changed_cells {
+                    println!(
+                        "CSV: Cambio local - celda [{},{}]: '{}' → '{}'",
+                        row_idx + 1,
+                        col_idx + 1,
+                        old_value,
+                        new_value
+                    );
+
+                    // Aplicar operaciones CRDT celda por celda
+                    Self::apply_cell_change(
+                        *row_idx,
+                        *col_idx,
+                        old_value,
+                        new_value,
+                        csv_data,
+                        &notifications,
+                    );
+                }
+
+                // Sincronizar los datos locales actualizados
+                // IMPORTANTE: Solo actualizar local_data después de procesar operaciones locales
+                csv_data.local_data.data = self.spreadsheet_data.clone();
+
+                // Forzar repintado para reflejar los cambios locales
+                ctx.request_repaint();
+            }
+        }
     }
 }
 
 impl eframe::App for RedisApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Inicializar client_index cuando el usuario inicia sesión
+        if self.current_view == CurrentView::MainApp && self.client_index.is_none() {
+            println!("Inicializando client_index para obtener documentos disponibles");
+            let (index, receiver) = ClientIndex::new(
+                &format!("{}:{}", self.remote_ip, self.remote_port),
+                &self.username,
+                &self.password,
+            );
+
+            self.client_index = Some(index);
+            self.document_receiver = Some(receiver);
+
+            // Solicitar lista inicial de documentos
+            if let Some(client_index) = &mut self.client_index {
+                client_index.refresh();
+            }
+        }
+
+        // Procesar documentos recibidos del servidor
+        if let Some(receiver) = &self.document_receiver {
+            match receiver.try_recv() {
+                Ok(documents) => {
+                    println!("Recibidos {} documentos del servidor", documents.len());
+                    self.available_documents = Some(documents);
+                    // Forzar actualización de la interfaz
+                    ctx.request_repaint();
+                }
+                Err(mpsc::TryRecvError::Empty) => {
+                    // No hay documentos disponibles, esto es normal
+                }
+                Err(e) => {
+                    eprintln!("Error al recibir documentos: {:?}", e);
+                }
+            }
+        }
+
+        // Resto del código existente
         if self.open_text_file_requestd {
             self.open_text_file_requestd = false;
         }
@@ -591,25 +1138,49 @@ impl eframe::App for RedisApp {
             self.load_spreadsheet_from_csv_dialog();
         }
 
-        if let Ok(rx) = self.file_events_rx.lock() {
-            for notification in rx.try_iter() {
-                if notification.starts_with("MODIFICADO") {
-                    if let Some(path) = self.watched_file_path.lock().unwrap().clone() {
-                        if let Ok(content) = fs::read_to_string(path) {
-                            self.text_editor_content = content;
-                            self.file_notifications
-                                .lock()
-                                .unwrap()
-                                .push("¡Archivo recargado desde el disco!".to_string());
+        // Recolectar todas las notificaciones y contenido del archivo primero
+        let mut notifications_to_add = Vec::new();
+        let mut content_to_update = None;
+        let mut is_text_editor = false;
+
+        {
+            if let Ok(rx) = self.file_events_rx.lock() {
+                for notification in rx.try_iter() {
+                    if notification.starts_with("MODIFICADO") {
+                        if let Some(path) = self.watched_file_path.lock().unwrap().clone() {
+                            if let Ok(content) = fs::read_to_string(&path) {
+                                is_text_editor = self.current_view == CurrentView::TextEditor;
+                                content_to_update = Some(content);
+                                notifications_to_add
+                                    .push("¡Archivo recargado desde el disco!".to_string());
+                            }
                         }
                     }
+                    notifications_to_add.push(notification);
                 }
-                self.file_notifications.lock().unwrap().push(notification);
             }
         }
 
-        if self.current_view == CurrentView::TextEditor {
-            self.apply_new_changes_on_file(ctx);
+        // Ahora aplicamos los cambios recolectados
+        if let Some(content) = content_to_update {
+            if is_text_editor {
+                self.text_editor_content = content;
+            } else {
+                self.update_spreadsheet_from_string(&content);
+            }
+        }
+
+        // Agregamos las notificaciones recolectadas
+        if !notifications_to_add.is_empty() {
+            let mut notifications = self.file_notifications.lock().unwrap();
+            notifications.extend(notifications_to_add);
+        }
+
+        // Procesar cambios según el tipo de editor activo
+        match self.current_view {
+            CurrentView::TextEditor => self.apply_new_changes_on_file(ctx),
+            CurrentView::SpreadsheetEditor => self.apply_new_changes_on_csv(ctx),
+            _ => {}
         }
 
         let mut style = (*ctx.style()).clone();
@@ -620,7 +1191,6 @@ impl eframe::App for RedisApp {
             CurrentView::Login => self.render_login_screen(ctx),
             CurrentView::MainApp => self.render_main_app(ctx),
             CurrentView::TextEditor => self.render_text_editor(ctx),
-            CurrentView::TextJoin => self.render_join_text(ctx),
             CurrentView::SpreadsheetEditor => self.render_spreadsheet_editor(ctx),
         }
 

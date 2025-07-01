@@ -555,12 +555,12 @@ pub fn return_cluster_slots_data(node_data_lock: &Arc<RwLock<NodeData>>, known_n
         };
         if !map.contains_key(&slots) {
             let addr = node.get_addr();
-            let data = vec![addr.ip().to_string(), addr.port().to_string(), id.to_string(), role];
+            let data = vec![addr.ip().to_string(), (addr.port()-10000).to_string(), id.to_string(), role];
             map.insert(slots, vec![data]);
         } else {
             let data = map.get_mut(&slots).unwrap();
             let addr = node.get_addr();
-            data.push(vec![addr.ip().to_string(), addr.port().to_string(), id.to_string(), role]);
+            data.push(vec![addr.ip().to_string(),  (addr.port()-10000).to_string(), id.to_string(), role]);
         }
     }
     // Lo aplana a la forma [0, 5460, 127.0.0.1, 30001, id, SLAVE, localhost, 30004, id, MASTER, 215.2.1.1, 30002, id, SLAVE, 5461, 16834, ...]

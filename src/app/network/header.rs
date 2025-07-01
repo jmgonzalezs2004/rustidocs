@@ -10,6 +10,7 @@ pub enum InstructionType {
 const INSTRUCTION: u8 = 0;
 const STATE: u8 = 1;
 const INIT: u8 = 2;
+const RESYNC: u8 = 3;
 
 #[derive(Debug, PartialEq)]
 pub enum Message<D, O>
@@ -20,6 +21,7 @@ where
     Instruction(InstructionType, Instruction<O>),
     Init(u64),
     State(D, u64, u64),
+    Resync,
 }
 
 impl<D, O> Message<D, O>
@@ -56,6 +58,10 @@ where
                 let mut argument: Vec<u8> = Vec::new();
                 argument.push(INIT);
                 argument.extend_from_slice(&client_id.to_le_bytes());
+                create_pub_string(channel_name.to_string(), &argument)
+            }
+            Message::Resync => {
+                let argument = vec![RESYNC];
                 create_pub_string(channel_name.to_string(), &argument)
             }
         }
@@ -97,6 +103,13 @@ where
                 }
                 let client_id = u64::from_le_bytes(resp[1..9].try_into().ok()?);
                 Some(Message::Init(client_id))
+            }
+            Some(&RESYNC) => {
+                // Solo el byte RESYNC
+                if resp.len() != 1 {
+                    return None;
+                }
+                Some(Message::Resync)
             }
             _ => None, // No es un mensaje de instrucción
         }

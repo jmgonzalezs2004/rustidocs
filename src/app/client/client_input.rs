@@ -46,19 +46,16 @@ where
                 Ok(contenido) => {
                     if let Some(message) = contenido_to_message::<D, O>(contenido) {
                         match message {
-                            Message::Instruction(op_type, operation) => {
-                                println!("SE LEE LA INSTRUCCION Y SE MANDA AL SOCKET");
-                                if op_type == InstructionType::Response {
-                                    println!("La instruccion es response");
-                                    // Añadir manejo de errores cuando el canal está cerrado
-                                    if let Err(err) = self.sender.send(operation) {
-                                        eprintln!("Error enviando operación al canal: {}", err);
-                                        // El canal podría estar cerrado, intentamos reestablecerlo
-                                        break;
-                                    }
-                                } else {
-                                    println!("SE LEE LA INSTRUCCION PERO ES REQUEST");
-                                    continue;
+                            Message::Instruction(InstructionType::Response, operation) => {
+                                println!(
+                                    "SE LEE LA INSTRUCCION Y SE MANDA AL SOCKET (tipo:)",
+                                );
+
+                                // Procesar tanto REQUEST como RESPONSE
+                                if let Err(err) = self.sender.send(operation) {
+                                    eprintln!("Error enviando operación al canal: {}", err);
+                                    // El canal podría estar cerrado, intentamos reestablecerlo
+                                    break;
                                 }
                             }
                             _ => continue,
