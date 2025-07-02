@@ -8,10 +8,10 @@
 //!
 //! ```bash
 //! # Iniciar como primer nodo del cluster
-//! cargo run --bin node nodes/node_1.conf
+//! cargo run --bin node utils/nodes/node_1/node_1.conf
 //!
 //! # Unirse a un cluster existente
-//! cargo run --bin node nodes/node_2.conf 127.0.0.1:7001
+//! cargo run --bin node utils/nodes/node_2/node_2.conf 127.0.0.1:7001
 //! ```
 //!
 //! # Argumentos

@@ -1,3 +1,10 @@
+//! Esta interfaz permite interactuar con el cliente Redis,
+//! incluyendo la visualización de datos, la edición de archivos
+//! y la gestión de documentos.
+//!
+//! # Uso
+//! cargo run --bin interfaz -- 1 (o el número del nodo)
+
 use eframe::egui::{self, Visuals};
 use rustidocs::app::client::client_data::Client;
 use rustidocs::app::client::client_init::ClientThread;
@@ -638,6 +645,7 @@ impl RedisApp {
     fn apply_new_changes_on_csv(&mut self, ctx: &egui::Context) {
         // Variable para detectar si necesitamos actualizar la UI
         let mut ui_needs_update = false;
+        let mut canal_cerrado = false;
 
         // Procesar cambios remotos
         if let Some(csv_data) = &mut self.csv_data {
@@ -658,6 +666,10 @@ impl RedisApp {
                         instruction.operation.column + 1
                     ));
                 }
+                // Verificar si el canal está cerrado
+                if let Err(std::sync::mpsc::TryRecvError::Disconnected) = remote.try_recv() {
+                    canal_cerrado = true;
+                }
 
                 // Si hubo cambios remotos, actualizar la UI inmediatamente
                 if ui_needs_update {
@@ -674,6 +686,9 @@ impl RedisApp {
                     ctx.request_repaint();
                 }
             }
+        }
+        if canal_cerrado {
+            self.file_notifications.lock().unwrap().push("Error: El canal de comunicación con el servidor se cerró. Puede que el backend haya fallado. Intente recargar la planilla o reiniciar la conexión.".to_string());
         }
     }
 

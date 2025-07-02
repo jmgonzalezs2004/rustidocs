@@ -19,6 +19,7 @@ use std::{
     net::TcpStream,
     sync::mpsc::channel,
     thread::{self, JoinHandle},
+    collections::HashMap,
 };
 
 use crate::app::index::documents::Documents;
@@ -36,6 +37,7 @@ enum IndexError {
 pub struct Index {
     cluster: ClusterManager,
     docs: Documents,
+    service_handles: HashMap<String, JoinHandle<()>>,
 }
 
 impl Index {
@@ -43,6 +45,7 @@ impl Index {
         Self {
             cluster: cluster_manager,
             docs: Vec::new(),
+            service_handles: HashMap::new(),
         }
     }
 
@@ -54,14 +57,27 @@ impl Index {
 
         println!("Los docs iniciados {:?}", self.docs);
 
-        for document in &self.docs {
-            self.init_service(&document);
+        let docs_clonados: Vec<Document> = self.docs.clone();
+        for document in docs_clonados {
+            self.ensure_service_running(&document);
         }
 
         let pub_sub_stream = self.cluster.subscribe(INDEX_CHANNEL).unwrap();
 
         // si esto da error hay que codear cambiar de channel proximament
         let _ = self.run_read_channel(pub_sub_stream);
+    }
+
+    fn ensure_service_running(&mut self, doc: &Document) {
+        let doc_name = doc.get_name();
+        let restart = match self.service_handles.get(&doc_name) {
+            Some(handle) => handle.is_finished(),
+            None => true,
+        };
+        if restart {
+            let handle = self.init_service(doc);
+            self.service_handles.insert(doc_name, handle);
+        }
     }
 
     fn run_read_channel(&mut self, mut channel_stream: TcpStream) -> Result<(), IndexError> {
@@ -125,6 +141,11 @@ impl Index {
                     } else {
                         println!("[INDEX] Received non-SimpleString message");
                     }
+
+                    let docs_clonados: Vec<Document> = self.docs.clone();
+                    for doc in docs_clonados {
+                        self.ensure_service_running(&doc);
+                    }
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     // No data available, sleep briefly and try again
@@ -170,7 +191,8 @@ impl Index {
     }
 
     fn add_doc(&mut self, doc: Document) {
-        self.init_service(&doc);
+        let doc_clon = doc.clone();
+        self.ensure_service_running(&doc_clon);
         self.docs.push(doc);
     }
 

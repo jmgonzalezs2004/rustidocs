@@ -1,3 +1,8 @@
+//! Este binario inicia el microservicio de indexación.
+//!
+//! # Uso
+//! cargo run --bin microservice
+
 use rustidocs::{app::microservice::index::Index, client_lib::cluster_manager::ClusterManager};
 
 fn main() {

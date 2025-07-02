@@ -31,7 +31,7 @@ impl ClientThread {
     ) -> Result<(Client<D, O>, Receiver<Instruction<O>>), String>
     where
         O: Applicable<D> + Transformable + Clone + ParsableBytes + Send + 'static,
-        D: Clone + ParsableBytes,
+        D: Clone + ParsableBytes + 'static,
     {
         let _ = redis_stream.write_all(&sub_to_channel(&channel_name));
         redis_stream.flush().unwrap();
@@ -48,7 +48,7 @@ impl ClientThread {
                     Ok(contenido) => {
                         println!("CONTEIDO {:?}", contenido);
                     }
-                    Err(e) => {}
+                    Err(_e) => {}
                 }
             }
             Err(e) => {
@@ -122,43 +122,44 @@ where
 fn get_state<D, O>(client_id: u64, stream: &mut TcpStream) -> Result<(D, u64), String>
 where
     O: Clone + ParsableBytes,
-    D: Clone + ParsableBytes,
+    D: Clone + ParsableBytes + 'static,
 {
     let mut reader = BufReader::new(stream);
-
-    //let mut reader: BufReader<TcpStream> = BufReader::new(stream.try_clone().unwrap());
     loop {
-                match parse_resp_line(&mut reader) {
-                    Err(e) => {
-                        eprintln!("[INIT] Error leyendo del socket: {}", e);
-                        println!("Client: Entró en rama Err de parse_resp_line");
-                        return Err("[INIT] Error leyendo del socket".to_string());
-                    }
-                    Ok(contenido) => {
-                        println!("Client: Entró en rama Ok de parse_resp_line");
-                        if let Some(message) = content_to_message::<D, O>(contenido) {
-                            println!("Client: contenido_to_message devolvió Some");
-                            match message {
-                                Message::State(data, version, id) => {
-                                    println!("Client: Entró en rama Message::State");
-                                    if id == client_id {
-                                        println!("Client: id coincide con client_id, retornando Ok");
-                                        return Ok((data, version));
-                                    } else {
-                                        println!("Client: id NO coincide con client_id, continuando");
-                                        continue;
-                                    }
-                                }
-                                _ => {
-                                    println!("Client: Message no es State, continuando");
-                                    continue;
-                                }
+        match parse_resp_line(&mut reader) {
+            Err(e) => {
+                eprintln!("[INIT] Error leyendo del socket: {}", e);
+                println!("Client: Entró en rama Err de parse_resp_line");
+                return Err(format!("[INIT] Error leyendo del socket: {}", e));
+            }
+            Ok(contenido) => {
+                println!("Client: Entró en rama Ok de parse_resp_line");
+                if let Some(Message::State(mut data, version, id)) = content_to_message::<D, O>(contenido) {
+                    if id == client_id {
+                        // Inicialización robusta para SpreadSheet
+                        if let Some(sheet) = any_as_mut_spreadsheet(&mut data) {
+                            if sheet.data.is_empty() {
+                                sheet.data.push(vec![String::new()]);
                             }
-                        } else {
-                            println!("Client: contenido_to_message devolvió None, continuando");
-                            continue;
                         }
+                        println!("Client: id coincide con client_id, retornando Ok");
+                        return Ok((data, version));
+                    } else {
+                        println!("Client: id NO coincide con client_id, continuando");
+                        continue;
                     }
+                } else {
+                    println!("Client: Mensaje no es State o no es válido, ignorando y esperando el mensaje correcto");
+                    continue;
+                }
+            }
         }
     }
+}
+
+// Helper para inicialización robusta solo si D es SpreadSheet
+#[allow(dead_code)]
+fn any_as_mut_spreadsheet<D: 'static>(data: &mut D) -> Option<&mut crate::app::operation::csv::SpreadSheet> {
+    use std::any::Any;
+    (data as &mut dyn Any).downcast_mut::<crate::app::operation::csv::SpreadSheet>()
 }

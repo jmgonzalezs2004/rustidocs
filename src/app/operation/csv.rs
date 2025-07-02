@@ -9,12 +9,32 @@ pub struct SpreadSheet {
 }
 
 impl SpreadSheet {
-    pub fn insert_char_cell(&mut self, row: usize, column: usize, pos: usize, char: char) {
+    pub fn insert_char_cell(&mut self, row: usize, column: usize, pos: usize, char: char) -> Result<(), String> {
+        // Asegurar que existan suficientes filas
+        while self.data.len() <= row {
+            self.data.push(Vec::new());
+        }
+        // Asegurar que existan suficientes columnas en la fila
+        while self.data[row].len() <= column {
+            self.data[row].push(String::new());
+        }
+        // Asegurar que la posición sea válida
+        if pos > self.data[row][column].len() {
+            return Err(format!("Posición {} fuera de rango en celda [{},{}]", pos, row, column));
+        }
         self.data[row][column].insert(pos, char);
+        Ok(())
     }
 
-    pub fn delete_char_cell(&mut self, row: usize, column: usize, pos: usize) {
+    pub fn delete_char_cell(&mut self, row: usize, column: usize, pos: usize) -> Result<(), String> {
+        if row >= self.data.len() || column >= self.data[row].len() {
+            return Err(format!("Índice fuera de rango: [{},{}]", row, column));
+        }
+        if pos >= self.data[row][column].len() {
+            return Err(format!("Posición {} fuera de rango en celda [{},{}]", pos, row, column));
+        }
         self.data[row][column].remove(pos);
+        Ok(())
     }
 }
 
@@ -32,10 +52,10 @@ impl Applicable<SpreadSheet> for SpreadOperation {
                 position,
                 character,
             } => {
-                data.insert_char_cell(self.row, self.column, position, character);
+                let _ = data.insert_char_cell(self.row, self.column, position, character);
             }
             TextOperation::Delete { position } => {
-                data.delete_char_cell(self.row, self.column, position);
+                let _ = data.delete_char_cell(self.row, self.column, position);
             }
             _ => {}
         }

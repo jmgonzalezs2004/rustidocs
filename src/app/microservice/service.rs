@@ -96,7 +96,6 @@ where
     }
 
     pub fn run(&mut self) {
-        //let mut reader = BufReader::new(self.redis_stream.try_clone().unwrap());
         let mut buffer = vec![0; DEFAULT_BUFFER_SIZE];
         loop {
             match self.redis_stream.read(&mut buffer) {
@@ -109,35 +108,29 @@ where
                     match parse_resp_line(&mut reader) {
                         Err(e) => {
                             eprintln!("Error leyendo del socket: {}", e);
+                            let error_msg = format!("[SERVICE] Error: {}", e);
+                            let pub_message = Message::<D, O>::Resync.message_to_pub(&self.doc_channel);
+                            let _ = self.redis_stream.write_all(&pub_message);
                             break;
                         }
                         Ok(contenido) => {
-                            if let Some(message) = content_to_message::<D, O>(contenido) {
-                                match message {
+                            println!("[SERVICE] Mensaje recibido: {:?}", contenido);
+                            if let Some(_message) = content_to_message::<D, O>(contenido) {
+                                println!("[SERVICE] Message parseado correctamente");
+                                match _message {
                                     Message::Instruction(instruction_type, instruction) => {
                                         match instruction_type {
                                             InstructionType::Response => {
-                                                println!(
-                                                    "Entró en InstructionType::Response, ignorando response propia"
-                                                );
+                                                println!("Entró en InstructionType::Response, ignorando response propia");
                                                 continue;
                                             }
                                             InstructionType::Request => {
-                                                println!(
-                                                    "Entró en InstructionType::Request, aplicando instrucción recibida"
-                                                );
-                                                let instruction = self
-                                                    .control_service
-                                                    .apply_operation(instruction)
-                                                    .unwrap();
-
-                                                let response: Message<D, O> =
-                                                    Message::create_response(instruction);
+                                                println!("Entró en InstructionType::Request, aplicando instrucción recibida");
+                                                let instruction = self.control_service.apply_operation(instruction).unwrap();
+                                                let response: Message<D, O> = Message::create_response(instruction);
                                                 println!("Creo la instruccion y trato de enviarla");
-                                                let pub_message =
-                                                    response.message_to_pub(&self.doc_channel);
-                                                self.redis_stream.write_all(&pub_message).unwrap();
-
+                                                let pub_message = response.message_to_pub(&self.doc_channel);
+                                                let _ = self.redis_stream.write_all(&pub_message);
                                                 if self.delta_version >= VERSION_TO_SAVE {
                                                     println!("Trato de guardar");
                                                     self.delta_version = 0;
@@ -145,31 +138,36 @@ where
                                                     println!("Ya guarde");
                                                 } else {
                                                     self.delta_version += 1;
-                                                    println!(
-                                                        "Sumo al delta y queda {}",
-                                                        self.delta_version
-                                                    );
+                                                    println!("Sumo al delta y queda {}", self.delta_version);
                                                 }
                                             }
                                         }
                                     }
                                     Message::Init(client_id) => {
+                                        println!("[SERVICE] Recibido Init de cliente {}", client_id);
                                         let data = self.control_service.data.clone();
                                         let version = self.control_service.version;
-
-                                        let state: Message<D, O> =
-                                            Message::State(data, version, client_id);
+                                        let state: Message<D, O> = Message::State(data, version, client_id);
                                         let pub_message = state.message_to_pub(&self.doc_channel);
-                                        self.redis_stream.write_all(&pub_message).unwrap();
+                                        let _ = self.redis_stream.write_all(&pub_message);
+                                        println!("[SERVICE] Enviado State a cliente {}", client_id);
                                     }
-                                    _ => continue,
+                                    _ => {
+                                        println!("[SERVICE] Mensaje no reconocido o no relevante");
+                                        continue;
+                                    }
                                 }
+                            } else {
+                                println!("[SERVICE] No se pudo parsear el mensaje a Message<D, O>");
                             }
                         }
                     }
                 }
                 Err(e) => {
                     eprintln!("[SERVICE] Error leyendo del socket: {}", e);
+                    let error_msg = format!("[SERVICE] Error: {}", e);
+                    let pub_message = Message::<D, O>::Resync.message_to_pub(&self.doc_channel);
+                    let _ = self.redis_stream.write_all(&pub_message);
                     break;
                 }
             }
