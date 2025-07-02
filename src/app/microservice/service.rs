@@ -20,7 +20,7 @@ use std::{
     sync::mpsc::Sender,
 };
 
-const VERSION_TO_SAVE: u64 = 5;
+const VERSION_TO_SAVE: u64 = 1;
 
 #[derive(Debug)]
 pub struct Service<D, O>
@@ -109,7 +109,8 @@ where
                         Err(e) => {
                             eprintln!("Error leyendo del socket: {}", e);
                             let error_msg = format!("[SERVICE] Error: {}", e);
-                            let pub_message = Message::<D, O>::Resync.message_to_pub(&self.doc_channel);
+                            let pub_message =
+                                Message::<D, O>::Resync.message_to_pub(&self.doc_channel);
                             let _ = self.redis_stream.write_all(&pub_message);
                             break;
                         }
@@ -121,15 +122,24 @@ where
                                     Message::Instruction(instruction_type, instruction) => {
                                         match instruction_type {
                                             InstructionType::Response => {
-                                                println!("Entró en InstructionType::Response, ignorando response propia");
+                                                println!(
+                                                    "Entró en InstructionType::Response, ignorando response propia"
+                                                );
                                                 continue;
                                             }
                                             InstructionType::Request => {
-                                                println!("Entró en InstructionType::Request, aplicando instrucción recibida");
-                                                let instruction = self.control_service.apply_operation(instruction).unwrap();
-                                                let response: Message<D, O> = Message::create_response(instruction);
+                                                println!(
+                                                    "Entró en InstructionType::Request, aplicando instrucción recibida"
+                                                );
+                                                let instruction = self
+                                                    .control_service
+                                                    .apply_operation(instruction)
+                                                    .unwrap();
+                                                let response: Message<D, O> =
+                                                    Message::create_response(instruction);
                                                 println!("Creo la instruccion y trato de enviarla");
-                                                let pub_message = response.message_to_pub(&self.doc_channel);
+                                                let pub_message =
+                                                    response.message_to_pub(&self.doc_channel);
                                                 let _ = self.redis_stream.write_all(&pub_message);
                                                 if self.delta_version >= VERSION_TO_SAVE {
                                                     println!("Trato de guardar");
@@ -138,16 +148,23 @@ where
                                                     println!("Ya guarde");
                                                 } else {
                                                     self.delta_version += 1;
-                                                    println!("Sumo al delta y queda {}", self.delta_version);
+                                                    println!(
+                                                        "Sumo al delta y queda {}",
+                                                        self.delta_version
+                                                    );
                                                 }
                                             }
                                         }
                                     }
                                     Message::Init(client_id) => {
-                                        println!("[SERVICE] Recibido Init de cliente {}", client_id);
+                                        println!(
+                                            "[SERVICE] Recibido Init de cliente {}",
+                                            client_id
+                                        );
                                         let data = self.control_service.data.clone();
                                         let version = self.control_service.version;
-                                        let state: Message<D, O> = Message::State(data, version, client_id);
+                                        let state: Message<D, O> =
+                                            Message::State(data, version, client_id);
                                         let pub_message = state.message_to_pub(&self.doc_channel);
                                         let _ = self.redis_stream.write_all(&pub_message);
                                         println!("[SERVICE] Enviado State a cliente {}", client_id);

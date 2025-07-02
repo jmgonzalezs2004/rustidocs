@@ -30,13 +30,13 @@ impl ClientThread {
         channel_name: String,
     ) -> Result<(Client<D, O>, Receiver<Instruction<O>>), String>
     where
-        O: Applicable<D> + Transformable + Clone + ParsableBytes + Send + 'static,
+        O: Applicable<D> + Transformable + Clone + ParsableBytes + Send + 'static + std::fmt::Debug,
         D: Clone + ParsableBytes + 'static,
     {
         let _ = redis_stream.write_all(&sub_to_channel(&channel_name));
         redis_stream.flush().unwrap();
         let mut buffer = [0; DEFAULT_BUFFER_SIZE];
-        match redis_stream.read(&mut buffer) { 
+        match redis_stream.read(&mut buffer) {
             Ok(0) => {
                 println!("[INIT] No hay datos en el socket");
                 return Err("[INIT] No hay datos en el socket".to_string());
@@ -53,11 +53,10 @@ impl ClientThread {
             }
             Err(e) => {
                 println!("[INIT] Error leyendo del socket: {}", e);
-                return Err("[INIT] Error leyendo del socket".to_string());   
+                return Err("[INIT] Error leyendo del socket".to_string());
             }
         }
-        
-        
+
         println!("[INIT] Enviando init message");
         let init_message = Message::<D, O>::Init(client_id).message_to_pub(&channel_name);
         println!("El init message es {:?}", &init_message);
@@ -86,7 +85,7 @@ fn init_input<D, O>(
     client_id: u64,
 ) -> (JoinHandle<()>, Receiver<Instruction<O>>)
 where
-    O: Clone + ParsableBytes + Send + 'static,
+    O: Clone + ParsableBytes + Send + 'static + std::fmt::Debug,
     D: Clone + ParsableBytes,
 {
     let (sender, receiver) = channel();
@@ -134,7 +133,9 @@ where
             }
             Ok(contenido) => {
                 println!("Client: Entró en rama Ok de parse_resp_line");
-                if let Some(Message::State(mut data, version, id)) = content_to_message::<D, O>(contenido) {
+                if let Some(Message::State(mut data, version, id)) =
+                    content_to_message::<D, O>(contenido)
+                {
                     if id == client_id {
                         // Inicialización robusta para SpreadSheet
                         if let Some(sheet) = any_as_mut_spreadsheet(&mut data) {
@@ -149,7 +150,9 @@ where
                         continue;
                     }
                 } else {
-                    println!("Client: Mensaje no es State o no es válido, ignorando y esperando el mensaje correcto");
+                    println!(
+                        "Client: Mensaje no es State o no es válido, ignorando y esperando el mensaje correcto"
+                    );
                     continue;
                 }
             }
@@ -159,7 +162,9 @@ where
 
 // Helper para inicialización robusta solo si D es SpreadSheet
 #[allow(dead_code)]
-fn any_as_mut_spreadsheet<D: 'static>(data: &mut D) -> Option<&mut crate::app::operation::csv::SpreadSheet> {
+fn any_as_mut_spreadsheet<D: 'static>(
+    data: &mut D,
+) -> Option<&mut crate::app::operation::csv::SpreadSheet> {
     use std::any::Any;
     (data as &mut dyn Any).downcast_mut::<crate::app::operation::csv::SpreadSheet>()
 }

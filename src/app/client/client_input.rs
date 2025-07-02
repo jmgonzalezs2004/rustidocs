@@ -22,7 +22,7 @@ where
 
 impl<D, O> ClientInput<D, O>
 where
-    O: Clone + ParsableBytes,
+    O: Clone + ParsableBytes + std::fmt::Debug,
     D: Clone + ParsableBytes,
 {
     pub fn new(socket: TcpStream, sender: Sender<Instruction<O>>, client_id: u64) -> Self {
@@ -36,34 +36,51 @@ where
 
     pub fn run(&mut self) {
         let mut reader = BufReader::new(self.socket.try_clone().unwrap());
+        println!("ClientInput: Iniciando bucle de lectura para documento");
+
         loop {
-            print!("Client: Voy a leer");
             match parse_resp_line(&mut reader) {
                 Err(e) => {
                     eprintln!("Error leyendo del socket: {}", e);
                     break;
                 }
                 Ok(contenido) => {
+                    println!("ClientInput: Recibido mensaje del servidor");
+
                     if let Some(message) = content_to_message::<D, O>(contenido) {
                         match message {
                             Message::Instruction(InstructionType::Response, operation) => {
-                                println!("SE LEE LA INSTRUCCION Y SE MANDA AL SOCKET (tipo:)",);
+                                println!(
+                                    "ClientInput: Recibida operación RESPONSE: {:?}",
+                                    operation
+                                );
 
                                 // Procesar tanto REQUEST como RESPONSE
                                 if let Err(err) = self.sender.send(operation) {
                                     eprintln!("Error enviando operación al canal: {}", err);
-                                    // El canal podría estar cerrado, intentamos reestablecerlo
                                     break;
                                 }
                             }
-                            _ => continue,
+                            Message::Instruction(InstructionType::Request, operation) => {
+                                println!(
+                                    "ClientInput: Recibida operación REQUEST: {:?}",
+                                    operation
+                                );
+                            }
+                            _ => {
+                                println!("ClientInput: Tipo de mensaje ignorado");
+                                continue;
+                            }
                         }
                     } else {
+                        println!("ClientInput: No se pudo parsear el mensaje");
                         continue;
                     }
                 }
             }
         }
+
+        println!("ClientInput: Terminado bucle de lectura");
     }
 }
 

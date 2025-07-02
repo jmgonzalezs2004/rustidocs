@@ -1,14 +1,14 @@
+use crate::app::utils::connect_to_cluster;
+use crate::command::utils::parse_flat_cluster_slots;
+use crate::{
+    cluster::{sharding::hash_slot::hash_slot, types::SlotRange},
+    network::{RespMessage, resp_parser::parse_resp_line},
+};
 use std::{
     collections::HashMap,
     io::{BufReader, Error, Write},
     net::TcpStream,
 };
-use crate::{
-    cluster::{sharding::hash_slot::hash_slot, types::SlotRange},
-    network::{RespMessage, resp_parser::parse_resp_line},
-};
-use crate::app::utils::connect_to_cluster;
-use crate::command::utils::parse_flat_cluster_slots;
 
 type HashRange = (u16, u16);
 type NodeData = Vec<String>;
@@ -63,7 +63,6 @@ impl ClusterManager {
 
         Ok(cluster)
     }
-
     pub fn get(&mut self, key: &str) -> Result<Vec<u8>, ClusterError> {
         println!("[ClusterManager::get] Called with key: {}", key);
         match self.ensure_correct_node(key) {
@@ -75,7 +74,7 @@ impl ClusterManager {
         }
         let resp = create_get(key);
         println!(
-            "[ClusterManager::get] Sending GET command: {:?}",
+            "\x1b[34m[ClusterManager::get] Sending GET command: {:?}\x1b[0m",
             String::from_utf8_lossy(&resp)
         );
         self.active_node.write_all(&resp).unwrap_or_else(|e| {
@@ -87,7 +86,7 @@ impl ClusterManager {
         let result = self.get_response();
         match &result {
             Ok(val) => println!(
-                "[ClusterManager::get] Got value: {:?}",
+                "\x1b[34m[ClusterManager::get] Got value: {:?}\x1b[0m",
                 String::from_utf8_lossy(val)
             ),
             Err(e) => println!("[ClusterManager::get] get_response ERROR: {:?}", e),
@@ -175,7 +174,7 @@ impl ClusterManager {
         }
         let resp = create_set(key, value);
         println!(
-            "[ClusterManager::set] Sending SET command: {:?}",
+            "\x1b[33m[ClusterManager::set] Sending SET command: {:?}\x1b[0m",
             String::from_utf8_lossy(&resp)
         );
         self.active_node.write_all(&resp).unwrap_or_else(|e| {
@@ -186,7 +185,7 @@ impl ClusterManager {
         });
         let result = self.set_response();
         match &result {
-            Ok(_) => println!("[ClusterManager::set] Value set successfully"),
+            Ok(_) => println!("\x1b[33m[ClusterManager::set] Value set successfully\x1b[0m"),
             Err(e) => println!("[ClusterManager::set] set_response ERROR: {:?}", e),
         }
         result
@@ -203,7 +202,8 @@ impl ClusterManager {
 
     pub fn subscribe(&mut self, channel: &str) -> Result<TcpStream, ClusterError> {
         let address = self.node_address.clone();
-        let mut stream = connect_to_cluster(address, self.username.clone(), self.password.clone()).unwrap();
+        let mut stream =
+            connect_to_cluster(address, self.username.clone(), self.password.clone()).unwrap();
 
         let resp_message = create_subscribe(channel);
         stream.write_all(&resp_message).unwrap();
@@ -271,7 +271,11 @@ impl ClusterManager {
             "[ClusterManager::switch_active_node] Switching to node at address: {}",
             address
         );
-        match connect_to_cluster(address.clone(), self.username.clone(), self.password.clone()) {
+        match connect_to_cluster(
+            address.clone(),
+            self.username.clone(),
+            self.password.clone(),
+        ) {
             Ok(stream) => {
                 self.active_node = stream;
                 self.node_address = address;
@@ -356,7 +360,7 @@ fn create_set(key: &str, argument: &[u8]) -> Vec<u8> {
     resp.extend_from_slice(&argument);
     resp.extend_from_slice(b"\r\n");
 
-    println!("{:?}", String::from_utf8_lossy(&resp));
+    //println!("{:?}", String::from_utf8_lossy(&resp));
 
     resp
 }

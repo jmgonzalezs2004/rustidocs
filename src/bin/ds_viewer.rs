@@ -23,6 +23,7 @@
 
 use eframe::egui::{self, Visuals};
 use rustidocs::storage::data_store::DataStore;
+use rustidocs::storage::deserializer::deserialize_db;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -380,7 +381,7 @@ impl eframe::App for DataStoreViewerApp {
 ///
 /// * `Ok(())` - Aplicación ejecutada exitosamente
 /// * `Err(eframe::Error)` - Error durante la ejecución de la interfaz
-fn main() -> Result<(), eframe::Error> {
+/*fn main() -> Result<(), eframe::Error> {
     // Crear un Data Store de ejemplo para demostración
     let data_store = Arc::new(Mutex::new(DataStore::new()));
 
@@ -405,4 +406,12 @@ fn main() -> Result<(), eframe::Error> {
         options,
         Box::new(|_cc| Box::new(DataStoreViewerApp::new(data_store))),
     )
+}*/
+
+fn main() {
+    let ds = deserialize_db("./utils/nodes/node_1/dump.rdb".to_string()).unwrap();
+    println!("Datos");
+    println!("{:?}", ds.string_db);
+    println!("{:?}", ds.list_db);
+    println!("{:?}", ds.set_db);
 }

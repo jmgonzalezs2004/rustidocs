@@ -3,13 +3,27 @@ use crate::app::operation::{
     text::TextOperation,
 };
 
-#[derive(Default, Debug, Clone)]
+#[derive(Debug, Clone)]
 pub struct SpreadSheet {
     pub data: Vec<Vec<String>>,
 }
 
+impl Default for SpreadSheet {
+    fn default() -> Self {
+        // Crear una matriz de 5 filas x 10 columnas con celdas vacías
+        let data = vec![vec![String::new(); 10]; 5];
+        Self { data }
+    }
+}
+
 impl SpreadSheet {
-    pub fn insert_char_cell(&mut self, row: usize, column: usize, pos: usize, char: char) -> Result<(), String> {
+    pub fn insert_char_cell(
+        &mut self,
+        row: usize,
+        column: usize,
+        pos: usize,
+        char: char,
+    ) -> Result<(), String> {
         // Asegurar que existan suficientes filas
         while self.data.len() <= row {
             self.data.push(Vec::new());
@@ -20,18 +34,29 @@ impl SpreadSheet {
         }
         // Asegurar que la posición sea válida
         if pos > self.data[row][column].len() {
-            return Err(format!("Posición {} fuera de rango en celda [{},{}]", pos, row, column));
+            return Err(format!(
+                "Posición {} fuera de rango en celda [{},{}]",
+                pos, row, column
+            ));
         }
         self.data[row][column].insert(pos, char);
         Ok(())
     }
 
-    pub fn delete_char_cell(&mut self, row: usize, column: usize, pos: usize) -> Result<(), String> {
+    pub fn delete_char_cell(
+        &mut self,
+        row: usize,
+        column: usize,
+        pos: usize,
+    ) -> Result<(), String> {
         if row >= self.data.len() || column >= self.data[row].len() {
             return Err(format!("Índice fuera de rango: [{},{}]", row, column));
         }
         if pos >= self.data[row][column].len() {
-            return Err(format!("Posición {} fuera de rango en celda [{},{}]", pos, row, column));
+            return Err(format!(
+                "Posición {} fuera de rango en celda [{},{}]",
+                pos, row, column
+            ));
         }
         self.data[row][column].remove(pos);
         Ok(())

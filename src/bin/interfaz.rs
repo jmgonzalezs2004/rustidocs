@@ -10,13 +10,13 @@ use rustidocs::app::client::client_data::Client;
 use rustidocs::app::client::client_init::ClientThread;
 use rustidocs::app::operation::generic::Instruction;
 use rustidocs::app::operation::text::TextOperation;
+use std::fs;
+use std::io::{Error, ErrorKind};
 use std::net::TcpStream;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 use std::{env, path::PathBuf};
-use std::{fs};
-use std::io::{Error, ErrorKind};
 // Al inicio del archivo
 use rustidocs::app::client::client_index::ClientIndex;
 use rustidocs::app::index::document::DocType;
@@ -66,14 +66,14 @@ struct RedisApp {
     login_error_message: String,
     text_editor_content: String,
     //text_editor_filename: String,
-    spreadsheet_data: Vec<Vec<String>>,
+    spreadsheet_data: SpreadSheet,
     open_text_file_requestd: bool,
     open_csv_file_requested: bool,
     watched_file_path: Arc<Mutex<Option<PathBuf>>>,
     file_events_rx: Arc<Mutex<Receiver<String>>>,
     file_notifications: Arc<Mutex<Vec<String>>>,
     //last_file_content: Arc<Mutex<Option<String>>>,
-    previous_spreadsheet_data: Vec<Vec<String>>,
+    previous_spreadsheet_data: SpreadSheet,
     show_remote_join_dialog: bool,
     remote_filename: String,
     remote_ip: String,
@@ -120,8 +120,8 @@ impl RedisApp {
             file_events_rx: Arc::new(Mutex::new(rx)),
             file_notifications: Arc::new(Mutex::new(Vec::new())),
             //last_file_content,
-            spreadsheet_data: initial_table.clone(),
-            previous_spreadsheet_data: initial_table,
+            spreadsheet_data: SpreadSheet::default(),
+            previous_spreadsheet_data: SpreadSheet::default(),
             show_remote_join_dialog: false,
             remote_filename: String::new(),
             remote_ip,
@@ -236,7 +236,7 @@ impl RedisApp {
     }
 
     fn create_text_client_data(&mut self, mut stream: TcpStream) {
-        if let Ok((client_data, remote_receiver)) = ClientThread::init::<String, TextOperation> (
+        if let Ok((client_data, remote_receiver)) = ClientThread::init::<String, TextOperation>(
             self.client_id,
             &mut stream,
             self.remote_filename.to_string(),
@@ -249,41 +249,16 @@ impl RedisApp {
     }
 
     fn create_csv_client_data(&mut self, mut stream: TcpStream) {
-        println!(
-            "Creando cliente CSV para archivo '{}'",
-            self.remote_filename
-        );
-
-        if let Ok((mut client_data, remote_receiver)) =
-            ClientThread::init::<SpreadSheet, SpreadOperation>(
-                self.client_id,
-                &mut stream,
-                self.remote_filename.to_string(),
-            )
-        {
-            println!("Cliente CSV creado exitosamente");
-
-            // Inicializar el SpreadSheet con los datos actuales
-            client_data.local_data = SpreadSheet {
-                data: self.spreadsheet_data.clone(),
-            };
-
-            println!(
-                "SpreadSheet inicializado con {} filas",
-                self.spreadsheet_data.len()
-            );
-
-            // Guardar los datos en las variables específicas para CSV
+        if let Ok((client_data, remote_receiver)) = ClientThread::init::<SpreadSheet, SpreadOperation>(
+            self.client_id,
+            &mut stream,
+            self.remote_filename.to_string(),
+        ) {
+            println!("ok!");
+            self.spreadsheet_data = client_data.local_data.clone();
             self.csv_data = Some(client_data);
             self.csv_remote = Some(remote_receiver);
-
-            println!("Cliente CSV listo para sincronización");
-        } else {
-            println!("Error al crear cliente CSV");
         }
-
-
-
     }
 
     fn update_spreadsheet_from_string(&mut self, content: &str) {
@@ -298,14 +273,16 @@ impl RedisApp {
 
         let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(0);
 
-        self.spreadsheet_data = rows
-            .iter()
-            .map(|row| {
-                let mut new_row = row.clone();
-                new_row.resize(max_cols, String::new());
-                new_row
-            })
-            .collect();
+        self.spreadsheet_data = SpreadSheet {
+            data: rows
+                .iter()
+                .map(|row| {
+                    let mut new_row = row.clone();
+                    new_row.resize(max_cols, String::new());
+                    new_row
+                })
+                .collect(),
+        };
 
         self.previous_spreadsheet_data = self.spreadsheet_data.clone();
     }
@@ -319,9 +296,7 @@ impl RedisApp {
                         self.redis_stream = Some(stream);
                         Ok(())
                     }
-                    Err(_) => {
-                        Err(Error::new(ErrorKind::Other, "Error al conectar"))
-                    }
+                    Err(_) => Err(Error::new(ErrorKind::Other, "Error al conectar")),
                 }
             }
             Some(_) => {
@@ -333,17 +308,15 @@ impl RedisApp {
 
     fn handle_login(&mut self) {
         match self.redis_stream {
-            None => {
-                match self.connect_to_redis() {
-                    Ok(_) => {
-                        self.current_view = CurrentView::MainApp;
-                        self.login_error_message.clear();
-                    }
-                    Err(_) => {
-                        self.login_error_message = "Usuario o contraseña incorrectos.".to_string();
-                    }
+            None => match self.connect_to_redis() {
+                Ok(_) => {
+                    self.current_view = CurrentView::MainApp;
+                    self.login_error_message.clear();
                 }
-            }
+                Err(_) => {
+                    self.login_error_message = "Usuario o contraseña incorrectos.".to_string();
+                }
+            },
             Some(_) => {}
         }
     }
@@ -363,14 +336,16 @@ impl RedisApp {
 
                     let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(0);
 
-                    self.spreadsheet_data = rows
-                        .iter()
-                        .map(|row| {
-                            let mut new_row = row.clone();
-                            new_row.resize(max_cols, String::new());
-                            new_row
-                        })
-                        .collect();
+                    self.spreadsheet_data = SpreadSheet {
+                        data: rows
+                            .iter()
+                            .map(|row| {
+                                let mut new_row = row.clone();
+                                new_row.resize(max_cols, String::new());
+                                new_row
+                            })
+                            .collect(),
+                    };
 
                     self.previous_spreadsheet_data = self.spreadsheet_data.clone();
                     *self.watched_file_path.lock().unwrap() = Some(path);
@@ -679,7 +654,9 @@ impl RedisApp {
                     }
 
                     // Actualizar la UI con los datos del SpreadSheet
-                    self.spreadsheet_data = csv_data.local_data.data.clone();
+                    self.spreadsheet_data = rustidocs::app::operation::csv::SpreadSheet {
+                        data: csv_data.local_data.data.clone(),
+                    };
                     self.previous_spreadsheet_data = self.spreadsheet_data.clone();
 
                     // CRÍTICO: Forzar repintado para que los cambios sean visibles de inmediato
@@ -819,7 +796,11 @@ impl RedisApp {
                                     self.remote_filename = doc_name.clone();
 
                                     // Intentar conectar directamente sin mostrar diálogos adicionales
-                                    if let Ok(stream) = connect_to_cluster(self.remote_address.clone(), self.username.clone(), self.password.clone()) {
+                                    if let Ok(stream) = connect_to_cluster(
+                                        self.remote_address.clone(),
+                                        self.username.clone(),
+                                        self.password.clone(),
+                                    ) {
                                         match doc_type {
                                             DocType::Text => {
                                                 println!(
@@ -1051,35 +1032,109 @@ impl RedisApp {
                     .spacing([4.0, 4.0])
                     .striped(true)
                     .show(ui, |ui| {
-                        for (row_idx, (row, prev_row)) in self
+                        // Asegurar que ambos SpreadSheet tengan el mismo tamaño
+                        let max_rows = self
                             .spreadsheet_data
-                            .iter_mut()
-                            .zip(self.previous_spreadsheet_data.iter_mut())
-                            .enumerate()
-                        {
-                            for (col_idx, (cell, prev_cell)) in
-                                row.iter_mut().zip(prev_row.iter_mut()).enumerate()
+                            .data
+                            .len()
+                            .max(self.previous_spreadsheet_data.data.len());
+
+                        // Expandir las grillas si es necesario
+                        while self.spreadsheet_data.data.len() < max_rows {
+                            self.spreadsheet_data.data.push(Vec::new());
+                        }
+                        while self.previous_spreadsheet_data.data.len() < max_rows {
+                            self.previous_spreadsheet_data.data.push(Vec::new());
+                        }
+
+                        for row_idx in 0..max_rows {
+                            let max_cols = if row_idx < self.spreadsheet_data.data.len()
+                                && row_idx < self.previous_spreadsheet_data.data.len()
                             {
-                                let response = egui::TextEdit::singleline(cell)
+                                self.spreadsheet_data.data[row_idx]
+                                    .len()
+                                    .max(self.previous_spreadsheet_data.data[row_idx].len())
+                            } else {
+                                5 // Número mínimo de columnas
+                            };
+
+                            // Expandir las filas si es necesario
+                            if row_idx < self.spreadsheet_data.data.len() {
+                                while self.spreadsheet_data.data[row_idx].len() < max_cols {
+                                    self.spreadsheet_data.data[row_idx].push(String::new());
+                                }
+                            }
+                            if row_idx < self.previous_spreadsheet_data.data.len() {
+                                while self.previous_spreadsheet_data.data[row_idx].len() < max_cols
+                                {
+                                    self.previous_spreadsheet_data.data[row_idx]
+                                        .push(String::new());
+                                }
+                            }
+
+                            for col_idx in 0..max_cols {
+                                let mut cell_value = if row_idx < self.spreadsheet_data.data.len()
+                                    && col_idx < self.spreadsheet_data.data[row_idx].len()
+                                {
+                                    self.spreadsheet_data.data[row_idx][col_idx].clone()
+                                } else {
+                                    String::new()
+                                };
+
+                                let prev_cell_value = if row_idx
+                                    < self.previous_spreadsheet_data.data.len()
+                                    && col_idx < self.previous_spreadsheet_data.data[row_idx].len()
+                                {
+                                    self.previous_spreadsheet_data.data[row_idx][col_idx].clone()
+                                } else {
+                                    String::new()
+                                };
+
+                                let response = egui::TextEdit::singleline(&mut cell_value)
                                     .desired_width(80.0)
                                     .show(ui);
-                                if response.response.changed() && *cell != *prev_cell {
+
+                                if response.response.changed() && cell_value != prev_cell_value {
                                     // Registrar el cambio para procesarlo después
                                     changed_cells.push((
                                         row_idx,
                                         col_idx,
-                                        prev_cell.clone(),
-                                        cell.clone(),
+                                        prev_cell_value.clone(),
+                                        cell_value.clone(),
                                     ));
 
                                     let msg = format!(
                                         "📝 Celda modificada en [Fila {}, Columna {}]: '{}' → '{}'",
                                         row_idx + 1,
                                         col_idx + 1,
-                                        prev_cell,
-                                        cell
+                                        prev_cell_value,
+                                        cell_value
                                     );
-                                    *prev_cell = cell.clone();
+
+                                    // Actualizar el valor en ambas estructuras
+                                    if row_idx >= self.spreadsheet_data.data.len() {
+                                        self.spreadsheet_data.data.resize(row_idx + 1, Vec::new());
+                                    }
+                                    if col_idx >= self.spreadsheet_data.data[row_idx].len() {
+                                        self.spreadsheet_data.data[row_idx]
+                                            .resize(col_idx + 1, String::new());
+                                    }
+                                    self.spreadsheet_data.data[row_idx][col_idx] =
+                                        cell_value.clone();
+
+                                    if row_idx >= self.previous_spreadsheet_data.data.len() {
+                                        self.previous_spreadsheet_data
+                                            .data
+                                            .resize(row_idx + 1, Vec::new());
+                                    }
+                                    if col_idx >= self.previous_spreadsheet_data.data[row_idx].len()
+                                    {
+                                        self.previous_spreadsheet_data.data[row_idx]
+                                            .resize(col_idx + 1, String::new());
+                                    }
+                                    self.previous_spreadsheet_data.data[row_idx][col_idx] =
+                                        cell_value;
+
                                     self.file_notifications.lock().unwrap().push(msg);
                                     cell_changed = true;
                                 }
@@ -1130,7 +1185,7 @@ impl RedisApp {
 
                 // Sincronizar los datos locales actualizados
                 // IMPORTANTE: Solo actualizar local_data después de procesar operaciones locales
-                csv_data.local_data.data = self.spreadsheet_data.clone();
+                csv_data.local_data.data = self.spreadsheet_data.data.clone();
 
                 // Forzar repintado para reflejar los cambios locales
                 ctx.request_repaint();
