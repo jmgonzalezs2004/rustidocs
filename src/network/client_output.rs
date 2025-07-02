@@ -10,7 +10,7 @@
 //! - Manejo robusto de errores de I/O
 
 use super::resp_message::*;
-use std::fmt;
+use std::{fmt};
 use std::io::{Error as IoError, Write};
 use std::sync::mpsc::{Receiver, SendError, Sender};
 
@@ -68,6 +68,7 @@ pub struct ClientOutput {
     responses: Receiver<RespMessage>,
     /// Canal para enviar señales de desconexión
     disconnect_sender: Sender<String>,
+    message_queue: Vec<RespMessage>,
 }
 
 impl ClientOutput {
@@ -94,6 +95,7 @@ impl ClientOutput {
             client_socket,
             responses,
             disconnect_sender,
+            message_queue: Vec::new(),
         }
     }
 
@@ -137,6 +139,7 @@ impl ClientOutput {
         let sender = self.disconnect_sender.clone();
         let disconnect_msg = b"+Desconectado con exito\r\n";
         self.client_socket.write_all(disconnect_msg)?;
+        self.client_socket.flush()?;
         sender.send(client_id)?;
         Ok(())
     }
@@ -151,8 +154,15 @@ impl ClientOutput {
     ///
     /// `Result<(), ClientOutputError>` - Resultado de la operación
     fn send_response(&mut self, response: &RespMessage) -> Result<(), ClientOutputError> {
-        let bytes = response.as_bytes();
-        self.client_socket.write_all(&bytes)?;
+        println!("Sending response: {:?}", response);
+        self.message_queue.push(response.clone());
+
+        while let Some(msg) = self.message_queue.pop() {
+            let bytes = msg.as_bytes();
+            self.client_socket.write_all(&bytes)?;
+            self.client_socket.flush()?;
+        }
+
         Ok(())
     }
 

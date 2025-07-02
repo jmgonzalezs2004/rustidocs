@@ -71,18 +71,17 @@ pub fn sub_to_channel(channel_name: &str) -> Vec<u8> {
     .concat()
 }
 
-pub fn contenido_to_message<D, O>(contenido: RespMessage) -> Option<Message<D, O>>
+pub fn content_to_message<D, O>(content: RespMessage) -> Option<Message<D, O>>
 where
     D: Clone + ParsableBytes,
     O: Clone + ParsableBytes,
 {
-    match contenido {
+    match content {
         RespMessage::SimpleString(string) => {
-            println!("el string a parsear es {}", string);
             Some(Message::resp_to_message(&string)?)
         }
         RespMessage::BulkString(_) => Some(Message::resp_to_message(
-            &String::from_utf8(vec![
+            &String::from_utf8(vec![ // Successfully subscribed.
                 83, 117, 99, 99, 101, 115, 115, 102, 117, 108, 108, 121, 32, 115, 117, 98, 115, 99,
                 114, 105, 98, 101, 100, 46,
             ])
@@ -90,7 +89,7 @@ where
             .to_string(),
         )?),
         _ => {
-            println!("### MENSAJE {:?}", contenido);
+            println!("### MENSAJE {:?}", content);
             None
         }
     }

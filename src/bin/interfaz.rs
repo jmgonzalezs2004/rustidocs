@@ -8,7 +8,8 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 use std::{env, path::PathBuf};
-use std::{fs, thread};
+use std::{fs};
+use std::io::{Error, ErrorKind};
 // Al inicio del archivo
 use rustidocs::app::client::client_index::ClientIndex;
 use rustidocs::app::index::document::DocType;
@@ -16,6 +17,7 @@ use rustidocs::app::operation::csv::{SpreadOperation, SpreadSheet};
 
 use rfd::FileDialog;
 use rustidocs::app::index::documents::Documents;
+use rustidocs::app::utils::connect_to_cluster;
 
 fn main() -> Result<(), eframe::Error> {
     let args: Vec<String> = env::args().collect();
@@ -53,6 +55,7 @@ struct RedisApp {
     current_view: CurrentView,
     username: String,
     password: String,
+    redis_stream: Option<TcpStream>,
     login_error_message: String,
     text_editor_content: String,
     //text_editor_filename: String,
@@ -68,13 +71,14 @@ struct RedisApp {
     remote_filename: String,
     remote_ip: String,
     remote_port: String,
+    remote_address: String,
     //show_creatio_button: bool,
     text_data: Option<Client<String, TextOperation>>,
     text_remote: Option<Receiver<Instruction<TextOperation>>>,
     // Para CSV - cambiar a SpreadSheet y SpreadOperation
     csv_data: Option<Client<SpreadSheet, SpreadOperation>>,
     csv_remote: Option<Receiver<Instruction<SpreadOperation>>>,
-    //para rchivos
+    // Para archivos
     available_documents: Option<Documents>,
     client_index: Option<ClientIndex>,
     document_receiver: Option<Receiver<Documents>>,
@@ -90,11 +94,16 @@ impl RedisApp {
         let (_, rx) = mpsc::channel();
         let watched_file_path = Arc::new(Mutex::new(None));
 
+        let remote_ip = "127.0.0.1".to_string();
+        let remote_port = "7001".to_string();
+        let remote_address = format!("{}:{}", remote_ip, remote_port);
+
         Self {
             client_id,
             current_view: CurrentView::Login,
             username: String::new(),
             password: String::new(),
+            redis_stream: None,
             login_error_message: String::new(),
             text_editor_content: String::new(),
             //text_editor_filename: "untitled.txt".to_string(),
@@ -108,8 +117,9 @@ impl RedisApp {
             previous_spreadsheet_data: initial_table,
             show_remote_join_dialog: false,
             remote_filename: String::new(),
-            remote_ip: String::from("127.0.0.1"),
-            remote_port: String::from("7001"),
+            remote_ip,
+            remote_port,
+            remote_address,
             //show_creatio_button: false,
             text_data: None,
             text_remote: None,
@@ -218,19 +228,20 @@ impl RedisApp {
         }
     }
 
-    fn create_text_client_data(&mut self, mut socket: TcpStream) {
-        if let Ok((client_data, remote_receiver)) = ClientThread::init::<String, TextOperation>(
+    fn create_text_client_data(&mut self, mut stream: TcpStream) {
+        if let Ok((client_data, remote_receiver)) = ClientThread::init::<String, TextOperation> (
             self.client_id,
-            &mut socket,
+            &mut stream,
             self.remote_filename.to_string(),
         ) {
+            println!("ok!");
             self.text_editor_content = client_data.local_data.clone();
             self.text_data = Some(client_data);
             self.text_remote = Some(remote_receiver);
         }
     }
 
-    fn create_csv_client_data(&mut self, mut socket: TcpStream) {
+    fn create_csv_client_data(&mut self, mut stream: TcpStream) {
         println!(
             "Creando cliente CSV para archivo '{}'",
             self.remote_filename
@@ -239,7 +250,7 @@ impl RedisApp {
         if let Ok((mut client_data, remote_receiver)) =
             ClientThread::init::<SpreadSheet, SpreadOperation>(
                 self.client_id,
-                &mut socket,
+                &mut stream,
                 self.remote_filename.to_string(),
             )
         {
@@ -263,6 +274,9 @@ impl RedisApp {
         } else {
             println!("Error al crear cliente CSV");
         }
+
+
+
     }
 
     fn update_spreadsheet_from_string(&mut self, content: &str) {
@@ -289,19 +303,41 @@ impl RedisApp {
         self.previous_spreadsheet_data = self.spreadsheet_data.clone();
     }
 
-    fn connect_to_redis(&self) -> Result<TcpStream, std::io::Error> {
-        let address = format!("{}:{}", self.remote_ip, self.remote_port);
-        let stream = TcpStream::connect(address);
-        thread::sleep(Duration::from_millis(200));
-        stream
+    fn connect_to_redis(&mut self) -> Result<(), Error> {
+        match &self.redis_stream {
+            None => {
+                let address = format!("{}:{}", self.remote_ip, self.remote_port);
+                match connect_to_cluster(address, self.username.clone(), self.password.clone()) {
+                    Ok(stream) => {
+                        self.redis_stream = Some(stream);
+                        Ok(())
+                    }
+                    Err(_) => {
+                        Err(Error::new(ErrorKind::Other, "Error al conectar"))
+                    }
+                }
+            }
+            Some(_) => {
+                println!("Ya tenia conexión");
+                Ok(())
+            }
+        }
     }
 
     fn handle_login(&mut self) {
-        if self.username == "u" && self.password == "p" {
-            self.current_view = CurrentView::MainApp;
-            self.login_error_message.clear();
-        } else {
-            self.login_error_message = "Usuario o contraseña incorrectos.".to_string();
+        match self.redis_stream {
+            None => {
+                match self.connect_to_redis() {
+                    Ok(_) => {
+                        self.current_view = CurrentView::MainApp;
+                        self.login_error_message.clear();
+                    }
+                    Err(_) => {
+                        self.login_error_message = "Usuario o contraseña incorrectos.".to_string();
+                    }
+                }
+            }
+            Some(_) => {}
         }
     }
 
@@ -768,19 +804,19 @@ impl RedisApp {
                                     self.remote_filename = doc_name.clone();
 
                                     // Intentar conectar directamente sin mostrar diálogos adicionales
-                                    if let Ok(socket) = self.connect_to_redis() {
+                                    if let Ok(stream) = connect_to_cluster(self.remote_address.clone(), self.username.clone(), self.password.clone()) {
                                         match doc_type {
                                             DocType::Text => {
                                                 println!(
                                                     "Uniendo a texto: {}",
                                                     self.remote_filename
                                                 );
-                                                self.create_text_client_data(socket);
+                                                self.create_text_client_data(stream);
                                                 self.current_view = CurrentView::TextEditor;
                                             }
                                             DocType::SpreadSheet => {
                                                 println!("Uniendo a CSV: {}", self.remote_filename);
-                                                self.create_csv_client_data(socket);
+                                                self.create_csv_client_data(stream);
                                                 self.current_view = CurrentView::SpreadsheetEditor;
                                             }
                                         }
@@ -913,16 +949,16 @@ impl RedisApp {
 
                         if ui.button("Conectar").clicked() {
                             if !self.remote_filename.is_empty() {
-                                if let Ok(socket) = self.connect_to_redis() {
+                                if let Ok(stream) = connect_to_cluster(self.remote_address.clone(), self.username.clone(), self.password.clone()) {
                                     match self.new_document_type {
                                         DocType::Text => {
                                             println!("Uniendo a texto: {}", self.remote_filename);
-                                            self.create_text_client_data(socket);
+                                            self.create_text_client_data(stream);
                                             self.current_view = CurrentView::TextEditor;
                                         }
                                         DocType::SpreadSheet => {
                                             println!("Uniendo a CSV: {}", self.remote_filename);
-                                            self.create_csv_client_data(socket);
+                                            self.create_csv_client_data(stream);
                                             self.current_view = CurrentView::SpreadsheetEditor;
                                         }
                                     }

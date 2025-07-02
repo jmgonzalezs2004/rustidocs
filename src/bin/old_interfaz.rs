@@ -150,7 +150,7 @@ impl RedisApp {
             //thread::sleep(Duration::from_millis(500));
             let mut buffer = [0u8; DEFAULT_BUFFER_SIZE];
             match stream.read(&mut buffer) {
-                Ok(n) => {
+                Ok(_) => {
                     println!("{:?}", buffer);
                 },
                 Err(_) => {
@@ -247,19 +247,19 @@ impl RedisApp {
                 *self.sub_active.lock().unwrap() = activate;
 
                 self.response = format!(
-                    "Comando {} enviado. {}",
+                    "Comando {} enviado {}",
                     command,
                     if activate {
                         "Escuchando mensajes..."
                     } else {
-                        "Suscripción detenida."
+                        "Suscripción detenida"
                     }
                 );
             } else {
-                self.response = "Error al enviar comando de suscripción.".to_string();
+                self.response = "Error al enviar comando de suscripción".to_string();
             }
         } else {
-            self.response = "No se pudo conectar al canal de Pub/Sub.".to_string();
+            self.response = "No se pudo conectar al canal de Pub/Sub".to_string();
         }
     }
 

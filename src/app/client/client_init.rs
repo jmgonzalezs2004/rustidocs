@@ -2,7 +2,7 @@ use crate::app::client::client_data::Client;
 use crate::app::client::client_input::ClientInput;
 use crate::app::client::client_output::ClientOutput;
 use crate::app::network::header::Message;
-use crate::app::network::redis_parser::contenido_to_message;
+use crate::app::network::redis_parser::content_to_message;
 use crate::app::network::redis_parser::sub_to_channel;
 use crate::app::operation::generic::Applicable;
 use crate::app::operation::generic::Instruction;
@@ -34,22 +34,49 @@ impl ClientThread {
         D: Clone + ParsableBytes,
     {
         let _ = redis_stream.write_all(&sub_to_channel(&channel_name));
+        redis_stream.flush().unwrap();
+        let mut buffer = [0; DEFAULT_BUFFER_SIZE];
+        match redis_stream.read(&mut buffer) { 
+            Ok(0) => {
+                println!("[INIT] No hay datos en el socket");
+                return Err("[INIT] No hay datos en el socket".to_string());
+            }
+            Ok(n) => {
+                let mut reader = BufReader::new(&buffer[..n]);
+                println!("READER SUB {:?}", reader);
+                match parse_resp_line(&mut reader) {
+                    Ok(contenido) => {
+                        println!("CONTEIDO {:?}", contenido);
+                    }
+                    Err(e) => {}
+                }
+            }
+            Err(e) => {
+                println!("[INIT] Error leyendo del socket: {}", e);
+                return Err("[INIT] Error leyendo del socket".to_string());   
+            }
+        }
+        
+        
+        println!("[INIT] Enviando init message");
         let init_message = Message::<D, O>::Init(client_id).message_to_pub(&channel_name);
         println!("El init message es {:?}", &init_message);
         let _ = redis_stream.write_all(&init_message);
+        redis_stream.flush().unwrap();
+        println!("[INIT] Subscribiendo a canal");
         let (data, version) = get_state::<D, O>(client_id, redis_stream)?;
-
+        println!("[INIT] Data");
         let (input, receiver) = init_input::<D, O>(&redis_stream, client_id);
         let (output, sender) = init_output::<D, O>(&redis_stream, channel_name, client_id);
-
+        println!("[INIT] Output: {:?}", output);
         let client = Client::new(data, sender.clone(), version, client_id);
-
+        println!("[INIT] Client");
         // ACA HAY QUE MANEJAR THREADS PERO BUENO
         Self {
             _input_join: input,
             _output_join: output,
         };
-
+        println!("[INIT] Retornando Ok");
         Ok((client, receiver))
     }
 }
@@ -97,53 +124,41 @@ where
     O: Clone + ParsableBytes,
     D: Clone + ParsableBytes,
 {
-    let mut buffer = [0; DEFAULT_BUFFER_SIZE];
+    let mut reader = BufReader::new(stream);
+
     //let mut reader: BufReader<TcpStream> = BufReader::new(stream.try_clone().unwrap());
     loop {
-        match stream.read(&mut buffer) {
-            Ok(0) => {
-                println!("[INIT] No hay datos en el socket");
-                return Err("[INIT] No hay datos en el socket".to_string());
-            }
-            Ok(n) => {
-                let mut reader = BufReader::new(&buffer[..n]);
                 match parse_resp_line(&mut reader) {
                     Err(e) => {
                         eprintln!("[INIT] Error leyendo del socket: {}", e);
-                        //println!("Client: Entró en rama Err de parse_resp_line");
+                        println!("Client: Entró en rama Err de parse_resp_line");
                         return Err("[INIT] Error leyendo del socket".to_string());
                     }
                     Ok(contenido) => {
-                        //println!("Client: Entró en rama Ok de parse_resp_line");
-                        if let Some(message) = contenido_to_message::<D, O>(contenido) {
-                            //println!("Client: contenido_to_message devolvió Some");
+                        println!("Client: Entró en rama Ok de parse_resp_line");
+                        if let Some(message) = content_to_message::<D, O>(contenido) {
+                            println!("Client: contenido_to_message devolvió Some");
                             match message {
                                 Message::State(data, version, id) => {
-                                    //println!("Client: Entró en rama Message::State");
+                                    println!("Client: Entró en rama Message::State");
                                     if id == client_id {
-                                        //println!("Client: id coincide con client_id, retornando Ok");
+                                        println!("Client: id coincide con client_id, retornando Ok");
                                         return Ok((data, version));
                                     } else {
-                                        //println!("Client: id NO coincide con client_id, continuando");
+                                        println!("Client: id NO coincide con client_id, continuando");
                                         continue;
                                     }
                                 }
                                 _ => {
-                                    //println!("Client: Message no es State, continuando");
+                                    println!("Client: Message no es State, continuando");
                                     continue;
                                 }
                             }
                         } else {
-                            //println!("Client: contenido_to_message devolvió None, continuando");
+                            println!("Client: contenido_to_message devolvió None, continuando");
                             continue;
                         }
                     }
-                }
-            }
-            Err(e) => {
-                println!("[INIT] Error leyendo del socket: {}", e);
-                return Err("[INIT] Error leyendo del socket".to_string());
-            }
         }
     }
 }
