@@ -42,60 +42,61 @@ cargo build
 #### Nodos de base de datos (Redis Cluster)
 
 ##### Iniciar nodo:
+
 ```sh
 cargo run --bin node <conf_file>
 ```
 
 ##### Unirse a un cluster existente:
+
 ```sh
 cargo run --bin node <conf_file> <ip>:<port>
 ```
 
 > Puedes crear tantos nodos como desees. Para cada nodo, debes crear previamente un archivo de configuración (ver carpeta `nodes/` para ejemplos). Para ejecutar el nodo, pasar ubicación del archivo de configuración del nodo y el puerto de un nodo preexistente en el cluster(siempre que no estemos ejecutando el primer nodo del clúster).
 
-
 ###### Levantar topología de 9 nodos
 
-El cluster está diseñado para equilibrarse por cada nuevo nodo agregado al mismo, 
+El cluster está diseñado para equilibrarse por cada nuevo nodo agregado al mismo,
 de esa manera se puede conseguir automáticamente la topología propuesta por la
 cátedra.
 
 <div style="text-align: center;"><img src="utils/assets/redis_cluster.png" alt="Redis Cluster" width="750"></div>
 
 ```sh
-cargo run --bin node ./nodes/node_1/node_1.conf
+cargo run --bin node ./utils/nodes/node_1/node_1.conf
 ```
 
 ```sh
-cargo run --bin node ./nodes/node_2/node_2.conf 127.0.0.1:7001
+cargo run --bin node ./utils/nodes/node_2/node_2.conf 127.0.0.1:7001
 ```
 
 ```sh
-cargo run --bin node ./nodes/node_3/node_3.conf 127.0.0.1:7002
+cargo run --bin node ./utils/nodes/node_3/node_3.conf 127.0.0.1:7002
 ```
 
 ```sh
-cargo run --bin node ./nodes/node_4/node_4.conf 127.0.0.1:7003
+cargo run --bin node ./utils/nodes/node_4/node_4.conf 127.0.0.1:7003
 ```
 
 ```sh
-cargo run --bin node ./nodes/node_5/node_5.conf 127.0.0.1:7004
+cargo run --bin node ./utils/nodes/node_5/node_5.conf 127.0.0.1:7004
 ```
 
 ```sh
-cargo run --bin node ./nodes/node_6/node_6.conf 127.0.0.1:7005
+cargo run --bin node ./utils/nodes/node_6/node_6.conf 127.0.0.1:7005
 ```
 
 ```sh
-cargo run --bin node ./nodes/node_7/node_7.conf 127.0.0.1:7006
+cargo run --bin node ./utils/nodes/node_7/node_7.conf 127.0.0.1:7006
 ```
 
 ```sh
-cargo run --bin node ./nodes/node_8/node_8.conf 127.0.0.1:7007
+cargo run --bin node ./utils/nodes/node_8/node_8.conf 127.0.0.1:7007
 ```
 
 ```sh
-cargo run --bin node ./nodes/node_9/node_9.conf 127.0.0.1:7008
+cargo run --bin node ./utils/nodes/node_9/node_9.conf 127.0.0.1:7008
 ```
 
 #### Interfaz gráfica (entrega intermedia)
@@ -105,7 +106,9 @@ Para lanzar la interfaz gráfica porvisoria de la aplicación (usada en entrega 
 ```sh
 cargo run --bin old_interfaz <puerto>
 ```
+
 Ejemplo:
+
 ```sh
 cargo run --bin old_interfaz 8080
 ```
@@ -113,6 +116,7 @@ cargo run --bin old_interfaz 8080
 > Asegurarse de lanzar la interfaz gráfica una vez ya inicializado el nodo.
 
 ##### Simulación de clientes
+
 Cada interfaz gráfica se conecta a un nodo y funciona como si fuera un cliente. Un mismo nodo puede recibir múltiples conexiones, lo que permite simular varios clientes simultáneamente.
 
 En la entrega intermedia, la interacción entre nodos no estaba implementada. Ahora, sin embargo, el sistema permite que múltiples nodos se comuniquen correctamente entre sí. Por lo tanto, al ejecutar los binarios de nodos se demuestra el funcionamiento conjunto de todos los nodos del clúster.
@@ -122,6 +126,7 @@ En la entrega intermedia, la interacción entre nodos no estaba implementada. Ah
 ## ¿Cómo correr los tests?
 
 ### Correr **todos** los tests (unitarios + integración)
+
 ```sh
 cargo test
 ```
@@ -129,6 +134,7 @@ cargo test
 ---
 
 ### Correr **solo los tests unitarios** (los que están dentro de los módulos del código fuente)
+
 ```sh
 cargo test --lib
 ```
@@ -136,16 +142,19 @@ cargo test --lib
 ---
 
 ### Correr **solo los tests de integración** (los que están en la carpeta `tests/`)
+
 ```sh
 cargo test --tests
 ```
 
 O bien, para un archivo específico de integración:
+
 ```sh
 cargo test --test command_integration_tests
 ```
 
 Para correr un test específico de integración:
+
 ```sh
 cargo test --test command_integration_tests nombre_del_test
 ```
