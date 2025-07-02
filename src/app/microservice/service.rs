@@ -6,7 +6,7 @@ use crate::{
         },
         network::{
             header::{InstructionType, Message},
-            redis_parser::contenido_to_message,
+            redis_parser::content_to_message,
         },
         operation::generic::{Applicable, ParsableBytes, Transformable},
     },
@@ -51,7 +51,7 @@ where
         _: Sender<ControlInstruction>,
     ) -> Result<Self, std::io::Error> {
         let mut cluster_data =
-            ClusterManager::new(redis_address, "".to_string(), "".to_string()).unwrap();
+            ClusterManager::new(redis_address, "super".to_string(), "1234".to_string()).unwrap(); // TODO: HARDCODEADO
 
         let mut data = D::default();
 
@@ -112,7 +112,7 @@ where
                             break;
                         }
                         Ok(contenido) => {
-                            if let Some(message) = contenido_to_message::<D, O>(contenido) {
+                            if let Some(message) = content_to_message::<D, O>(contenido) {
                                 match message {
                                     Message::Instruction(instruction_type, instruction) => {
                                         match instruction_type {

@@ -13,7 +13,7 @@
 //! - Integración con sistema PubSub
 
 // IMPORTS
-use crate::cluster::state::flags::{MASTER, NodeFlags, SLAVE};
+use crate::cluster::state::flags::{MASTER, NodeFlags};
 use crate::cluster::types::get_node_ip_for_slot;
 use crate::{
     cluster::{
@@ -300,7 +300,7 @@ impl CommandExecutor {
         command: &Command,
     ) -> Result<RespMessage, CommandExecutorError> {
         let myself = self.data_lock.read().unwrap();
-        if NodeFlags::state_contains(myself.get_state(), MASTER) {
+        if !NodeFlags::state_contains(myself.get_state(), MASTER) {
             return Err(CommandExecutorError::NotEnoughPermissions(format!(
                 "{}",
                 command.to_string()

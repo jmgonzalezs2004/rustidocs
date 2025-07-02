@@ -1,37 +1,64 @@
 //! Módulo encargado de manejar el ciclo de vida del nodo dentro del cluster.
 
-use std::collections::HashMap;
-use std::error::Error;
-use std::io::Write;
-use std::net::{SocketAddr, TcpStream};
-use std::str::FromStr;
-use std::sync::{Arc, RwLock};
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::thread;
-use std::time::Duration;
-use crate::cluster::comms::{
-    gossip_sender::GossipSender,
-    join_message::JoinMessage,
-    node_input::{NODAL_COMMS_PORT, NodeInputEncryptionType, start_listening_with_encryption},
-    node_output::{NodeEncryptionType, NodeOutput},
-    psync_sender::psync_sender,
+use std::{
+    collections::HashMap,
+    error::Error,
+    io::Write,
+    net::{SocketAddr, TcpStream},
+    sync::{
+        Arc, RwLock,
+        mpsc::{channel, Receiver, Sender},
+    },
+    thread,
 };
-use crate::cluster::state::node_data::NodeData;
-use crate::cluster::time_tracker::TimeTracker;
-use crate::cluster::types::{JOIN_TYPE, KnownNode, NodeId, NodeMessage, SlotRange};
-use crate::command::{command_executor::CommandExecutor, instruction::Instruction, types::Command};
-use crate::config::node_configs::NodeConfigs;
-use crate::logs::aof_logger::AofLogger;
-use crate::network::{connection_handler::Handler, resp_message::RespMessage};
+
+use crate::cluster::{
+    comms::{
+        gossip_sender::GossipSender,
+        join_message::JoinMessage,
+        node_input::{NODAL_COMMS_PORT, NodeInputEncryptionType, start_listening_with_encryption},
+        node_output::{NodeEncryptionType, NodeOutput},
+        psync_sender::psync_sender,
+    },
+    state::node_data::NodeData,
+    time_tracker::TimeTracker,
+    types::{JOIN_TYPE, KnownNode, NodeId, NodeMessage, SlotRange},
+};
+
+use crate::command::{
+    command_executor::CommandExecutor,
+    instruction::Instruction,
+    types::Command,
+};
+
+use crate::{
+    config::node_configs::NodeConfigs,
+    logs::aof_logger::AofLogger,
+};
+
+use crate::network::{
+    connection_handler::Handler,
+    resp_message::RespMessage,
+};
+
 use crate::pubsub::{
     cluster_communication::ClusterCommunicationManager,
     distributed_manager::{DistributedPubSubManager, PubSubMessage},
 };
-use crate::storage::{
-    data_store::DataStore, disk_loader::DiskLoader, snapshot_manager::SnapshotManager,
+
+use crate::security::{
+    TlsClientConfig,
+    users::{
+        acl::load_users_from_acl,
+        user_base::UserBase,
+    },
 };
-use crate::security::users::acl::load_users_from_acl;
-use crate::security::users::user_base::UserBase;
+
+use crate::storage::{
+    data_store::DataStore,
+    disk_loader::DiskLoader,
+    snapshot_manager::SnapshotManager,
+};
 
 pub static NODE_TIMEOUT: u64 = 10000; // Tiempo en ms hasta timeout para ping/pong.
 pub static PING_INTERVAL: u64 = 750; // Tiempo en ms hasta el próximo ping.
@@ -285,7 +312,7 @@ impl ClusterNode {
 
             if let Ok(stream) = TcpStream::connect(&cluster_addr) {
                 // Crear stream encriptado si TLS está habilitado
-                let mut encrypted_stream: Box<dyn std::io::Write> = {
+                let mut encrypted_stream: Box<dyn Write> = {
                     // Por ahora asumimos que TLS está habilitado por defecto
                     println!("[CLUSTER] Aplicando TLS para conexión saliente");
                     let client_config = TlsClientConfig::new("localhost".to_string());
@@ -318,7 +345,7 @@ impl ClusterNode {
                     println!("[CLUSTER] Error enviando JoinMessage: {}", e);
                 } else {
                     if let Err(_) = encrypted_stream.flush() {
-                        println!("[CLSUTER] Error flushing JOIN stream");
+                        println!("[CLUSTER] Error flushing JOIN stream");
                     }
                     send_close_message(&mut encrypted_stream);
                     drop(encrypted_stream);
@@ -375,7 +402,7 @@ impl ClusterNode {
                 );
             });
 
-        //seccion psync
+        // Sección psync
         let psync_node_data = self.node_data.clone();
         let psync_data_store = data_store.clone();
         let psync_output = output_sender.clone();

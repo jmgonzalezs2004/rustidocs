@@ -1,5 +1,5 @@
 use crate::app::network::header::{InstructionType, Message};
-use crate::app::network::redis_parser::contenido_to_message;
+use crate::app::network::redis_parser::content_to_message;
 use crate::app::operation::generic::Instruction;
 use crate::app::operation::generic::ParsableBytes;
 use crate::network::resp_parser::parse_resp_line;
@@ -44,7 +44,7 @@ where
                     break;
                 }
                 Ok(contenido) => {
-                    if let Some(message) = contenido_to_message::<D, O>(contenido) {
+                    if let Some(message) = content_to_message::<D, O>(contenido) {
                         match message {
                             Message::Instruction(InstructionType::Response, operation) => {
                                 println!("SE LEE LA INSTRUCCION Y SE MANDA AL SOCKET (tipo:)",);

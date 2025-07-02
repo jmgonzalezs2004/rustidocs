@@ -8,8 +8,6 @@ mod command_tests {
     use crate::command::*;
     use crate::storage::DataStore;
     use std::collections::HashSet;
-    use std::sync::RwLock;
-    use crate::cluster::state::node_data::NodeData;
 
     // CONSTANTES
     static ERR_WRONG_NUM_ARGS: &str = "ERR wrong number of arguments for '_' command";

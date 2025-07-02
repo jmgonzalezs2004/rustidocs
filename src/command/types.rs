@@ -15,7 +15,7 @@
 use crate::network::RespMessage;
 use std::collections::HashSet;
 use std::sync::mpsc::Sender;
-use std::sync::Arc;
+use crate::security::types::Password;
 
 /// Errores específicos de tipos de comando
 #[derive(Debug, Clone, PartialEq)]
@@ -421,8 +421,14 @@ pub enum Command {
     /// está conectado.
     Slots,
 
-    // LOG COMMAND
-    Auth(String,crate::security::types::Password),
+    // LOG COMMANDS
+    /// Permite al usuario loggearse y evita que no realize
+    /// consultas fuera de sus privilegios.
+    /// 
+    /// # Arguments
+    /// * `user` - Nombre de usuario
+    /// * `password` - Contraseña
+    Auth(String, Password),
 }
 
 impl Command {
@@ -526,6 +532,7 @@ impl Command {
             Command::Publish(_, _) => "PUBLISH",
             Command::Meet(_) => "MEET",
             Command::Slots => "SLOTS",
+            Command::Auth(_,_) => "AUTH",
         }
         .to_string()
     }

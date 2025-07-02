@@ -5,26 +5,36 @@
 //!
 //! # Características
 //! - Gestión de múltiples conexiones concurrentes
-//! - Generación automática de IDs únicos para clientes
+//! - Generación automática de ids únicos para clientes
 //! - Manejo de desconexiones y limpieza de recursos
 //! - Comunicación asíncrona con el ejecutor de comandos
 
-use super::client_input::ClientInput;
-use super::client_output::ClientOutput;
-use crate::command::Instruction;
-use crate::config::node_configs::NodeConfigs;
-use crate::logs::aof_logger::AofLogger;
-use crate::network::RespMessage;
-use crate::security::tls_lite::{TlsServerConfig, TlsServerStream};
-use std::fmt;
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::Mutex;
-use std::sync::mpsc::{Receiver, Sender};
-use crate::security::users::user_base::UserBase;
-use std::sync::mpsc::channel;
-use std::sync::{Arc, mpsc};
-use std::thread::{self, JoinHandle};
+use std::{
+    fmt,
+    io::{Read, Write},
+    net::{TcpListener, TcpStream},
+    sync::{
+        Arc, Mutex,
+        mpsc::{channel, Receiver, Sender},
+    },
+    thread::{self, JoinHandle},
+};
+
+use super::{
+    client_input::ClientInput,
+    client_output::ClientOutput,
+};
+
+use crate::{
+    command::Instruction,
+    config::node_configs::NodeConfigs,
+    logs::aof_logger::AofLogger,
+    network::RespMessage,
+    security::{
+        tls_lite::{TlsServerConfig, TlsServerStream},
+        users::user_base::UserBase,
+    },
+};
 
 /// Enum para manejar diferentes tipos de streams
 #[derive(Debug)]
@@ -125,9 +135,8 @@ impl std::error::Error for ConnectionHandlerError {}
 /// Esta estructura gestiona múltiples conexiones TCP concurrentes,
 /// creando hilos separados para cada cliente y manteniendo un registro
 /// de todas las conexiones activas.
-#[derive(Debug)]
 pub struct Handler {
-    /// ID del próximo cliente a conectar
+    /// Id del próximo cliente a conectar
     next_id: String,
     /// Lista de conexiones activas (id, input_handle, output_handle)
     connections: Vec<(String, JoinHandle<()>, JoinHandle<()>)>,
@@ -145,7 +154,7 @@ pub struct Handler {
 }
 
 impl Handler {
-    /// Crea una nueva instancia del manejador de conexiones.
+    /// Crea una nueva instancia del controlador de conexiones.
     ///
     /// # Arguments
     ///
@@ -180,9 +189,9 @@ impl Handler {
         }
     }
 
-    /// Inicializa el manejador de conexiones.
+    /// Inicializa el controlador de conexiones.
     ///
-    /// Este método inicia el listener TCP y comienza a aceptar conexiones
+    /// Este mét-odo inicia el listener TCP y comienza a aceptar conexiones
     /// de clientes. También inicia un hilo para manejar las desconexiones.
     pub fn init(self) -> Result<(), ConnectionHandlerError> {
         let handler_ref = Arc::new(Mutex::new(self));
@@ -219,7 +228,7 @@ impl Handler {
 
     /// Inicializa la conexión de un nuevo cliente al servidor.
     ///
-    /// Este método bindea un listener TCP y comienza a aceptar conexiones
+    /// Este mét-odo bindea un listener TCP y comienza a aceptar conexiones
     /// de clientes, creando hilos separados para cada uno.
     ///
     /// # Returns
@@ -268,7 +277,7 @@ impl Handler {
         // Detectar si la conexión es TLS o TCP normal
         let client_stream = self.detect_and_establish_connection(client_stream)?;
 
-        let (output_sender, output_receiver) = mpsc::channel();
+        let (output_sender, output_receiver) = channel();
 
         // Intentar clonar el stream para input y output
         let client_stream_clone = match client_stream.try_clone() {
@@ -284,18 +293,8 @@ impl Handler {
         let client_id = self.next_id.clone();
         let client_logger = self.logger.clone();
         let clone_user_base = self.user_base.clone();
-
-        let input = thread::spawn(move || {
-            let mut client = ClientInput::new(
-                client_id,
-                instruction_sender_clone,
-                Box::new(client_stream_clone),
-                output_sender,
-                client_logger,
-                clone_user_base,
-            );
-            let _ = client.run();
-        });
+        
+        let input = create_client_input_thread(client_id, instruction_sender_clone, client_stream_clone, output_sender, client_logger, clone_user_base);
 
         let client_stream_clone = client_stream
             .try_clone()
@@ -316,7 +315,7 @@ impl Handler {
 
         let client_id = self.next_id.clone();
         self.connections.push((client_id, input, output));
-        //self.disconnect_sender_si.send(SupervisorInstruction::Add(self.next_id.clone(), (input, output))).unwrap();
+        // TODO: Revisar si se queda self.disconnect_sender_si.send(SupervisorInstruction::Add(self.next_id.clone(), (input, output))).unwrap();
         Ok(())
     }
 
@@ -402,22 +401,12 @@ impl Handler {
         let client_logger = self.logger.clone();
         let user_base = self.user_base.clone();
 
-        let input = thread::spawn(move || {
-            let mut client = ClientInput::new(
-                client_id,
-                instruction_sender_clone,
-                Box::new(client_stream),
-                output_sender,
-                client_logger,
-                user_base,
-            );
-            let _ = client.run();
-        });
+        let input = create_client_input_thread(client_id, instruction_sender_clone, client_stream, output_sender, client_logger, user_base);
 
         let client_id = self.next_id.clone();
         self.update_id();
 
-        // Para TLS, solo tenemos un thread (input) ya que no se puede clonar
+        // Para TLS, solo tenemos un thread (input), ya que no se puede clonar
         self.connections
             .push((client_id, input, thread::spawn(|| {})));
         Ok(())
@@ -463,7 +452,7 @@ impl Handler {
     ///
     /// # Returns
     ///
-    /// ID del próximo cliente
+    /// Id del próximo cliente
     pub fn get_next_id(&self) -> &str {
         &self.next_id
     }
@@ -529,23 +518,38 @@ impl Handler {
     }
 }
 
+fn create_client_input_thread(
+    client_id: String,
+    instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
+    client_stream: ClientStream,
+    output_sender: Sender<RespMessage>,
+    client_logger: Arc<AofLogger>,
+    clone_user: Arc<UserBase>,
+) -> JoinHandle<()> {
+    thread::spawn(move || {
+        let mut client = ClientInput::new(
+            client_id,
+            instruction_sender,
+            Box::new(client_stream),
+            output_sender,
+            client_logger,
+            clone_user,
+        );
+        let _ = client.run();
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc;
-    use std::time::Duration;
-    use crate::command::Instruction;
     use crate::config::node_configs::NodeConfigs;
     use crate::logs::aof_logger::AofLogger;
-    use crate::network::RespMessage;
     use crate::network::connection_handler::Handler;
-    use crate::security::users::permissions::Permissions;
-    use crate::security::users::user::User;
     use crate::security::users::user_base::UserBase;
 
     /// Crea un handler de prueba con configuración básica.
     fn create_test_handler() -> Handler {
-        let (instruction_tx, _) = mpsc::channel();
+        let (instruction_tx, _) = channel();
         let settings = NodeConfigs::new("./tests/utils/redis.conf").unwrap();
         let logger = AofLogger::new(settings.clone());
         let user_base = UserBase::new();
@@ -622,9 +626,9 @@ mod tests {
         assert_eq!(format!("{:?}", error), "AcceptError(\"test error\")");
     }
 
-    #[test] // TODO: Ver nombre!!!
-    fn test_handler_acepta_conexion_y_procesa_comando2() {
-        // Este test requiere un listener real, por lo que se mantiene como estaba
+    #[test] // TODO: Ver nombre y contenido!!!
+    fn test_todo() {
+        // Este test requiere un listener real, por lo que se mantiene como estaba,
         // pero se adapta para usar el nuevo manejo de errores
         let handler = create_test_handler();
         assert_eq!(handler.get_connection_count(), 0);
