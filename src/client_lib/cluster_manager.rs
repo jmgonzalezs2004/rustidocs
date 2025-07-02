@@ -34,6 +34,36 @@ pub struct ClusterManager {
     password: String,
 }
 
+/// Convierte bytes en una cadena hexadecimal segura
+fn bytes_to_hex_string(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|b| format!("{:02x}", b))
+        .collect::<String>()
+}
+
+/// Convierte una cadena hexadecimal de nuevo a bytes
+fn hex_string_to_bytes(hex: &str) -> Result<Vec<u8>, String> {
+    // Verifica que la longitud sea par
+    if hex.len() % 2 != 0 {
+        return Err("Longitud de cadena hex inválida".to_string());
+    }
+
+    let mut bytes = Vec::with_capacity(hex.len() / 2);
+    let mut i = 0;
+
+    while i < hex.len() {
+        let high = u8::from_str_radix(&hex[i..i + 1], 16)
+            .map_err(|_| format!("Carácter hex inválido: {}", &hex[i..i + 1]))?;
+        let low = u8::from_str_radix(&hex[i + 1..i + 2], 16)
+            .map_err(|_| format!("Carácter hex inválido: {}", &hex[i + 1..i + 2]))?;
+        bytes.push((high << 4) | low);
+        i += 2;
+    }
+
+    Ok(bytes)
+}
+
 impl ClusterManager {
     /// Se le pasa la ip a 1 nodo del cluster,
     /// Devuelve error si no se pudo conectar.
@@ -72,26 +102,60 @@ impl ClusterManager {
                 return Err(e);
             }
         }
+
         let resp = create_get(key);
-        println!(
-            "\x1b[34m[ClusterManager::get] Sending GET command: {:?}\x1b[0m",
-            String::from_utf8_lossy(&resp)
-        );
+        println!("\x1b[34m[ClusterManager::get] Sending GET command\x1b[0m");
+
         self.active_node.write_all(&resp).unwrap_or_else(|e| {
             println!(
                 "[ClusterManager::get] Error writing to active_node: {:?}",
                 e
             );
         });
-        let result = self.get_response();
-        match &result {
-            Ok(val) => println!(
-                "\x1b[34m[ClusterManager::get] Got value: {:?}\x1b[0m",
-                String::from_utf8_lossy(val)
-            ),
-            Err(e) => println!("[ClusterManager::get] get_response ERROR: {:?}", e),
+
+        // Obtener la respuesta en formato hex
+        let hex_result = self.get_response();
+
+        match hex_result {
+            Ok(hex_bytes) => {
+                // Convertir de bytes a string para obtener la representación hex
+                let hex_string = String::from_utf8_lossy(&hex_bytes);
+                println!(
+                    "\x1b[34m[ClusterManager::get] Got hex string (length: {})\x1b[0m",
+                    hex_string.len()
+                );
+
+                // Convertir de hex a los bytes originales
+                match hex_string_to_bytes(&hex_string) {
+                    Ok(original_bytes) => {
+                        println!(
+                            "\x1b[34m[ClusterManager::get] Converted back to original bytes: {} bytes\x1b[0m",
+                            original_bytes.len()
+                        );
+                        Ok(original_bytes)
+                    }
+                    Err(e) => {
+                        println!("[ClusterManager::get] Error converting hex to bytes: {}", e);
+                        Err(ClusterError::GetInvalidData)
+                    }
+                }
+            }
+            Err(e) => {
+                println!("[ClusterManager::get] get_response ERROR: {:?}", e);
+                Err(e)
+            }
         }
-        result
+    }
+
+    pub fn publish(&mut self, channel: &str, value: &[u8]) -> Result<(), ClusterError> {
+        // Convertir bytes a string hexadecimal
+
+        let resp = create_publish(channel, value);
+        let _ = self.active_node.write_all(&resp);
+
+        self.discard_response();
+
+        Ok(())
     }
 
     fn ensure_correct_node(&mut self, key: &str) -> Result<(), ClusterError> {
@@ -165,6 +229,18 @@ impl ClusterManager {
 
     pub fn set(&mut self, key: &str, value: &[u8]) -> Result<(), ClusterError> {
         println!("[ClusterManager::set] Called with key: {}", key);
+        println!(
+            "[ClusterManager::set] Original value size: {} bytes",
+            value.len()
+        );
+
+        // Convertir bytes a string hexadecimal
+        let hex_value = bytes_to_hex_string(value);
+        println!(
+            "[ClusterManager::set] Converted to hex string: {} chars",
+            hex_value.len()
+        );
+
         match self.ensure_correct_node(key) {
             Ok(_) => println!("[ClusterManager::set] ensure_correct_node OK"),
             Err(e) => {
@@ -172,32 +248,32 @@ impl ClusterManager {
                 return Err(e);
             }
         }
-        let resp = create_set(key, value);
+
+        // Ahora enviamos la string hexadecimal como bytes
+        let hex_bytes = hex_value.as_bytes();
+        let resp = create_set(key, hex_bytes);
+
         println!(
-            "\x1b[33m[ClusterManager::set] Sending SET command: {:?}\x1b[0m",
-            String::from_utf8_lossy(&resp)
+            "\x1b[33m[ClusterManager::set] Sending SET command for hex string (length: {})\x1b[0m",
+            hex_value.len()
         );
+
         self.active_node.write_all(&resp).unwrap_or_else(|e| {
             println!(
                 "[ClusterManager::set] Error writing to active_node: {:?}",
                 e
             );
         });
+        self.active_node.flush().unwrap_or_else(|e| {
+            println!("[ClusterManager::set] Error flushing active_node: {:?}", e);
+        });
+
         let result = self.set_response();
         match &result {
             Ok(_) => println!("\x1b[33m[ClusterManager::set] Value set successfully\x1b[0m"),
             Err(e) => println!("[ClusterManager::set] set_response ERROR: {:?}", e),
         }
         result
-    }
-
-    pub fn publish(&mut self, channel: &str, value: &[u8]) -> Result<(), ClusterError> {
-        let resp = create_publish(channel, value);
-        let _ = self.active_node.write_all(&resp);
-
-        self.discard_response();
-
-        Ok(())
     }
 
     pub fn subscribe(&mut self, channel: &str) -> Result<TcpStream, ClusterError> {
