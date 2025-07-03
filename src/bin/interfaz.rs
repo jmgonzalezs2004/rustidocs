@@ -290,8 +290,9 @@ impl RedisApp {
             None => {
                 let address = format!("{}:{}", self.remote_ip, self.remote_port);
                 match connect_to_cluster(address, self.username.clone(), self.password.clone()) {
-                    Ok(stream) => {
+                    Ok((stream, _)) => {  // TODO: Queda ver cuando llega acá!!!!!!
                         self.redis_stream = Some(stream);
+                        
                         Ok(())
                     }
                     Err(_) => Err(Error::new(ErrorKind::Other, "Error al conectar")),
@@ -794,7 +795,7 @@ impl RedisApp {
                                     self.remote_filename = doc_name.clone();
 
                                     // Intentar conectar directamente sin mostrar diálogos adicionales
-                                    if let Ok(stream) = connect_to_cluster(
+                                    if let Ok((stream, _)) = connect_to_cluster(
                                         self.remote_address.clone(),
                                         self.username.clone(),
                                         self.password.clone(),

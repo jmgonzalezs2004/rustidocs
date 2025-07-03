@@ -6,7 +6,9 @@ use crate::network::resp_parser::parse_resp_line;
 use crate::network::RespMessage;
 use crate::parser::response_parser::format_resp_message;
 
-pub fn connect_to_cluster(address: String, username: String, password: String) -> Result<TcpStream, Error> {
+/// Conecta al usuario al nodo como cliente, retorna el stream y un booleano
+/// indicando, `true` si el usuario es escritura o `false` si es de solo lectura.
+pub fn connect_to_cluster(address: String, username: String, password: String) -> Result<(TcpStream, bool), Error> {
     let stream = TcpStream::connect(address);
     thread::sleep(Duration::from_millis(150)); // Espero que la conexión se inicie
 
@@ -24,9 +26,13 @@ pub fn connect_to_cluster(address: String, username: String, password: String) -
                 let mut reader = BufReader::new(&buffer[..n]);
                 let res = parse_resp_line(&mut reader).unwrap();
                 match res {
-                    RespMessage::SimpleString(_) => { 
+                    RespMessage::SimpleString(msg) => { 
                         println!("\x1b[32m[AUTH] Autenticado\x1b[0m");
-                        Ok(stream)
+                        if msg == "Usuario logeado correctamente - WRITE" {
+                            Ok((stream, true))
+                        } else {
+                            Ok((stream, false))
+                        }
                     }
                     _ => {
                         println!("\x1b[31m[AUTH] Usuario y/o contraseña incorrectos\x1b[0m");
