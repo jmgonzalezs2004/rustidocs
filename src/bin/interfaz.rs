@@ -292,9 +292,9 @@ impl RedisApp {
             None => {
                 let address = format!("{}:{}", self.remote_ip, self.remote_port);
                 match connect_to_cluster(address, self.username.clone(), self.password.clone()) {
-                    Ok((stream, _)) => {  // TODO: Queda ver cuando llega acá!!!!!!
+                    Ok((stream, mode)) => {  // TODO: Queda ver cuando llega acá!!!!!!
                         self.redis_stream = Some(stream);
-                        
+                        self.modo_lectura = !mode;
                         Ok(())
                     }
                     Err(_) => Err(Error::new(ErrorKind::Other, "Error al conectar")),
@@ -307,59 +307,49 @@ impl RedisApp {
         }
     }
     fn handle_login(&mut self) {
-        // Verificar si es usuario invitado con contraseña lectura
-        if self.username.to_lowercase() == "nada" && self.password.to_lowercase() == "123" {
+        /*// Verificar si es usuario invitado con contraseña lectura
+        if let Ok((stream, mode)) = connect_to_cluster(format!("{}:{}", self.remote_ip, self.remote_port), self.username.clone(), self.password.clone() ) {
             // Establecer modo de solo lectura
-            self.modo_lectura = true;
+            self.modo_lectura = mode;
             self.current_view = CurrentView::MainApp;
             self.login_error_message.clear();
 
-            // Conectar al Redis server
-            match connect_to_cluster(
-                format!("{}:{}", self.remote_ip, self.remote_port),
-                self.username.clone(),
-                self.password.clone(),
-            ) {
-                Ok(stream) => {
-                    self.redis_stream = Some(stream);
+            self.redis_stream = Some(stream);
 
-                    // NUEVO: Inicializar client_index para recibir actualizaciones en tiempo real
-                    println!("Inicializando client_index para usuario en modo lectura");
-                    let (index, receiver) = ClientIndex::new(
-                        &format!("{}:{}", self.remote_ip, self.remote_port),
-                        &self.username,
-                        &self.password,
-                    );
+            // NUEVO: Inicializar client_index para recibir actualizaciones en tiempo real
+            println!("Inicializando client_index para usuario en modo lectura");
+            let (index, receiver) = ClientIndex::new(
+                &format!("{}:{}", self.remote_ip, self.remote_port),
+                &self.username,
+                &self.password,
+            );
 
-                    self.client_index = Some(index);
-                    self.document_receiver = Some(receiver);
+            self.client_index = Some(index);
+            self.document_receiver = Some(receiver);
 
-                    // Solicitar lista inicial de documentos
-                    if let Some(client_index) = &mut self.client_index {
-                        client_index.refresh();
-                    }
-
-                    self.file_notifications.lock().unwrap().push(
-                        "⚠️ Modo de solo lectura activado. No podrás modificar documentos."
-                            .to_string(),
-                    );
-                }
-                Err(_) => {
-                    self.login_error_message = "No se pudo conectar al servidor.".to_string();
-                    self.modo_lectura = false; // Revertir modo si falla la conexión
-                    self.current_view = CurrentView::Login;
-                }
+            // Solicitar lista inicial de documentos
+            if let Some(client_index) = &mut self.client_index {
+                client_index.refresh();
             }
-            return;
-        }
 
-        // Comportamiento normal para otros usuarios
+            self.file_notifications.lock().unwrap().push(
+                "⚠️ Modo de solo lectura activado. No podrás modificar documentos."
+                    .to_string(),
+            );
+        } 
+        
+        Err(_) => {
+            self.login_error_message = "No se pudo conectar al servidor.".to_string();
+            self.modo_lectura = false; // Revertir modo si falla la conexión
+            self.current_view = CurrentView::Login;
+        }
+        }*/
+
         match self.redis_stream {
             None => match self.connect_to_redis() {
-                Ok(_) => {
+                Ok(()) => {
                     self.current_view = CurrentView::MainApp;
                     self.login_error_message.clear();
-                    self.modo_lectura = false; // Asegurarse de que no está en modo solo lectura
                 }
                 Err(_) => {
                     self.login_error_message = "Usuario o contraseña incorrectos.".to_string();
