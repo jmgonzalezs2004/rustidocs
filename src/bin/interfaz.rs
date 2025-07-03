@@ -292,7 +292,8 @@ impl RedisApp {
             None => {
                 let address = format!("{}:{}", self.remote_ip, self.remote_port);
                 match connect_to_cluster(address, self.username.clone(), self.password.clone()) {
-                    Ok((stream, mode)) => {  // TODO: Queda ver cuando llega acá!!!!!!
+                    Ok((stream, mode)) => {
+                        // TODO: Queda ver cuando llega acá!!!!!!
                         self.redis_stream = Some(stream);
                         self.modo_lectura = !mode;
                         Ok(())
@@ -454,7 +455,31 @@ impl RedisApp {
                                     .desired_width(f32::INFINITY)
                                     .font(egui::TextStyle::Heading),
                             );
+                            ui.add_space(15.0);
+
+                            // Nuevo campo para la dirección IP
+                            ui.label(egui::RichText::new("Dirección IP:").size(18.0));
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.remote_ip)
+                                    .hint_text("127.0.0.1")
+                                    .desired_width(f32::INFINITY)
+                                    .font(egui::TextStyle::Heading),
+                            );
+                            ui.add_space(15.0);
+
+                            // Nuevo campo para el puerto
+                            ui.label(egui::RichText::new("Puerto:").size(18.0));
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.remote_port)
+                                    .hint_text("7001")
+                                    .desired_width(f32::INFINITY)
+                                    .font(egui::TextStyle::Heading),
+                            );
                             ui.add_space(25.0);
+
+                            // Actualizar la dirección remota cuando cambien IP o puerto
+                            self.remote_address =
+                                format!("{}:{}", self.remote_ip, self.remote_port);
 
                             if ui
                                 .add_sized(
