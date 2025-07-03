@@ -133,10 +133,6 @@ impl Index {
                                 IndexInstructions::Docs(_) => {
                                     println!("[INDEX] Instrucción Docs recibida (sin acción en el microservicio)");
                                 }
-                                _ => {
-                                    println!("[INDEX] Uknown -> {:?}", instruction);
-                                    println!("[INDEX] Unknown instruction received");
-                                }
                             }
                         } else {
                             println!("[INDEX] Failed to parse instruction from bytes");
