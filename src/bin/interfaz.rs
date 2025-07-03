@@ -92,6 +92,7 @@ struct RedisApp {
     show_document_creation_dialog: bool,
     new_document_name: String,
     new_document_type: DocType,
+    modo_lectura: bool,
 }
 
 impl RedisApp {
@@ -138,6 +139,7 @@ impl RedisApp {
             show_document_creation_dialog: false,
             new_document_name: String::new(),
             new_document_type: DocType::Text,
+            modo_lectura: false,
         }
     }
 
@@ -307,11 +309,42 @@ impl RedisApp {
     }
 
     fn handle_login(&mut self) {
+        // Verificar si es usuario invitado con contraseña lectura
+        if self.username.to_lowercase() == "nada" && self.password.to_lowercase() == "123" {
+            // Establecer modo de solo lectura
+            self.modo_lectura = true;
+            self.current_view = CurrentView::MainApp;
+            self.login_error_message.clear();
+
+            // Conectar al Redis server
+            match connect_to_cluster(
+                format!("{}:{}", self.remote_ip, self.remote_port),
+                self.username.clone(),
+                self.password.clone(),
+            ) {
+                Ok(stream) => {
+                    self.redis_stream = Some(stream);
+                    self.file_notifications.lock().unwrap().push(
+                        "⚠️ Modo de solo lectura activado. No podrás modificar documentos."
+                            .to_string(),
+                    );
+                }
+                Err(_) => {
+                    self.login_error_message = "No se pudo conectar al servidor.".to_string();
+                    self.modo_lectura = false; // Revertir modo si falla la conexión
+                    self.current_view = CurrentView::Login;
+                }
+            }
+            return;
+        }
+
+        // Comportamiento normal para otros usuarios
         match self.redis_stream {
             None => match self.connect_to_redis() {
                 Ok(_) => {
                     self.current_view = CurrentView::MainApp;
                     self.login_error_message.clear();
+                    self.modo_lectura = false; // Asegurarse de que no está en modo solo lectura
                 }
                 Err(_) => {
                     self.login_error_message = "Usuario o contraseña incorrectos.".to_string();
@@ -765,7 +798,12 @@ impl RedisApp {
     fn render_main_app(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.vertical_centered(|ui| {
-                ui.heading("Redis Cluster Client");
+                let title_text = if self.modo_lectura {
+                    "Redis Cluster Client (Modo Solo Lectura)"
+                } else {
+                    "Redis Cluster Client"
+                };
+                ui.heading(title_text);
             });
 
             ui.add_space(10.0);
@@ -791,8 +829,11 @@ impl RedisApp {
                             ui.horizontal(|ui| {
                                 ui.label(format!("{} {}", doc_type_icon, doc_name));
 
-                                // Botón para unirse directamente a este documento
-                                if ui.button("Unirse").clicked() {
+                                // Botón para unirse directamente a este documento - habilitado en modo lectura
+                                if ui
+                                    .add_enabled(!self.modo_lectura, egui::Button::new("Unirse"))
+                                    .clicked()
+                                {
                                     self.remote_filename = doc_name.clone();
 
                                     // Intentar conectar directamente sin mostrar diálogos adicionales
@@ -824,8 +865,11 @@ impl RedisApp {
                                     }
                                 }
 
-                                // Botón para borrar el documento - Colocado junto al botón "Unirse"
-                                if ui.button("🗑️ Borrar").clicked() {
+                                // Botón para borrar el documento - deshabilitado en modo solo lectura
+                                if ui
+                                    .add_enabled(!self.modo_lectura, egui::Button::new("🗑️ Borrar"))
+                                    .clicked()
+                                {
                                     if let Some(client_index) = &mut self.client_index {
                                         println!("Eliminando documento: {}", doc_name);
                                         client_index.remove_doc(doc_name.clone());
@@ -847,24 +891,40 @@ impl RedisApp {
 
             ui.horizontal(|ui| {
                 if ui.button("🔄 Actualizar").clicked() {
-                    // Llamar al mét-odo refresh del client_index
+                    // Llamar al método refresh del client_index
                     if let Some(client_index) = &mut self.client_index {
                         client_index.refresh();
                     }
                 }
 
-                if ui.button("📝 Crear Documento").clicked() {
+                // Botón para crear documento - deshabilitado en modo solo lectura
+                if ui
+                    .add_enabled(!self.modo_lectura, egui::Button::new("📝 Crear Documento"))
+                    .clicked()
+                {
                     self.show_document_creation_dialog = true;
                 }
             });
+
+            // Mostrar indicador de modo solo lectura
+            if self.modo_lectura {
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(5.0);
+                ui.colored_label(
+                    egui::Color32::from_rgb(255, 200, 0),
+                    "⚠️ MODO SOLO LECTURA: No puedes modificar ni crear documentos",
+                );
+            }
         });
 
-        // Diálogo para crear un nuevo documento
-        if self.show_document_creation_dialog {
+        // Diálogo para crear un nuevo documento - no debería mostrarse en modo solo lectura
+        if self.show_document_creation_dialog && !self.modo_lectura {
             egui::Window::new("Crear Nuevo Documento")
                 .collapsible(false)
                 .resizable(false)
                 .show(ctx, |ui| {
+                    // El código del diálogo se mantiene igual
                     ui.horizontal(|ui| {
                         ui.label("Nombre del documento:");
                         ui.text_edit_singleline(&mut self.new_document_name);
@@ -904,77 +964,17 @@ impl RedisApp {
                     });
                 });
         }
-
-        // Diálogo para unirse a un documento existente
-        /*   if self.show_remote_join_dialog {
-            egui::Window::new("Unirse a Documento")
-                .collapsible(false)
-                .resizable(false)
-                .show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Nombre del documento:");
-                        ui.text_edit_singleline(&mut self.remote_filename);
-                    });
-
-                    ui.horizontal(|ui| {
-                        ui.label("Tipo:");
-                        ui.radio_value(&mut self.new_document_type, DocType::Text, "Texto");
-                        ui.radio_value(
-                            &mut self.new_document_type,
-                            DocType::SpreadSheet,
-                            "Planilla",
-                        );
-                    });
-
-                    ui.horizontal(|ui| {
-                        ui.label("Dirección IP:");
-                        ui.text_edit_singleline(&mut self.remote_ip);
-                    });
-
-                    ui.horizontal(|ui| {
-                        ui.label("Puerto:");
-                        ui.text_edit_singleline(&mut self.remote_port);
-                    });
-
-                    ui.separator();
-
-                    ui.horizontal(|ui| {
-                        if ui.button("Cancelar").clicked() {
-                            self.show_remote_join_dialog = false;
-                        }
-
-                        if ui.button("Conectar").clicked() {
-                            if !self.remote_filename.is_empty() {
-                                if let Ok(stream) = connect_to_cluster(self.remote_address.clone(), self.username.clone(), self.password.clone()) {
-                                    match self.new_document_type {
-                                        DocType::Text => {
-                                            println!("Uniendo a texto: {}", self.remote_filename);
-                                            self.create_text_client_data(stream);
-                                            self.current_view = CurrentView::TextEditor;
-                                        }
-                                        DocType::SpreadSheet => {
-                                            println!("Uniendo a CSV: {}", self.remote_filename);
-                                            self.create_csv_client_data(stream);
-                                            self.current_view = CurrentView::SpreadsheetEditor;
-                                        }
-                                    }
-                                    self.show_remote_join_dialog = false;
-                                } else {
-                                    eprintln!("Error al conectar a Redis");
-                                    self.file_notifications.lock().unwrap().push(
-                                        "❌ Error al conectarse al servidor Redis".to_string(),
-                                    );
-                                }
-                            }
-                        }
-                    });
-                });
-        }*/
     }
 
     fn render_text_editor(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("📝 Editor de Texto");
+            let title = if self.modo_lectura {
+                "📝 Editor de Texto (Solo Lectura)"
+            } else {
+                "📝 Editor de Texto"
+            };
+            ui.heading(title);
+
             ui.horizontal(|ui| {
                 if ui.button("⬅️ Volver").clicked() {
                     self.current_view = CurrentView::MainApp;
@@ -986,12 +986,22 @@ impl RedisApp {
             ui.add_space(10.0);
 
             egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.text_editor_content)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(20),
-                );
+                // Campo de texto deshabilitado en modo solo lectura
+                let editor = egui::TextEdit::multiline(&mut self.text_editor_content)
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(20)
+                    .interactive(!self.modo_lectura);
+                ui.add(editor);
             });
+
+            if self.modo_lectura {
+                ui.add_space(5.0);
+                ui.colored_label(
+                    egui::Color32::from_rgb(255, 200, 0),
+                    "⚠️ MODO SOLO LECTURA: No puedes editar este documento",
+                );
+            }
+
             ui.separator();
             ui.collapsing("🔔 Notificaciones de Archivo", |ui| {
                 egui::ScrollArea::vertical()
@@ -1017,13 +1027,25 @@ impl RedisApp {
         let mut changed_cells: Vec<(usize, usize, String, String)> = Vec::new();
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("📊 Editor de Planilla");
+            let title = if self.modo_lectura {
+                "📊 Editor de Planilla (Solo Lectura)"
+            } else {
+                "📊 Editor de Planilla"
+            };
+            ui.heading(title);
 
             ui.horizontal(|ui| {
                 if ui.button("⬅️ Volver").clicked() {
                     self.current_view = CurrentView::MainApp;
                 }
             });
+
+            if self.modo_lectura {
+                ui.colored_label(
+                    egui::Color32::from_rgb(255, 200, 0),
+                    "⚠️ MODO SOLO LECTURA: No puedes editar esta planilla",
+                );
+            }
 
             let mut cell_changed = false;
 
@@ -1032,7 +1054,7 @@ impl RedisApp {
                     .spacing([4.0, 4.0])
                     .striped(true)
                     .show(ui, |ui| {
-                        // Asegurar que ambos SpreadSheet tengan el mismo tamaño
+                        // Código existente para mostrar la tabla
                         let max_rows = self
                             .spreadsheet_data
                             .data
@@ -1090,11 +1112,16 @@ impl RedisApp {
                                     String::new()
                                 };
 
+                                // Hacer el TextEdit deshabilitado en modo solo lectura
                                 let response = egui::TextEdit::singleline(&mut cell_value)
                                     .desired_width(80.0)
+                                    .interactive(!self.modo_lectura)
                                     .show(ui);
 
-                                if response.response.changed() && cell_value != prev_cell_value {
+                                if response.response.changed()
+                                    && cell_value != prev_cell_value
+                                    && !self.modo_lectura
+                                {
                                     // Registrar el cambio para procesarlo después
                                     changed_cells.push((
                                         row_idx,
@@ -1103,6 +1130,7 @@ impl RedisApp {
                                         cell_value.clone(),
                                     ));
 
+                                    // Resto del código para procesar cambios...
                                     let msg = format!(
                                         "📝 Celda modificada en [Fila {}, Columna {}]: '{}' → '{}'",
                                         row_idx + 1,
@@ -1151,10 +1179,10 @@ impl RedisApp {
             }
         });
 
-        // Procesar todos los cambios de celdas detectados
+        // Procesar todos los cambios de celdas detectados - no hacer en modo solo lectura
         if let Some(csv_data) = &mut self.csv_data {
-            // Si hay cambios locales para procesar
-            if !changed_cells.is_empty() {
+            // Si hay cambios locales para procesar y NO estamos en modo solo lectura
+            if !changed_cells.is_empty() && !self.modo_lectura {
                 println!(
                     "CSV: Procesando {} cambios locales en celdas",
                     changed_cells.len()
@@ -1184,7 +1212,6 @@ impl RedisApp {
                 }
 
                 // Sincronizar los datos locales actualizados
-                // IMPORTANTE: Solo actualizar local_data después de procesar operaciones locales
                 csv_data.local_data.data = self.spreadsheet_data.data.clone();
 
                 // Forzar repintado para reflejar los cambios locales
