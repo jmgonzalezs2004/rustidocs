@@ -284,7 +284,9 @@ impl ClusterManager {
         let resp_message = create_subscribe(channel);
         stream.write_all(&resp_message).unwrap();
 
-        //self.discard_response();
+        // Descartar la respuesta inicial del SUBSCRIBE
+        let mut reader = BufReader::new(&stream);
+        let _ = parse_resp_line(&mut reader);
 
         Ok(stream)
     }
