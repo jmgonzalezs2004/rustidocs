@@ -19,7 +19,7 @@ pub fn connect_to_cluster(address: String, username: String, password: String) -
         stream.write_all(cmd.as_bytes())?;
         stream.flush()?;
 
-        //Reviso
+        // Reviso
         let mut buffer = [0; 1024];
         match stream.read(&mut buffer) {
             Ok(n) => {
