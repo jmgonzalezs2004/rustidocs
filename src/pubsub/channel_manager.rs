@@ -249,8 +249,9 @@ impl ChannelManager {
         if let Some(subs) = self.channels.get(&channel_id) {
             // Enviar mensaje a todos los suscriptores
             for (_sub_id, sub_sender) in subs {
-                if let Err(e) = sub_sender.send(message.clone()) {
-                    return Err(ChannelManagerError::SendToSubscriberError(e.to_string()));
+                if let Err(_) = sub_sender.send(message.clone()) {
+                    println!("[CHANNEL-MNG] Error al propagarle pubsub a {}", _sub_id);
+                    //return Err(ChannelManagerError::SendToSubscriberError(e.to_string()));
                 }
                 subscriber_count += 1;
             }

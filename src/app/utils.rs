@@ -21,7 +21,6 @@ pub fn connect_to_cluster(address: String, username: String, password: String) -
         let mut buffer = [0; 1024];
         match stream.read(&mut buffer) {
             Ok(n) => {
-                println!("[AUTH] Recibiendo respuesta {:?}", buffer);
                 let mut reader = BufReader::new(&buffer[..n]);
                 let res = parse_resp_line(&mut reader).unwrap();
                 match res {

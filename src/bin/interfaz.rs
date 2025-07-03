@@ -74,7 +74,7 @@ struct RedisApp {
     file_notifications: Arc<Mutex<Vec<String>>>,
     //last_file_content: Arc<Mutex<Option<String>>>,
     previous_spreadsheet_data: SpreadSheet,
-    show_remote_join_dialog: bool,
+    //show_remote_join_dialog: bool,
     remote_filename: String,
     remote_ip: String,
     remote_port: String,
@@ -96,8 +96,6 @@ struct RedisApp {
 
 impl RedisApp {
     fn new(client_id: u64) -> Self {
-        // let last_file_content = Arc::new(Mutex::new(None::<String>));
-        let initial_table = vec![vec![String::new(); 5]; 10];
         let (_, rx) = mpsc::channel();
         let watched_file_path = Arc::new(Mutex::new(None));
 
@@ -122,7 +120,7 @@ impl RedisApp {
             //last_file_content,
             spreadsheet_data: SpreadSheet::default(),
             previous_spreadsheet_data: SpreadSheet::default(),
-            show_remote_join_dialog: false,
+            //show_remote_join_dialog: false,
             remote_filename: String::new(),
             remote_ip,
             remote_port,

@@ -108,7 +108,7 @@ where
                     match parse_resp_line(&mut reader) {
                         Err(e) => {
                             eprintln!("Error leyendo del socket: {}", e);
-                            let error_msg = format!("[SERVICE] Error: {}", e);
+                            let _error_msg = format!("[SERVICE] Error: {}", e);
                             let pub_message =
                                 Message::<D, O>::Resync.message_to_pub(&self.doc_channel);
                             let _ = self.redis_stream.write_all(&pub_message);
@@ -182,7 +182,7 @@ where
                 }
                 Err(e) => {
                     eprintln!("[SERVICE] Error leyendo del socket: {}", e);
-                    let error_msg = format!("[SERVICE] Error: {}", e);
+                    let _error_msg = format!("[SERVICE] Error: {}", e);
                     let pub_message = Message::<D, O>::Resync.message_to_pub(&self.doc_channel);
                     let _ = self.redis_stream.write_all(&pub_message);
                     break;
