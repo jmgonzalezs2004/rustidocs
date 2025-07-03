@@ -633,7 +633,7 @@ impl DistributedPubSubManager {
                         .entry(channel.clone())
                         .or_insert_with(HashMap::new);
 
-                    let resp_message = RespMessage::BulkString(Some(message.as_bytes().to_vec()));
+                    let resp_message = RespMessage::SimpleString(message);
                     if let Some(subscribers) = self.local_channels.get(&channel) {
                         println!(
                             "[DISTRIBUTED_PUBSUB] Encontrados {} suscriptores locales para canal '{}'",
