@@ -53,15 +53,33 @@ fn hex_string_to_bytes(hex: &str) -> Result<Vec<u8>, String> {
     let mut i = 0;
 
     while i < hex.len() {
-        let high = u8::from_str_radix(&hex[i..i + 1], 16)
-            .map_err(|_| format!("Carácter hex inválido: {}", &hex[i..i + 1]))?;
-        let low = u8::from_str_radix(&hex[i + 1..i + 2], 16)
-            .map_err(|_| format!("Carácter hex inválido: {}", &hex[i + 1..i + 2]))?;
-        bytes.push((high << 4) | low);
+        // Tomar dos caracteres por byte
+        let byte = u8::from_str_radix(&hex[i..i + 2], 16)
+            .map_err(|_| format!("Carácter hex inválido: {}", &hex[i..i + 2]))?;
+        bytes.push(byte);
         i += 2;
     }
 
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_hex_string_conversion() {
+        let original = b"Hola mundo! 1234567890";
+        let hex = bytes_to_hex_string(original);
+        let back = hex_string_to_bytes(&hex).unwrap();
+        assert_eq!(original.to_vec(), back);
+    }
+    #[test]
+    fn test_hex_string_conversion_all_bytes() {
+        let original: Vec<u8> = (0..=255).collect();
+        let hex = bytes_to_hex_string(&original);
+        let back = hex_string_to_bytes(&hex).unwrap();
+        assert_eq!(original, back);
+    }
 }
 
 impl ClusterManager {
@@ -106,32 +124,58 @@ impl ClusterManager {
         let resp = create_get(key);
         println!("\x1b[34m[ClusterManager::get] Sending GET command\x1b[0m");
 
-        self.active_node.write_all(&resp).unwrap_or_else(|e| {
-            println!(
-                "[ClusterManager::get] Error writing to active_node: {:?}",
-                e
-            );
-        });
+        // Intento de escritura con reconexión automática
+        let mut tried_reconnect = false;
+        'retry: loop {
+            let write_result = self.active_node.write_all(&resp);
+            let flush_result = self.active_node.flush();
+            if write_result.is_err() || flush_result.is_err() {
+                let write_err = write_result.as_ref().err();
+                let flush_err = flush_result.as_ref().err();
+                println!("[ClusterManager::get] Error writing/flushing to active_node: write={:?}, flush={:?}", write_err, flush_err);
+                if !tried_reconnect {
+                    println!("[ClusterManager::get] Intentando reconectar tras error de escritura...");
+                    match connect_to_cluster(self.node_address.clone(), self.username.clone(), self.password.clone()) {
+                        Ok((new_stream, _)) => {
+                            self.active_node = new_stream;
+                            tried_reconnect = true;
+                            continue 'retry;
+                        },
+                        Err(e) => {
+                            println!("[ClusterManager::get] Falló la reconexión: {:?}", e);
+                            return Err(ClusterError::TcpConnectionError);
+                        }
+                    }
+                } else {
+                    println!("[ClusterManager::get] Ya se intentó reconectar, abortando.");
+                    return Err(ClusterError::TcpConnectionError);
+                }
+            }
+            break;
+        }
 
         // Obtener la respuesta en formato hex
         let hex_result = self.get_response();
 
         match hex_result {
             Ok(hex_bytes) => {
-                // Convertir de bytes a string para obtener la representación hex
-                let hex_string = String::from_utf8_lossy(&hex_bytes);
-                println!(
-                    "\x1b[34m[ClusterManager::get] Got hex string (length: {})\x1b[0m",
-                    hex_string.len()
-                );
-
+                // El string hexadecimal debe ser ASCII puro, no UTF-8
+                let hex_string = match std::str::from_utf8(&hex_bytes) {
+                    Ok(s) => s,
+                    Err(_) => {
+                        println!("[ClusterManager::get] Error: respuesta no es ASCII válido");
+                        return Err(ClusterError::GetInvalidData);
+                    }
+                };
+                // Validar que solo contiene caracteres hexadecimales
+                if !hex_string.chars().all(|c| c.is_ascii_hexdigit()) {
+                    println!("[ClusterManager::get] Error: respuesta contiene caracteres no hexadecimales");
+                    return Err(ClusterError::GetInvalidData);
+                }
                 // Convertir de hex a los bytes originales
-                match hex_string_to_bytes(&hex_string) {
+                match hex_string_to_bytes(hex_string) {
                     Ok(original_bytes) => {
-                        println!(
-                            "\x1b[34m[ClusterManager::get] Converted back to original bytes: {} bytes\x1b[0m",
-                            original_bytes.len()
-                        );
+                        println!("\x1b[34m[ClusterManager::get] Converted back to original bytes: {} bytes\x1b[0m", original_bytes.len());
                         Ok(original_bytes)
                     }
                     Err(e) => {
@@ -149,9 +193,37 @@ impl ClusterManager {
 
     pub fn publish(&mut self, channel: &str, value: &[u8]) -> Result<(), ClusterError> {
         // Convertir bytes a string hexadecimal
-
         let resp = create_publish(channel, value);
-        let _ = self.active_node.write_all(&resp);
+
+        // Intento de escritura con reconexión automática
+        let mut tried_reconnect = false;
+        'retry: loop {
+            let write_result = self.active_node.write_all(&resp);
+            let flush_result = self.active_node.flush();
+            if write_result.is_err() || flush_result.is_err() {
+                let write_err = write_result.as_ref().err();
+                let flush_err = flush_result.as_ref().err();
+                println!("[ClusterManager::publish] Error writing/flushing to active_node: write={:?}, flush={:?}", write_err, flush_err);
+                if !tried_reconnect {
+                    println!("[ClusterManager::publish] Intentando reconectar tras error de escritura...");
+                    match connect_to_cluster(self.node_address.clone(), self.username.clone(), self.password.clone()) {
+                        Ok((new_stream, _)) => {
+                            self.active_node = new_stream;
+                            tried_reconnect = true;
+                            continue 'retry;
+                        },
+                        Err(e) => {
+                            println!("[ClusterManager::publish] Falló la reconexión: {:?}", e);
+                            return Err(ClusterError::TcpConnectionError);
+                        }
+                    }
+                } else {
+                    println!("[ClusterManager::publish] Ya se intentó reconectar, abortando.");
+                    return Err(ClusterError::TcpConnectionError);
+                }
+            }
+            break;
+        }
 
         self.discard_response();
 
@@ -258,15 +330,35 @@ impl ClusterManager {
             hex_value.len()
         );
 
-        self.active_node.write_all(&resp).unwrap_or_else(|e| {
-            println!(
-                "[ClusterManager::set] Error writing to active_node: {:?}",
-                e
-            );
-        });
-        self.active_node.flush().unwrap_or_else(|e| {
-            println!("[ClusterManager::set] Error flushing active_node: {:?}", e);
-        });
+        // Intento de escritura con reconexión automática
+        let mut tried_reconnect = false;
+        'retry: loop {
+            let write_result = self.active_node.write_all(&resp);
+            let flush_result = self.active_node.flush();
+            if write_result.is_err() || flush_result.is_err() {
+                let write_err = write_result.as_ref().err();
+                let flush_err = flush_result.as_ref().err();
+                println!("[ClusterManager::set] Error writing/flushing to active_node: write={:?}, flush={:?}", write_err, flush_err);
+                if !tried_reconnect {
+                    println!("[ClusterManager::set] Intentando reconectar tras error de escritura...");
+                    match connect_to_cluster(self.node_address.clone(), self.username.clone(), self.password.clone()) {
+                        Ok((new_stream, _)) => {
+                            self.active_node = new_stream;
+                            tried_reconnect = true;
+                            continue 'retry;
+                        },
+                        Err(e) => {
+                            println!("[ClusterManager::set] Falló la reconexión: {:?}", e);
+                            return Err(ClusterError::TcpConnectionError);
+                        }
+                    }
+                } else {
+                    println!("[ClusterManager::set] Ya se intentó reconectar, abortando.");
+                    return Err(ClusterError::TcpConnectionError);
+                }
+            }
+            break;
+        }
 
         let result = self.set_response();
         match &result {

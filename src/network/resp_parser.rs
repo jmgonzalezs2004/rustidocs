@@ -51,20 +51,6 @@ pub struct RespParser;
 ///
 /// `Result<RespMessage, RespParserError>`
 pub fn parse_resp_line<R: BufRead>(reader: &mut R) -> Result<RespMessage, RespParserError> {
-    // PEEK: Mostrar los primeros bytes disponibles en el buffer
-    let buffer = reader
-        .fill_buf()
-        .map_err(|e| RespParserError::IoError(e.to_string()))?;
-    let peek_len = std::cmp::min(buffer.len(), 100); // Mostrar hasta 100 bytes
-    println!(
-        "[RESP_PARSER] PEEK - Primeros {} bytes disponibles:",
-        peek_len
-    );
-    println!("[RESP_PARSER] Raw bytes: {:?}", &buffer[..peek_len]);
-    println!(
-        "[RESP_PARSER] Como string (lossy): {:?}",
-        String::from_utf8_lossy(&buffer[..peek_len])
-    );
     let mut line = String::new();
     let n = reader
         .read_line(&mut line)

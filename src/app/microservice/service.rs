@@ -115,7 +115,6 @@ where
                             break;
                         }
                         Ok(contenido) => {
-                            println!("[SERVICE] Mensaje recibido: {:?}", contenido);
                             if let Some(_message) = content_to_message::<D, O>(contenido) {
                                 println!("[SERVICE] Message parseado correctamente");
                                 match _message {

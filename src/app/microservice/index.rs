@@ -130,9 +130,8 @@ impl Index {
                                         // Decide whether to break or continue based on your error handling strategy
                                     }
                                 }
-                                _ => {
-                                    println!("[INDEX] Uknown -> {:?}", instruction);
-                                    println!("[INDEX] Unknown instruction received");
+                                IndexInstructions::Docs(_) => {
+                                    println!("[INDEX] Instrucción Docs recibida (sin acción en el microservicio)");
                                 }
                             }
                         } else {
@@ -173,7 +172,7 @@ impl Index {
                     "127.0.0.1:7001".to_string(),
                     sx,
                 )
-                .unwrap();
+                    .unwrap();
                 thread::spawn(move || service.run())
             }
             DocType::SpreadSheet => {
@@ -184,16 +183,26 @@ impl Index {
                     "127.0.0.1:7001".to_string(),
                     sx,
                 )
-                .unwrap();
+                    .unwrap();
                 thread::spawn(move || service.run())
             }
         }
     }
 
     fn add_doc(&mut self, doc: Document) {
+        let doc_name = doc.get_name();
+        if self.docs.iter().any(|d| d.get_name() == doc_name) {
+            println!("[INDEX] Ya existe un documento con el nombre '{}', no se creará otro.", doc_name);
+            return;
+        }
         let doc_clon = doc.clone();
         self.ensure_service_running(&doc_clon);
         self.docs.push(doc);
+        self.set_docs();
+        // Publicar la lista actualizada
+        let instruction = crate::app::index::index_instructions::IndexInstructions::Docs(self.docs.clone());
+        let bytes = instruction.to_bytes();
+        let _ = self.cluster.publish(INDEX_CHANNEL, &bytes);
     }
 
     fn remove_doc(&mut self, doc_name: String) {
@@ -203,22 +212,45 @@ impl Index {
                 break;
             }
         }
+        self.set_docs();
+        // Publicar la lista actualizada
+        let instruction = crate::app::index::index_instructions::IndexInstructions::Docs(self.docs.clone());
+        let bytes = instruction.to_bytes();
+        let _ = self.cluster.publish(INDEX_CHANNEL, &bytes);
     }
 
     fn set_docs(&mut self) {
         let docs_bytes = self.docs.to_bytes();
-        let _ = self.cluster.set(DOC_KEY, &docs_bytes); // Manejar este caso
+        match self.cluster.set(DOC_KEY, &docs_bytes) {
+            Ok(_) => {
+                println!("[INDEX] Documentos guardados correctamente. Total: {}", self.docs.len());
+            },
+            Err(e) => {
+                eprintln!("[INDEX] Error guardando documentos: {:?}", e);
+            }
+        }
     }
 
     fn get_docs(&mut self) -> Option<Documents> {
-        println!("Entro a buscar el doc");
-
-        if let Ok(bytes) = self.cluster.get(DOC_KEY) {
-            println!("Encontre los bytes y trato de parsearlos");
-            let doc = Documents::from_bytes(&bytes)?;
-            Some(doc.0)
-        } else {
-            None
+        println!("[INDEX] Buscando documentos en el cluster...");
+        match self.cluster.get(DOC_KEY) {
+            Ok(bytes) => {
+                println!("[INDEX] Bytes encontrados, intentando parsear...");
+                match Documents::from_bytes(&bytes) {
+                    Some((docs, _)) => {
+                        println!("[INDEX] Documentos parseados correctamente. Total: {}", docs.len());
+                        Some(docs)
+                    },
+                    None => {
+                        eprintln!("[INDEX] Error al parsear los documentos desde los bytes recuperados.");
+                        None
+                    }
+                }
+            },
+            Err(e) => {
+                eprintln!("[INDEX] Error al obtener los documentos del cluster: {:?}", e);
+                None
+            }
         }
     }
 }
