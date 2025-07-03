@@ -116,10 +116,12 @@ impl ClientInput {
                         Ok(permissions) => {
                             self.permission = permissions;
                             self.is_logged = true;
-                            println!("Usuario logeado correctamente");
-                            self.output_sender.send(RespMessage::SimpleString("Usuario logeado correctamente".to_string())).unwrap();
-
-
+                            self.logger.log_event(format!("Nuevo usuario {} conectado desde {}", &instruction.arguments[0], self.client_id));
+                            if self.permission.is_read_only() {
+                                self.output_sender.send(RespMessage::SimpleString("Usuario logeado correctamente - READ".to_string())).unwrap();
+                            } else {
+                                self.output_sender.send(RespMessage::SimpleString("Usuario logeado correctamente - WRITE".to_string())).unwrap();
+                            }
                         }
                         Err(ValidationError::IncorrectPassword) => {
                             println!("Contraseña incorrecta");

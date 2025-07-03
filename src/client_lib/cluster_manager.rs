@@ -72,7 +72,7 @@ impl ClusterManager {
             "[ClusterManager::new] Connecting to node at address: {}",
             address
         );
-        let node_stream = connect_to_cluster(address.clone(), username.clone(), password.clone())?;
+        let (node_stream, _) = connect_to_cluster(address.clone(), username.clone(), password.clone())?;
 
         let mut cluster = Self {
             active_node: node_stream,
@@ -278,7 +278,7 @@ impl ClusterManager {
 
     pub fn subscribe(&mut self, channel: &str) -> Result<TcpStream, ClusterError> {
         let address = self.node_address.clone();
-        let mut stream =
+        let (mut stream, _) =
             connect_to_cluster(address, self.username.clone(), self.password.clone()).unwrap();
 
         let resp_message = create_subscribe(channel);
@@ -354,7 +354,7 @@ impl ClusterManager {
             self.username.clone(),
             self.password.clone(),
         ) {
-            Ok(stream) => {
+            Ok((stream, _)) => {
                 self.active_node = stream;
                 self.node_address = address;
                 self.fill_cluster()?; // Refresca la info del cluster si querés

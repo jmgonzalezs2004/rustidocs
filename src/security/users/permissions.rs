@@ -13,6 +13,13 @@ impl Permissions{
     pub fn is_permited(&self, instruction: &str) ->bool {
         self.autorized_instructions.contains(&instruction.to_string())
     }
+    
+    pub fn is_read_only(&self) -> bool {
+        if self.autorized_instructions.is_empty() || !self.autorized_instructions.contains(&"SET".to_string()) {
+            return true;
+        }
+        false
+    }
 
     pub fn add_instruction(&mut self, instruction: String) {
         self.autorized_instructions.push(instruction);
