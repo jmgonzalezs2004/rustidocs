@@ -80,14 +80,22 @@ where
         RespMessage::SimpleString(string) => {
             Some(Message::resp_to_message(&string)?)
         }
-        RespMessage::BulkString(_) => Some(Message::resp_to_message(
-            &String::from_utf8(vec![ // Successfully subscribed.
-                83, 117, 99, 99, 101, 115, 115, 102, 117, 108, 108, 121, 32, 115, 117, 98, 115, 99,
-                114, 105, 98, 101, 100, 46,
-            ])
-            .unwrap()
-            .to_string(),
-        )?),
+        RespMessage::BulkString(Some(bytes)) => {
+            // Convertir los bytes a string para procesar
+            let content_string = String::from_utf8_lossy(&bytes);
+            println!("[REDIS_PARSER] Procesando BulkString: {}", content_string);
+            Some(Message::resp_to_message(&content_string)?)
+        }
+        RespMessage::BulkString(None) => {
+            println!("[REDIS_PARSER] Ignorando BulkString nulo");
+            None
+        }
+        RespMessage::Integer(value) => {
+            // Los mensajes Integer de Redis (como contadores de suscripción) no son mensajes de estado válidos
+            // Los ignoramos silenciosamente y continuamos esperando el mensaje correcto
+            println!("[REDIS_PARSER] Ignorando mensaje Integer: {} (probablemente contador de suscripción)", value);
+            None
+        }
         _ => {
             println!("### MENSAJE {:?}", content);
             None
