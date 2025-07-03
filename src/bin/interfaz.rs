@@ -336,8 +336,8 @@ impl RedisApp {
                 "⚠️ Modo de solo lectura activado. No podrás modificar documentos."
                     .to_string(),
             );
-        } 
-        
+        }
+
         Err(_) => {
             self.login_error_message = "No se pudo conectar al servidor.".to_string();
             self.modo_lectura = false; // Revertir modo si falla la conexión

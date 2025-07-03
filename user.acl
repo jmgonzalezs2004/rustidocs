@@ -6,4 +6,4 @@ user lector >lectura +GET +EXISTS +PING
 
 user pubsub >pubsub *
 
-user nada >123 +GET +PING +EXISTS +SUBSCRIBE +PSUBSCRIBE +PUBSUB +KEYS +SCAN
+user nada >123 +GET +PING +EXISTS +SUBSCRIBE +PSUBSCRIBE +PUBLISH +PUBSUB +KEYS +SCAN
