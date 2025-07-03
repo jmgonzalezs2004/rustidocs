@@ -307,7 +307,6 @@ impl RedisApp {
             }
         }
     }
-
     fn handle_login(&mut self) {
         // Verificar si es usuario invitado con contraseña lectura
         if self.username.to_lowercase() == "nada" && self.password.to_lowercase() == "123" {
@@ -324,6 +323,23 @@ impl RedisApp {
             ) {
                 Ok(stream) => {
                     self.redis_stream = Some(stream);
+
+                    // NUEVO: Inicializar client_index para recibir actualizaciones en tiempo real
+                    println!("Inicializando client_index para usuario en modo lectura");
+                    let (index, receiver) = ClientIndex::new(
+                        &format!("{}:{}", self.remote_ip, self.remote_port),
+                        &self.username,
+                        &self.password,
+                    );
+
+                    self.client_index = Some(index);
+                    self.document_receiver = Some(receiver);
+
+                    // Solicitar lista inicial de documentos
+                    if let Some(client_index) = &mut self.client_index {
+                        client_index.refresh();
+                    }
+
                     self.file_notifications.lock().unwrap().push(
                         "⚠️ Modo de solo lectura activado. No podrás modificar documentos."
                             .to_string(),
@@ -829,11 +845,9 @@ impl RedisApp {
                             ui.horizontal(|ui| {
                                 ui.label(format!("{} {}", doc_type_icon, doc_name));
 
-                                // Botón para unirse directamente a este documento - habilitado en modo lectura
-                                if ui
-                                    .add_enabled(!self.modo_lectura, egui::Button::new("Unirse"))
-                                    .clicked()
-                                {
+                                // CAMBIO AQUÍ: Permitir que usuarios en modo lectura se unan a documentos
+                                // Eliminamos el add_enabled para que el botón siempre esté activo
+                                if ui.button("Unirse").clicked() {
                                     self.remote_filename = doc_name.clone();
 
                                     // Intentar conectar directamente sin mostrar diálogos adicionales
@@ -865,7 +879,7 @@ impl RedisApp {
                                     }
                                 }
 
-                                // Botón para borrar el documento - deshabilitado en modo solo lectura
+                                // Botón para borrar el documento - sigue deshabilitado en modo solo lectura
                                 if ui
                                     .add_enabled(!self.modo_lectura, egui::Button::new("🗑️ Borrar"))
                                     .clicked()
