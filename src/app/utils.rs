@@ -2,6 +2,7 @@ use std::io::{BufReader, Error, ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::thread;
 use std::time::Duration;
+use crate::cluster::types::DEFAULT_BUFFER_SIZE;
 use crate::network::resp_parser::parse_resp_line;
 use crate::network::RespMessage;
 use crate::parser::response_parser::format_resp_message;
@@ -20,7 +21,7 @@ pub fn connect_to_cluster(address: String, username: String, password: String) -
         stream.flush()?;
 
         // Reviso
-        let mut buffer = [0; 1024];
+        let mut buffer = [0; DEFAULT_BUFFER_SIZE];
         match stream.read(&mut buffer) {
             Ok(n) => {
                 let mut reader = BufReader::new(&buffer[..n]);

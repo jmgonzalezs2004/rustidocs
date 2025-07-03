@@ -34,8 +34,11 @@ impl ParsableBytes for Documents {
                 return None;
             }
             let (doc, used) = Document::from_bytes(&bytes[offset..offset + doc_size])?;
+            if used != doc_size {
+                return None; // Inconsistencia, abortar
+            }
             docs.push(doc);
-            offset += used;
+            offset += doc_size;
         }
         Some((docs, offset))
     }

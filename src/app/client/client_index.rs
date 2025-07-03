@@ -40,7 +40,6 @@ impl ClientIndex {
         self.cluster
             .publish(INDEX_CHANNEL, &instruction.to_bytes())
             .unwrap();
-        self.refresh();
     }
 
     pub fn remove_doc(&mut self, doc_name: String) {
@@ -48,7 +47,6 @@ impl ClientIndex {
         self.cluster
             .publish(INDEX_CHANNEL, &instruction.to_bytes())
             .unwrap();
-        self.refresh();
     }
 
     pub fn refresh(&mut self) {
@@ -88,12 +86,14 @@ impl IndexListener {
                     break;
                 }
                 Ok(contenido) => match contenido {
+                    RespMessage::BulkString(Some(bytes)) => {
+                        if let Some((IndexInstructions::Docs(docs), _)) = IndexInstructions::from_bytes(&bytes) {
+                            let _ = self.sender.send(docs);
+                        }
+                    }
                     RespMessage::SimpleString(bytes) => {
-                        match IndexInstructions::from_bytes(bytes.as_bytes()) {
-                            Some((IndexInstructions::Docs(docs), _)) => {
-                                let _ = self.sender.send(docs);
-                            }
-                            _ => continue,
+                        if let Some((IndexInstructions::Docs(docs), _)) = IndexInstructions::from_bytes(bytes.as_bytes()) {
+                            let _ = self.sender.send(docs);
                         }
                     }
                     _ => continue,

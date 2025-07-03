@@ -97,7 +97,6 @@ where
             None
         }
         _ => {
-            println!("### MENSAJE {:?}", content);
             None
         }
     }

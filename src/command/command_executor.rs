@@ -660,7 +660,7 @@ fn get_key_for_command(cmd: &Command) -> Option<String> {
         | Command::Sadd(key, _)
         | Command::Spop(key, _) => Some(key.clone()),
 
-        //Command::Del(keys) => Some(keys), TODO: Caso especial porque debería haber un return por cada key
+        //Command::Del(keys) => Some(keys),
         Command::SMove(source, destination, ..) => {
             // Requiere que ambos estén en el mismo slot
             let slot_src = match hash_slot(source) {

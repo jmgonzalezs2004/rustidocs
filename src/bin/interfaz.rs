@@ -180,7 +180,7 @@ impl RedisApp {
                 while suffix_len
                     < (current_chars.len() - prefix_len).min(stored_chars.len() - prefix_len)
                     && current_chars[current_chars.len() - 1 - suffix_len]
-                        == stored_chars[stored_chars.len() - 1 - suffix_len]
+                    == stored_chars[stored_chars.len() - 1 - suffix_len]
                 {
                     suffix_len += 1;
                 }
@@ -761,7 +761,7 @@ impl RedisApp {
         let mut suffix_len = 0;
         while suffix_len < (old_chars.len() - prefix_len).min(new_chars.len() - prefix_len)
             && old_chars[old_chars.len() - 1 - suffix_len]
-                == new_chars[new_chars.len() - 1 - suffix_len]
+            == new_chars[new_chars.len() - 1 - suffix_len]
         {
             suffix_len += 1;
         }
@@ -840,79 +840,82 @@ impl RedisApp {
             ui.heading("📚 Documentos");
 
             // Área scrollable para mostrar los documentos
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                if let Some(documents) = &self.available_documents {
-                    if documents.is_empty() {
-                        ui.label("No hay documentos disponibles.");
-                    } else {
-                        // Collect document info to avoid borrowing self mutably and immutably
-                        let docs_info: Vec<(String, DocType)> = documents
-                            .iter()
-                            .map(|doc| (doc.get_name(), doc.get_type()))
-                            .collect();
-                        for (doc_name, doc_type) in docs_info {
-                            let doc_type_icon = match doc_type {
-                                DocType::Text => "📝",
-                                DocType::SpreadSheet => "📊",
-                            };
+            ui.group(|ui| {
+                ui.set_height(150.0);
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if let Some(documents) = &self.available_documents {
+                        if documents.is_empty() {
+                            ui.label("No hay documentos disponibles.");
+                        } else {
+                            // Collect document info to avoid borrowing self mutably and immutably
+                            let docs_info: Vec<(String, DocType)> = documents
+                                .iter()
+                                .map(|doc| (doc.get_name(), doc.get_type()))
+                                .collect();
+                            for (doc_name, doc_type) in docs_info {
+                                let doc_type_icon = match doc_type {
+                                    DocType::Text => "📝",
+                                    DocType::SpreadSheet => "📊",
+                                };
 
-                            ui.horizontal(|ui| {
-                                ui.label(format!("{} {}", doc_type_icon, doc_name));
+                                ui.horizontal(|ui| {
+                                    ui.label(format!("{} {}", doc_type_icon, doc_name));
 
-                                // CAMBIO AQUÍ: Permitir que usuarios en modo lectura se unan a documentos
-                                // Eliminamos el add_enabled para que el botón siempre esté activo
-                                if ui.button("Unirse").clicked() {
-                                    self.remote_filename = doc_name.clone();
+                                    // CAMBIO AQUÍ: Permitir que usuarios en modo lectura se unan a documentos
+                                    // Eliminamos el add_enabled para que el botón siempre esté activo
+                                    if ui.button("Unirse").clicked() {
+                                        self.remote_filename = doc_name.clone();
 
-                                    // Intentar conectar directamente sin mostrar diálogos adicionales
-                                    if let Ok((stream, _)) = connect_to_cluster(
-                                        self.remote_address.clone(),
-                                        self.username.clone(),
-                                        self.password.clone(),
-                                    ) {
-                                        match doc_type {
-                                            DocType::Text => {
-                                                println!(
-                                                    "Uniendo a texto: {}",
-                                                    self.remote_filename
-                                                );
-                                                self.create_text_client_data(stream);
-                                                self.current_view = CurrentView::TextEditor;
+                                        // Intentar conectar directamente sin mostrar diálogos adicionales
+                                        if let Ok((stream, _)) = connect_to_cluster(
+                                            self.remote_address.clone(),
+                                            self.username.clone(),
+                                            self.password.clone(),
+                                        ) {
+                                            match doc_type {
+                                                DocType::Text => {
+                                                    println!(
+                                                        "Uniendo a texto: {}",
+                                                        self.remote_filename
+                                                    );
+                                                    self.create_text_client_data(stream);
+                                                    self.current_view = CurrentView::TextEditor;
+                                                }
+                                                DocType::SpreadSheet => {
+                                                    println!("Uniendo a CSV: {}", self.remote_filename);
+                                                    self.create_csv_client_data(stream);
+                                                    self.current_view = CurrentView::SpreadsheetEditor;
+                                                }
                                             }
-                                            DocType::SpreadSheet => {
-                                                println!("Uniendo a CSV: {}", self.remote_filename);
-                                                self.create_csv_client_data(stream);
-                                                self.current_view = CurrentView::SpreadsheetEditor;
-                                            }
+                                        } else {
+                                            eprintln!("Error al conectar a Redis");
+                                            self.file_notifications.lock().unwrap().push(
+                                                "❌ Error al conectarse al servidor Redis".to_string(),
+                                            );
                                         }
-                                    } else {
-                                        eprintln!("Error al conectar a Redis");
-                                        self.file_notifications.lock().unwrap().push(
-                                            "❌ Error al conectarse al servidor Redis".to_string(),
-                                        );
                                     }
-                                }
 
-                                // Botón para borrar el documento - sigue deshabilitado en modo solo lectura
-                                if ui
-                                    .add_enabled(!self.modo_lectura, egui::Button::new("🗑️ Borrar"))
-                                    .clicked()
-                                {
-                                    if let Some(client_index) = &mut self.client_index {
-                                        println!("Eliminando documento: {}", doc_name);
-                                        client_index.remove_doc(doc_name.clone());
-                                        self.file_notifications
-                                            .lock()
-                                            .unwrap()
-                                            .push(format!("🗑️ Documento '{}' eliminado", doc_name));
+                                    // Botón para borrar el documento - sigue deshabilitado en modo solo lectura
+                                    if ui
+                                        .add_enabled(!self.modo_lectura, egui::Button::new("🗑️ Borrar"))
+                                        .clicked()
+                                    {
+                                        if let Some(client_index) = &mut self.client_index {
+                                            println!("Eliminando documento: {}", doc_name);
+                                            client_index.remove_doc(doc_name.clone());
+                                            self.file_notifications
+                                                .lock()
+                                                .unwrap()
+                                                .push(format!("🗑️ Documento '{}' eliminado", doc_name));
+                                        }
                                     }
-                                }
-                            });
+                                });
+                            }
                         }
+                    } else {
+                        ui.label("Cargando documentos...");
                     }
-                } else {
-                    ui.label("Cargando documentos...");
-                }
+                });
             });
 
             ui.add_space(20.0);
