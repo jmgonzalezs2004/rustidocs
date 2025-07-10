@@ -26,7 +26,10 @@ pub fn process_join_msg(
 ) -> Result<(), String> {
     let join_msg = JoinMessage::from_bytes(&message.get_payload())
         .map_err(|_| "Error when processing the join message".to_string())?;
-    println!("\x1b[34m[CLUSTER] JoinMessage recibido: {:?}\x1b[0m", join_msg);
+    println!(
+        "\x1b[34m[CLUSTER] JoinMessage recibido: {:?}\x1b[0m",
+        join_msg
+    );
     handle_join_message(join_msg, output_sender, known_nodes, node_data);
     Ok(())
 }

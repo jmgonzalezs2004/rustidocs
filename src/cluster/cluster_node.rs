@@ -7,7 +7,7 @@ use std::{
     net::{SocketAddr, TcpStream},
     sync::{
         Arc, RwLock,
-        mpsc::{channel, Receiver, Sender},
+        mpsc::{Receiver, Sender, channel},
     },
     thread,
 };
@@ -25,21 +25,11 @@ use crate::cluster::{
     types::{JOIN_TYPE, KnownNode, NodeId, NodeMessage, SlotRange},
 };
 
-use crate::command::{
-    command_executor::CommandExecutor,
-    instruction::Instruction,
-    types::Command,
-};
+use crate::command::{command_executor::CommandExecutor, instruction::Instruction, types::Command};
 
-use crate::{
-    config::node_configs::NodeConfigs,
-    logs::aof_logger::AofLogger,
-};
+use crate::{config::node_configs::NodeConfigs, logs::aof_logger::AofLogger};
 
-use crate::network::{
-    connection_handler::Handler,
-    resp_message::RespMessage,
-};
+use crate::network::{connection_handler::Handler, resp_message::RespMessage};
 
 use crate::pubsub::{
     cluster_communication::ClusterCommunicationManager,
@@ -48,16 +38,11 @@ use crate::pubsub::{
 
 use crate::security::{
     TlsClientConfig,
-    users::{
-        acl::load_users_from_acl,
-        user_base::UserBase,
-    },
+    users::{acl::load_users_from_acl, user_base::UserBase},
 };
 
 use crate::storage::{
-    data_store::DataStore,
-    disk_loader::DiskLoader,
-    snapshot_manager::SnapshotManager,
+    data_store::DataStore, disk_loader::DiskLoader, snapshot_manager::SnapshotManager,
 };
 
 pub static NODE_TIMEOUT: u64 = 10000; // Tiempo en ms hasta timeout para ping/pong.
@@ -268,7 +253,6 @@ impl ClusterNode {
         &self,
         instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
     ) {
-
         let user_base = load_users_from_acl("user.acl").unwrap_or(UserBase::new());
         // Handler
         let connection_handler = Handler::new(

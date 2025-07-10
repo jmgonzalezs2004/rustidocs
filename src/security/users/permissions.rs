@@ -1,21 +1,24 @@
-#[derive(Clone,PartialEq,Debug)]
-pub struct Permissions{
+#[derive(Clone, PartialEq, Debug)]
+pub struct Permissions {
     autorized_instructions: Vec<String>,
 }
 
-impl Permissions{
-    pub fn new() -> Self{
-        Self{
+impl Permissions {
+    pub fn new() -> Self {
+        Self {
             autorized_instructions: Vec::new(),
         }
     }
 
-    pub fn is_permited(&self, instruction: &str) ->bool {
-        self.autorized_instructions.contains(&instruction.to_string())
+    pub fn is_permited(&self, instruction: &str) -> bool {
+        self.autorized_instructions
+            .contains(&instruction.to_string())
     }
-    
+
     pub fn is_read_only(&self) -> bool {
-        if self.autorized_instructions.is_empty() || !self.autorized_instructions.contains(&"SET".to_string()) {
+        if self.autorized_instructions.is_empty()
+            || !self.autorized_instructions.contains(&"SET".to_string())
+        {
             return true;
         }
         false

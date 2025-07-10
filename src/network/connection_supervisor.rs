@@ -38,7 +38,7 @@ impl Supervisor {
             match instruction{
                 SupervisorInstruction::Add(id, tuple_threads ) =>{
                     self.conexiones_activas.insert(id, tuple_threads);
-                } 
+                }
                 SupervisorInstruction::Terminate(id) =>{
                     if let Some(conections) = self.conexiones_activas.remove(&id){
                         let (input_thread,output_thread) = conections;

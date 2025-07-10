@@ -87,12 +87,16 @@ impl IndexListener {
                 }
                 Ok(contenido) => match contenido {
                     RespMessage::BulkString(Some(bytes)) => {
-                        if let Some((IndexInstructions::Docs(docs), _)) = IndexInstructions::from_bytes(&bytes) {
+                        if let Some((IndexInstructions::Docs(docs), _)) =
+                            IndexInstructions::from_bytes(&bytes)
+                        {
                             let _ = self.sender.send(docs);
                         }
                     }
                     RespMessage::SimpleString(bytes) => {
-                        if let Some((IndexInstructions::Docs(docs), _)) = IndexInstructions::from_bytes(bytes.as_bytes()) {
+                        if let Some((IndexInstructions::Docs(docs), _)) =
+                            IndexInstructions::from_bytes(bytes.as_bytes())
+                        {
                             let _ = self.sender.send(docs);
                         }
                     }

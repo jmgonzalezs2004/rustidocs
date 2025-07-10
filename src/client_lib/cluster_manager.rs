@@ -90,7 +90,8 @@ impl ClusterManager {
             "[ClusterManager::new] Connecting to node at address: {}",
             address
         );
-        let (node_stream, _) = connect_to_cluster(address.clone(), username.clone(), password.clone())?;
+        let (node_stream, _) =
+            connect_to_cluster(address.clone(), username.clone(), password.clone())?;
 
         let mut cluster = Self {
             active_node: node_stream,
@@ -132,15 +133,24 @@ impl ClusterManager {
             if write_result.is_err() || flush_result.is_err() {
                 let write_err = write_result.as_ref().err();
                 let flush_err = flush_result.as_ref().err();
-                println!("[ClusterManager::get] Error writing/flushing to active_node: write={:?}, flush={:?}", write_err, flush_err);
+                println!(
+                    "[ClusterManager::get] Error writing/flushing to active_node: write={:?}, flush={:?}",
+                    write_err, flush_err
+                );
                 if !tried_reconnect {
-                    println!("[ClusterManager::get] Intentando reconectar tras error de escritura...");
-                    match connect_to_cluster(self.node_address.clone(), self.username.clone(), self.password.clone()) {
+                    println!(
+                        "[ClusterManager::get] Intentando reconectar tras error de escritura..."
+                    );
+                    match connect_to_cluster(
+                        self.node_address.clone(),
+                        self.username.clone(),
+                        self.password.clone(),
+                    ) {
                         Ok((new_stream, _)) => {
                             self.active_node = new_stream;
                             tried_reconnect = true;
                             continue 'retry;
-                        },
+                        }
                         Err(e) => {
                             println!("[ClusterManager::get] Falló la reconexión: {:?}", e);
                             return Err(ClusterError::TcpConnectionError);
@@ -169,13 +179,18 @@ impl ClusterManager {
                 };
                 // Validar que solo contiene caracteres hexadecimales
                 if !hex_string.chars().all(|c| c.is_ascii_hexdigit()) {
-                    println!("[ClusterManager::get] Error: respuesta contiene caracteres no hexadecimales");
+                    println!(
+                        "[ClusterManager::get] Error: respuesta contiene caracteres no hexadecimales"
+                    );
                     return Err(ClusterError::GetInvalidData);
                 }
                 // Convertir de hex a los bytes originales
                 match hex_string_to_bytes(hex_string) {
                     Ok(original_bytes) => {
-                        println!("\x1b[34m[ClusterManager::get] Converted back to original bytes: {} bytes\x1b[0m", original_bytes.len());
+                        println!(
+                            "\x1b[34m[ClusterManager::get] Converted back to original bytes: {} bytes\x1b[0m",
+                            original_bytes.len()
+                        );
                         Ok(original_bytes)
                     }
                     Err(e) => {
@@ -203,15 +218,24 @@ impl ClusterManager {
             if write_result.is_err() || flush_result.is_err() {
                 let write_err = write_result.as_ref().err();
                 let flush_err = flush_result.as_ref().err();
-                println!("[ClusterManager::publish] Error writing/flushing to active_node: write={:?}, flush={:?}", write_err, flush_err);
+                println!(
+                    "[ClusterManager::publish] Error writing/flushing to active_node: write={:?}, flush={:?}",
+                    write_err, flush_err
+                );
                 if !tried_reconnect {
-                    println!("[ClusterManager::publish] Intentando reconectar tras error de escritura...");
-                    match connect_to_cluster(self.node_address.clone(), self.username.clone(), self.password.clone()) {
+                    println!(
+                        "[ClusterManager::publish] Intentando reconectar tras error de escritura..."
+                    );
+                    match connect_to_cluster(
+                        self.node_address.clone(),
+                        self.username.clone(),
+                        self.password.clone(),
+                    ) {
                         Ok((new_stream, _)) => {
                             self.active_node = new_stream;
                             tried_reconnect = true;
                             continue 'retry;
-                        },
+                        }
                         Err(e) => {
                             println!("[ClusterManager::publish] Falló la reconexión: {:?}", e);
                             return Err(ClusterError::TcpConnectionError);
@@ -338,15 +362,24 @@ impl ClusterManager {
             if write_result.is_err() || flush_result.is_err() {
                 let write_err = write_result.as_ref().err();
                 let flush_err = flush_result.as_ref().err();
-                println!("[ClusterManager::set] Error writing/flushing to active_node: write={:?}, flush={:?}", write_err, flush_err);
+                println!(
+                    "[ClusterManager::set] Error writing/flushing to active_node: write={:?}, flush={:?}",
+                    write_err, flush_err
+                );
                 if !tried_reconnect {
-                    println!("[ClusterManager::set] Intentando reconectar tras error de escritura...");
-                    match connect_to_cluster(self.node_address.clone(), self.username.clone(), self.password.clone()) {
+                    println!(
+                        "[ClusterManager::set] Intentando reconectar tras error de escritura..."
+                    );
+                    match connect_to_cluster(
+                        self.node_address.clone(),
+                        self.username.clone(),
+                        self.password.clone(),
+                    ) {
                         Ok((new_stream, _)) => {
                             self.active_node = new_stream;
                             tried_reconnect = true;
                             continue 'retry;
-                        },
+                        }
                         Err(e) => {
                             println!("[ClusterManager::set] Falló la reconexión: {:?}", e);
                             return Err(ClusterError::TcpConnectionError);

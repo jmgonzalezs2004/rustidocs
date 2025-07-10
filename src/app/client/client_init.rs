@@ -143,10 +143,16 @@ where
                                 sheet.data.push(vec![String::new()]);
                             }
                         }
-                        println!("Client: id {} coincide con client_id {}, retornando Ok", id, client_id);
+                        println!(
+                            "Client: id {} coincide con client_id {}, retornando Ok",
+                            id, client_id
+                        );
                         return Ok((data, version));
                     } else {
-                        println!("Client: id {} NO coincide con client_id {}, continuando", id, client_id);
+                        println!(
+                            "Client: id {} NO coincide con client_id {}, continuando",
+                            id, client_id
+                        );
                         continue;
                     }
                 } else {

@@ -77,9 +77,7 @@ where
     O: Clone + ParsableBytes,
 {
     match content {
-        RespMessage::SimpleString(string) => {
-            Some(Message::resp_to_message(&string)?)
-        }
+        RespMessage::SimpleString(string) => Some(Message::resp_to_message(&string)?),
         RespMessage::BulkString(Some(bytes)) => {
             // Convertir los bytes a string para procesar
             let content_string = String::from_utf8_lossy(&bytes);
@@ -93,11 +91,12 @@ where
         RespMessage::Integer(value) => {
             // Los mensajes Integer de Redis (como contadores de suscripción) no son mensajes de estado válidos
             // Los ignoramos silenciosamente y continuamos esperando el mensaje correcto
-            println!("[REDIS_PARSER] Ignorando mensaje Integer: {} (probablemente contador de suscripción)", value);
+            println!(
+                "[REDIS_PARSER] Ignorando mensaje Integer: {} (probablemente contador de suscripción)",
+                value
+            );
             None
         }
-        _ => {
-            None
-        }
+        _ => None,
     }
 }

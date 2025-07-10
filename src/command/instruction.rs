@@ -333,12 +333,15 @@ impl Instruction {
                     self.instruction_type.clone(),
                 ))
             }
-            "AUTH" =>{
-                if self.arguments.len() != 2{
+            "AUTH" => {
+                if self.arguments.len() != 2 {
                     return Err(wrong_arg_count("AUTH"));
                 }
-                Ok(Command::Auth(self.arguments[0].clone(), self.arguments[1].clone()))
-            },
+                Ok(Command::Auth(
+                    self.arguments[0].clone(),
+                    self.arguments[1].clone(),
+                ))
+            }
             _ => Err(InstructionError::UnknownCommand(
                 self.instruction_type.clone(),
             )),

@@ -180,7 +180,7 @@ impl RedisApp {
                 while suffix_len
                     < (current_chars.len() - prefix_len).min(stored_chars.len() - prefix_len)
                     && current_chars[current_chars.len() - 1 - suffix_len]
-                    == stored_chars[stored_chars.len() - 1 - suffix_len]
+                        == stored_chars[stored_chars.len() - 1 - suffix_len]
                 {
                     suffix_len += 1;
                 }
@@ -761,7 +761,7 @@ impl RedisApp {
         let mut suffix_len = 0;
         while suffix_len < (old_chars.len() - prefix_len).min(new_chars.len() - prefix_len)
             && old_chars[old_chars.len() - 1 - suffix_len]
-            == new_chars[new_chars.len() - 1 - suffix_len]
+                == new_chars[new_chars.len() - 1 - suffix_len]
         {
             suffix_len += 1;
         }
@@ -882,31 +882,39 @@ impl RedisApp {
                                                     self.current_view = CurrentView::TextEditor;
                                                 }
                                                 DocType::SpreadSheet => {
-                                                    println!("Uniendo a CSV: {}", self.remote_filename);
+                                                    println!(
+                                                        "Uniendo a CSV: {}",
+                                                        self.remote_filename
+                                                    );
                                                     self.create_csv_client_data(stream);
-                                                    self.current_view = CurrentView::SpreadsheetEditor;
+                                                    self.current_view =
+                                                        CurrentView::SpreadsheetEditor;
                                                 }
                                             }
                                         } else {
                                             eprintln!("Error al conectar a Redis");
                                             self.file_notifications.lock().unwrap().push(
-                                                "❌ Error al conectarse al servidor Redis".to_string(),
+                                                "❌ Error al conectarse al servidor Redis"
+                                                    .to_string(),
                                             );
                                         }
                                     }
 
                                     // Botón para borrar el documento - sigue deshabilitado en modo solo lectura
                                     if ui
-                                        .add_enabled(!self.modo_lectura, egui::Button::new("🗑️ Borrar"))
+                                        .add_enabled(
+                                            !self.modo_lectura,
+                                            egui::Button::new("🗑️ Borrar"),
+                                        )
                                         .clicked()
                                     {
                                         if let Some(client_index) = &mut self.client_index {
                                             println!("Eliminando documento: {}", doc_name);
                                             client_index.remove_doc(doc_name.clone());
-                                            self.file_notifications
-                                                .lock()
-                                                .unwrap()
-                                                .push(format!("🗑️ Documento '{}' eliminado", doc_name));
+                                            self.file_notifications.lock().unwrap().push(format!(
+                                                "🗑️ Documento '{}' eliminado",
+                                                doc_name
+                                            ));
                                         }
                                     }
                                 });

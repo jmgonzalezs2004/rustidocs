@@ -10,7 +10,7 @@
 //! - Manejo robusto de errores de I/O
 
 use super::resp_message::*;
-use std::{fmt};
+use std::fmt;
 use std::io::{Error as IoError, Write};
 use std::sync::mpsc::{Receiver, SendError, Sender};
 
@@ -258,19 +258,19 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let (disconnect_tx, disconnect_rx) = mpsc::channel();
         let client_id = "ABC123";
-    
+
         thread::spawn(move || {
             let mut client_output =
                 ClientOutput::new(client_id.to_string(), Box::new(server), rx, disconnect_tx);
             let _ = client_output.run();
         });
-    
+
         tx.send(RespMessage::Disconnect).unwrap();
-    
+
         let mut buf = [0; 128];
         let n = client.read(&mut buf).unwrap();
         let recibido = std::str::from_utf8(&buf[..n]).unwrap();
-    
+
         assert_eq!(recibido, "+Desconectado con exito\r\n");
         let desconectado = disconnect_rx.recv().unwrap();
         assert_eq!(desconectado, client_id);

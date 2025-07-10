@@ -15,15 +15,12 @@ use std::{
     net::{TcpListener, TcpStream},
     sync::{
         Arc, Mutex,
-        mpsc::{channel, Receiver, Sender},
+        mpsc::{Receiver, Sender, channel},
     },
     thread::{self, JoinHandle},
 };
 
-use super::{
-    client_input::ClientInput,
-    client_output::ClientOutput,
-};
+use super::{client_input::ClientInput, client_output::ClientOutput};
 
 use crate::{
     command::Instruction,
@@ -169,7 +166,7 @@ impl Handler {
         instruction_sender: Sender<(String, Instruction, Sender<RespMessage>)>,
         configs: NodeConfigs,
         logger: Arc<AofLogger>,
-        user_base: UserBase
+        user_base: UserBase,
     ) -> Self {
         let (disconnect_sender, disconnect_receiver) = channel();
         /*let mut supervisor = Supervisor::new(disconnect_receiver);
@@ -293,8 +290,15 @@ impl Handler {
         let client_id = self.next_id.clone();
         let client_logger = self.logger.clone();
         let clone_user_base = self.user_base.clone();
-        
-        let input = create_client_input_thread(client_id, instruction_sender_clone, client_stream_clone, output_sender, client_logger, clone_user_base);
+
+        let input = create_client_input_thread(
+            client_id,
+            instruction_sender_clone,
+            client_stream_clone,
+            output_sender,
+            client_logger,
+            clone_user_base,
+        );
 
         let client_stream_clone = client_stream
             .try_clone()
@@ -401,7 +405,14 @@ impl Handler {
         let client_logger = self.logger.clone();
         let user_base = self.user_base.clone();
 
-        let input = create_client_input_thread(client_id, instruction_sender_clone, client_stream, output_sender, client_logger, user_base);
+        let input = create_client_input_thread(
+            client_id,
+            instruction_sender_clone,
+            client_stream,
+            output_sender,
+            client_logger,
+            user_base,
+        );
 
         let client_id = self.next_id.clone();
         self.update_id();
@@ -556,7 +567,6 @@ mod tests {
 
         Handler::new(instruction_tx, settings, logger, user_base)
     }
-
 
     #[test]
     fn test_handler_new() {

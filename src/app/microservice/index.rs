@@ -15,11 +15,11 @@ use crate::{
 use std::io::Read;
 use std::time::Duration;
 use std::{
+    collections::HashMap,
     io::BufReader,
     net::TcpStream,
     sync::mpsc::channel,
     thread::{self, JoinHandle},
-    collections::HashMap,
 };
 
 use crate::app::index::documents::Documents;
@@ -131,7 +131,9 @@ impl Index {
                                     }
                                 }
                                 IndexInstructions::Docs(_) => {
-                                    println!("[INDEX] Instrucción Docs recibida (sin acción en el microservicio)");
+                                    println!(
+                                        "[INDEX] Instrucción Docs recibida (sin acción en el microservicio)"
+                                    );
                                 }
                             }
                         } else {
@@ -172,7 +174,7 @@ impl Index {
                     "127.0.0.1:7001".to_string(),
                     sx,
                 )
-                    .unwrap();
+                .unwrap();
                 thread::spawn(move || service.run())
             }
             DocType::SpreadSheet => {
@@ -183,7 +185,7 @@ impl Index {
                     "127.0.0.1:7001".to_string(),
                     sx,
                 )
-                    .unwrap();
+                .unwrap();
                 thread::spawn(move || service.run())
             }
         }
@@ -192,7 +194,10 @@ impl Index {
     fn add_doc(&mut self, doc: Document) {
         let doc_name = doc.get_name();
         if self.docs.iter().any(|d| d.get_name() == doc_name) {
-            println!("[INDEX] Ya existe un documento con el nombre '{}', no se creará otro.", doc_name);
+            println!(
+                "[INDEX] Ya existe un documento con el nombre '{}', no se creará otro.",
+                doc_name
+            );
             return;
         }
         let doc_clon = doc.clone();
@@ -200,7 +205,8 @@ impl Index {
         self.docs.push(doc);
         self.set_docs();
         // Publicar la lista actualizada
-        let instruction = crate::app::index::index_instructions::IndexInstructions::Docs(self.docs.clone());
+        let instruction =
+            crate::app::index::index_instructions::IndexInstructions::Docs(self.docs.clone());
         let bytes = instruction.to_bytes();
         let _ = self.cluster.publish(INDEX_CHANNEL, &bytes);
     }
@@ -214,7 +220,8 @@ impl Index {
         }
         self.set_docs();
         // Publicar la lista actualizada
-        let instruction = crate::app::index::index_instructions::IndexInstructions::Docs(self.docs.clone());
+        let instruction =
+            crate::app::index::index_instructions::IndexInstructions::Docs(self.docs.clone());
         let bytes = instruction.to_bytes();
         let _ = self.cluster.publish(INDEX_CHANNEL, &bytes);
     }
@@ -223,8 +230,11 @@ impl Index {
         let docs_bytes = self.docs.to_bytes();
         match self.cluster.set(DOC_KEY, &docs_bytes) {
             Ok(_) => {
-                println!("[INDEX] Documentos guardados correctamente. Total: {}", self.docs.len());
-            },
+                println!(
+                    "[INDEX] Documentos guardados correctamente. Total: {}",
+                    self.docs.len()
+                );
+            }
             Err(e) => {
                 eprintln!("[INDEX] Error guardando documentos: {:?}", e);
             }
@@ -238,17 +248,25 @@ impl Index {
                 println!("[INDEX] Bytes encontrados, intentando parsear...");
                 match Documents::from_bytes(&bytes) {
                     Some((docs, _)) => {
-                        println!("[INDEX] Documentos parseados correctamente. Total: {}", docs.len());
+                        println!(
+                            "[INDEX] Documentos parseados correctamente. Total: {}",
+                            docs.len()
+                        );
                         Some(docs)
-                    },
+                    }
                     None => {
-                        eprintln!("[INDEX] Error al parsear los documentos desde los bytes recuperados.");
+                        eprintln!(
+                            "[INDEX] Error al parsear los documentos desde los bytes recuperados."
+                        );
                         None
                     }
                 }
-            },
+            }
             Err(e) => {
-                eprintln!("[INDEX] Error al obtener los documentos del cluster: {:?}", e);
+                eprintln!(
+                    "[INDEX] Error al obtener los documentos del cluster: {:?}",
+                    e
+                );
                 None
             }
         }

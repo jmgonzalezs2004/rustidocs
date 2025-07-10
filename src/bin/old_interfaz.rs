@@ -152,13 +152,12 @@ impl RedisApp {
             match stream.read(&mut buffer) {
                 Ok(_) => {
                     println!("{:?}", buffer);
-                },
+                }
                 Err(_) => {
-                    println!("Error al leer del servidor");   
+                    println!("Error al leer del servidor");
                 }
             }
-            
-            
+
             if let Ok(mut clone) = stream.try_clone() {
                 let msg_buffer = Arc::clone(incoming_messages);
                 let flag = Arc::clone(sub_active);

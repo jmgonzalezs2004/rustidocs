@@ -1,9 +1,9 @@
 //! Módulo de criptografía básica usando solo la biblioteca estándar
-//! 
+//!
 //! Implementa algoritmos de encriptación simétrica y funciones hash
 //! usando operaciones matemáticas básicas.
 
-use std::io::{Read, Write, Error as IoError};
+use std::io::{Error as IoError, Read, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::Mutex;

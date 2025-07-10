@@ -99,6 +99,17 @@ cargo run --bin node ./utils/nodes/node_8/node_8.conf 127.0.0.1:7007
 cargo run --bin node ./utils/nodes/node_9/node_9.conf 127.0.0.1:7008
 ```
 
+#### Microservicio
+
+Para lanzar el microservicio y permitir a los clientes la sincronización
+es necesario correr el binario "microservice":
+
+```sh
+cargo run --bin microservice
+```
+
+NOTA: Por defecto se conecta al nodo 7001 de localhost, pero se puede cambiar en la línea 10 del binario.
+
 #### Interfaz gráfica (entrega intermedia)
 
 Para lanzar la interfaz gráfica porvisoria de la aplicación (usada en entrega intermedia):
@@ -111,6 +122,22 @@ Ejemplo:
 
 ```sh
 cargo run --bin old_interfaz 8080
+```
+
+#### Interfaz gráfica (entrega final)
+
+Para lanzar la aplicación de edición de texto:
+
+```sh
+cargo run --bin interfaz <client_id>
+```
+
+NOTA: Notar que antes es necesario tener el microservicio corriendo.
+
+Ejemplo:
+
+```sh
+cargo run --bin interfaz 01
 ```
 
 > Asegurarse de lanzar la interfaz gráfica una vez ya inicializado el nodo.
